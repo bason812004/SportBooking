@@ -1,0 +1,201 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 932 814" width="932" height="814" role="img" aria-label="Sơ đồ lớp phần 1: User, PartnerProfile, CourtCategory, Court, CourtSurface, CourtPrice, BookingSeries, Booking, Payment, Voucher, BookingVoucher, Review và các quan hệ giữa chúng.">
+<style>
+text { font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; }
+.bg { fill: #ffffff; }
+.box { fill: #ffffff; stroke: none; }
+.edge { fill: none; stroke: #4b5563; stroke-width: 1.3; }
+.edge.ref { stroke-dasharray: 6 4; fill: #eef0f3; }
+.div { stroke: #4b5563; stroke-width: 1; }
+.as { fill: none; stroke: #4b5563; stroke-width: 1.3; }
+.t-name { fill: #142030; font-weight: 600; }
+.an { fill: #1f2d3d; }
+.ty { fill: #5b6b7c; }
+.ml { fill: #142030; font-weight: 600; paint-order: stroke; stroke: #ffffff; stroke-width: 4px; stroke-linejoin: round; }
+.nm { fill: #33475c; font-style: italic; paint-order: stroke; stroke: #ffffff; stroke-width: 4px; stroke-linejoin: round; }
+.g-acc { fill: #e3edfa; }
+.s-acc { fill: #1f4f8a; }
+.g-court { fill: #e2f2e8; }
+.s-court { fill: #1d6a45; }
+.g-book { fill: #fcebd8; }
+.s-book { fill: #8a4810; }
+.g-promo { fill: #ede6fb; }
+.s-promo { fill: #5b3ba3; }
+.g-comm { fill: #fbe5ea; }
+.s-comm { fill: #9b2c4a; }
+.g-svc { fill: #dff2f3; }
+.s-svc { fill: #17666e; }
+.g-fin { fill: #fbf0d2; }
+.s-fin { fill: #7a5a0c; }
+.g-ref { fill: #eef0f3; }
+.s-ref { fill: #4b5563; }</style>
+<rect class="bg" x="0" y="0" width="932" height="814"/>
+<rect class="box" x="16" y="16" width="240" height="83" rx="6"/>
+<path class="g-court" d="M16,22 Q16,16 22,16 H250 Q256,16 256,22 V58 H16 Z"/>
+<line class="div" x1="16" y1="58" x2="256" y2="58"/>
+<rect class="edge" x="16" y="16" width="240" height="83" rx="6"/>
+<text class="t-name" x="136.0" y="35" font-size="13.5" text-anchor="middle">CourtCategory</text>
+<text class="s-court" x="136.0" y="50" font-size="11" text-anchor="middle">Môn thể thao</text>
+<text class="at" x="28" y="75" font-size="11.5" text-anchor="start"><tspan class="an">name</tspan><tspan class="ty">: String</tspan></text>
+<text class="at" x="28" y="90" font-size="11.5" text-anchor="start"><tspan class="an">status</tspan><tspan class="ty">: CourtActiveStatus</tspan></text>
+<rect class="box" x="346" y="16" width="240" height="143" rx="6"/>
+<path class="g-court" d="M346,22 Q346,16 352,16 H580 Q586,16 586,22 V58 H346 Z"/>
+<line class="div" x1="346" y1="58" x2="586" y2="58"/>
+<rect class="edge" x="346" y="16" width="240" height="143" rx="6"/>
+<text class="t-name" x="466.0" y="35" font-size="13.5" text-anchor="middle">Court</text>
+<text class="s-court" x="466.0" y="50" font-size="11" text-anchor="middle">Sân (cơ sở)</text>
+<text class="at" x="358" y="75" font-size="11.5" text-anchor="start"><tspan class="an">name</tspan><tspan class="ty">: String</tspan></text>
+<text class="at" x="358" y="90" font-size="11.5" text-anchor="start"><tspan class="an">address</tspan><tspan class="ty">: String</tspan></text>
+<text class="at" x="358" y="105" font-size="11.5" text-anchor="start"><tspan class="an">openingTime</tspan><tspan class="ty">: Time</tspan></text>
+<text class="at" x="358" y="120" font-size="11.5" text-anchor="start"><tspan class="an">closingTime</tspan><tspan class="ty">: Time</tspan></text>
+<text class="at" x="358" y="135" font-size="11.5" text-anchor="start"><tspan class="an">approvalStatus</tspan><tspan class="ty">: ApprovalStatus</tspan></text>
+<text class="at" x="358" y="150" font-size="11.5" text-anchor="start"><tspan class="an">deposit_percent</tspan><tspan class="ty">: Decimal</tspan></text>
+<rect class="box" x="676" y="16" width="240" height="113" rx="6"/>
+<path class="g-acc" d="M676,22 Q676,16 682,16 H910 Q916,16 916,22 V58 H676 Z"/>
+<line class="div" x1="676" y1="58" x2="916" y2="58"/>
+<rect class="edge" x="676" y="16" width="240" height="113" rx="6"/>
+<text class="t-name" x="796.0" y="35" font-size="13.5" text-anchor="middle">PartnerProfile</text>
+<text class="s-acc" x="796.0" y="50" font-size="11" text-anchor="middle">Hồ sơ đối tác</text>
+<text class="at" x="688" y="75" font-size="11.5" text-anchor="start"><tspan class="an">businessName</tspan><tspan class="ty">: String</tspan></text>
+<text class="at" x="688" y="90" font-size="11.5" text-anchor="start"><tspan class="an">approvalStatus</tspan><tspan class="ty">: ApprovalStatus</tspan></text>
+<text class="at" x="688" y="105" font-size="11.5" text-anchor="start"><tspan class="an">commissionRate</tspan><tspan class="ty">: Decimal</tspan></text>
+<text class="at" x="688" y="120" font-size="11.5" text-anchor="start"><tspan class="an">bankAccountNumber</tspan><tspan class="ty">: String</tspan></text>
+<rect class="box" x="16" y="229" width="240" height="113" rx="6"/>
+<path class="g-court" d="M16,235 Q16,229 22,229 H250 Q256,229 256,235 V271 H16 Z"/>
+<line class="div" x1="16" y1="271" x2="256" y2="271"/>
+<rect class="edge" x="16" y="229" width="240" height="113" rx="6"/>
+<text class="t-name" x="136.0" y="248" font-size="13.5" text-anchor="middle">CourtPrice</text>
+<text class="s-court" x="136.0" y="263" font-size="11" text-anchor="middle">Khung giá</text>
+<text class="at" x="28" y="288" font-size="11.5" text-anchor="start"><tspan class="an">dayType</tspan><tspan class="ty">: DayType</tspan></text>
+<text class="at" x="28" y="303" font-size="11.5" text-anchor="start"><tspan class="an">startTime</tspan><tspan class="ty">: Time</tspan></text>
+<text class="at" x="28" y="318" font-size="11.5" text-anchor="start"><tspan class="an">endTime</tspan><tspan class="ty">: Time</tspan></text>
+<text class="at" x="28" y="333" font-size="11.5" text-anchor="start"><tspan class="an">price</tspan><tspan class="ty">: Decimal</tspan></text>
+<rect class="box" x="346" y="229" width="240" height="98" rx="6"/>
+<path class="g-court" d="M346,235 Q346,229 352,229 H580 Q586,229 586,235 V271 H346 Z"/>
+<line class="div" x1="346" y1="271" x2="586" y2="271"/>
+<rect class="edge" x="346" y="229" width="240" height="98" rx="6"/>
+<text class="t-name" x="466.0" y="248" font-size="13.5" text-anchor="middle">CourtSurface</text>
+<text class="s-court" x="466.0" y="263" font-size="11" text-anchor="middle">Sân con</text>
+<text class="at" x="358" y="288" font-size="11.5" text-anchor="start"><tspan class="an">code</tspan><tspan class="ty">: String</tspan></text>
+<text class="at" x="358" y="303" font-size="11.5" text-anchor="start"><tspan class="an">name</tspan><tspan class="ty">: String</tspan></text>
+<text class="at" x="358" y="318" font-size="11.5" text-anchor="start"><tspan class="an">status</tspan><tspan class="ty">: CourtActiveStatus</tspan></text>
+<rect class="box" x="676" y="229" width="240" height="128" rx="6"/>
+<path class="g-acc" d="M676,235 Q676,229 682,229 H910 Q916,229 916,235 V271 H676 Z"/>
+<line class="div" x1="676" y1="271" x2="916" y2="271"/>
+<rect class="edge" x="676" y="229" width="240" height="128" rx="6"/>
+<text class="t-name" x="796.0" y="248" font-size="13.5" text-anchor="middle">User</text>
+<text class="s-acc" x="796.0" y="263" font-size="11" text-anchor="middle">Người dùng</text>
+<text class="at" x="688" y="288" font-size="11.5" text-anchor="start"><tspan class="an">fullName</tspan><tspan class="ty">: String</tspan></text>
+<text class="at" x="688" y="303" font-size="11.5" text-anchor="start"><tspan class="an">email</tspan><tspan class="ty">: String</tspan></text>
+<text class="at" x="688" y="318" font-size="11.5" text-anchor="start"><tspan class="an">phone</tspan><tspan class="ty">: String</tspan></text>
+<text class="at" x="688" y="333" font-size="11.5" text-anchor="start"><tspan class="an">role</tspan><tspan class="ty">: UserRole</tspan></text>
+<text class="at" x="688" y="348" font-size="11.5" text-anchor="start"><tspan class="an">status</tspan><tspan class="ty">: AccountStatus</tspan></text>
+<rect class="box" x="16" y="427" width="240" height="113" rx="6"/>
+<path class="g-book" d="M16,433 Q16,427 22,427 H250 Q256,427 256,433 V469 H16 Z"/>
+<line class="div" x1="16" y1="469" x2="256" y2="469"/>
+<rect class="edge" x="16" y="427" width="240" height="113" rx="6"/>
+<text class="t-name" x="136.0" y="446" font-size="13.5" text-anchor="middle">BookingSeries</text>
+<text class="s-book" x="136.0" y="461" font-size="11" text-anchor="middle">Lịch cố định hằng tuần</text>
+<text class="at" x="28" y="486" font-size="11.5" text-anchor="start"><tspan class="an">firstBookingDate</tspan><tspan class="ty">: Date</tspan></text>
+<text class="at" x="28" y="501" font-size="11.5" text-anchor="start"><tspan class="an">startTime</tspan><tspan class="ty">: Time</tspan></text>
+<text class="at" x="28" y="516" font-size="11.5" text-anchor="start"><tspan class="an">durationMinutes</tspan><tspan class="ty">: Int</tspan></text>
+<text class="at" x="28" y="531" font-size="11.5" text-anchor="start"><tspan class="an">occurrencesRequested</tspan><tspan class="ty">: Int</tspan></text>
+<rect class="box" x="346" y="427" width="240" height="173" rx="6"/>
+<path class="g-book" d="M346,433 Q346,427 352,427 H580 Q586,427 586,433 V469 H346 Z"/>
+<line class="div" x1="346" y1="469" x2="586" y2="469"/>
+<rect class="edge" x="346" y="427" width="240" height="173" rx="6"/>
+<text class="t-name" x="466.0" y="446" font-size="13.5" text-anchor="middle">Booking</text>
+<text class="s-book" x="466.0" y="461" font-size="11" text-anchor="middle">Đơn đặt sân</text>
+<text class="at" x="358" y="486" font-size="11.5" text-anchor="start"><tspan class="an">bookingCode</tspan><tspan class="ty">: String</tspan></text>
+<text class="at" x="358" y="501" font-size="11.5" text-anchor="start"><tspan class="an">bookingDate</tspan><tspan class="ty">: Date</tspan></text>
+<text class="at" x="358" y="516" font-size="11.5" text-anchor="start"><tspan class="an">startTime</tspan><tspan class="ty">: Time</tspan></text>
+<text class="at" x="358" y="531" font-size="11.5" text-anchor="start"><tspan class="an">endTime</tspan><tspan class="ty">: Time</tspan></text>
+<text class="at" x="358" y="546" font-size="11.5" text-anchor="start"><tspan class="an">totalPrice</tspan><tspan class="ty">: Decimal</tspan></text>
+<text class="at" x="358" y="561" font-size="11.5" text-anchor="start"><tspan class="an">depositAmount</tspan><tspan class="ty">: Decimal</tspan></text>
+<text class="at" x="358" y="576" font-size="11.5" text-anchor="start"><tspan class="an">bookingStatus</tspan><tspan class="ty">: BookingStatus</tspan></text>
+<text class="at" x="358" y="591" font-size="11.5" text-anchor="start"><tspan class="an">paymentStatus</tspan><tspan class="ty">: PaymentStatus</tspan></text>
+<rect class="box" x="676" y="427" width="240" height="98" rx="6"/>
+<path class="g-comm" d="M676,433 Q676,427 682,427 H910 Q916,427 916,433 V469 H676 Z"/>
+<line class="div" x1="676" y1="469" x2="916" y2="469"/>
+<rect class="edge" x="676" y="427" width="240" height="98" rx="6"/>
+<text class="t-name" x="796.0" y="446" font-size="13.5" text-anchor="middle">Review</text>
+<text class="s-comm" x="796.0" y="461" font-size="11" text-anchor="middle">Đánh giá</text>
+<text class="at" x="688" y="486" font-size="11.5" text-anchor="start"><tspan class="an">rating</tspan><tspan class="ty">: Int</tspan></text>
+<text class="at" x="688" y="501" font-size="11.5" text-anchor="start"><tspan class="an">comment</tspan><tspan class="ty">: String</tspan></text>
+<text class="at" x="688" y="516" font-size="11.5" text-anchor="start"><tspan class="an">displayStatus</tspan><tspan class="ty">: ReviewDisplayStatus</tspan></text>
+<rect class="box" x="16" y="670" width="240" height="128" rx="6"/>
+<path class="g-book" d="M16,676 Q16,670 22,670 H250 Q256,670 256,676 V712 H16 Z"/>
+<line class="div" x1="16" y1="712" x2="256" y2="712"/>
+<rect class="edge" x="16" y="670" width="240" height="128" rx="6"/>
+<text class="t-name" x="136.0" y="689" font-size="13.5" text-anchor="middle">Payment</text>
+<text class="s-book" x="136.0" y="704" font-size="11" text-anchor="middle">Thanh toán</text>
+<text class="at" x="28" y="729" font-size="11.5" text-anchor="start"><tspan class="an">amount</tspan><tspan class="ty">: Decimal</tspan></text>
+<text class="at" x="28" y="744" font-size="11.5" text-anchor="start"><tspan class="an">paymentType</tspan><tspan class="ty">: PaymentType</tspan></text>
+<text class="at" x="28" y="759" font-size="11.5" text-anchor="start"><tspan class="an">status</tspan><tspan class="ty">: PaymentStatus</tspan></text>
+<text class="at" x="28" y="774" font-size="11.5" text-anchor="start"><tspan class="an">expiresAt</tspan><tspan class="ty">: DateTime</tspan></text>
+<text class="at" x="28" y="789" font-size="11.5" text-anchor="start"><tspan class="an">paidAt</tspan><tspan class="ty">: DateTime</tspan></text>
+<rect class="box" x="346" y="670" width="240" height="98" rx="6"/>
+<path class="g-promo" d="M346,676 Q346,670 352,670 H580 Q586,670 586,676 V712 H346 Z"/>
+<line class="div" x1="346" y1="712" x2="586" y2="712"/>
+<rect class="edge" x="346" y="670" width="240" height="98" rx="6"/>
+<text class="t-name" x="466.0" y="689" font-size="13.5" text-anchor="middle">BookingVoucher</text>
+<text class="s-promo" x="466.0" y="704" font-size="11" text-anchor="middle">Voucher áp vào đơn</text>
+<text class="at" x="358" y="729" font-size="11.5" text-anchor="start"><tspan class="an">discountAmount</tspan><tspan class="ty">: Decimal</tspan></text>
+<text class="at" x="358" y="744" font-size="11.5" text-anchor="start"><tspan class="an">platformShare</tspan><tspan class="ty">: Decimal</tspan></text>
+<text class="at" x="358" y="759" font-size="11.5" text-anchor="start"><tspan class="an">partnerShare</tspan><tspan class="ty">: Decimal</tspan></text>
+<rect class="box" x="676" y="670" width="240" height="128" rx="6"/>
+<path class="g-promo" d="M676,676 Q676,670 682,670 H910 Q916,670 916,676 V712 H676 Z"/>
+<line class="div" x1="676" y1="712" x2="916" y2="712"/>
+<rect class="edge" x="676" y="670" width="240" height="128" rx="6"/>
+<text class="t-name" x="796.0" y="689" font-size="13.5" text-anchor="middle">Voucher</text>
+<text class="s-promo" x="796.0" y="704" font-size="11" text-anchor="middle">Mã giảm giá</text>
+<text class="at" x="688" y="729" font-size="11.5" text-anchor="start"><tspan class="an">code</tspan><tspan class="ty">: String</tspan></text>
+<text class="at" x="688" y="744" font-size="11.5" text-anchor="start"><tspan class="an">discountType</tspan><tspan class="ty">: VoucherDiscountType</tspan></text>
+<text class="at" x="688" y="759" font-size="11.5" text-anchor="start"><tspan class="an">discountValue</tspan><tspan class="ty">: Decimal</tspan></text>
+<text class="at" x="688" y="774" font-size="11.5" text-anchor="start"><tspan class="an">fundedBy</tspan><tspan class="ty">: VoucherFundedBy</tspan></text>
+<text class="at" x="688" y="789" font-size="11.5" text-anchor="start"><tspan class="an">status</tspan><tspan class="ty">: VoucherStatus</tspan></text>
+<path class="as" d="M256,72 L346,72"/>
+<text class="ml" x="262" y="66" font-size="11" text-anchor="start">1</text>
+<text class="ml" x="340" y="66" font-size="11" text-anchor="end">0..*</text>
+<path class="as" d="M586,72 L676,72"/>
+<text class="ml" x="592" y="66" font-size="11" text-anchor="start">0..*</text>
+<text class="ml" x="670" y="66" font-size="11" text-anchor="end">1</text>
+<text class="nm" x="631" y="88" font-size="11" text-anchor="middle">sở hữu</text>
+<path class="as" d="M796.0,129 L796.0,229"/>
+<text class="ml" x="802.0" y="142" font-size="11" text-anchor="start">0..1</text>
+<text class="ml" x="802.0" y="223" font-size="11" text-anchor="start">1</text>
+<path class="as" d="M466.0,159 L466.0,229"/>
+<text class="ml" x="472.0" y="172" font-size="11" text-anchor="start">1</text>
+<text class="ml" x="472.0" y="223" font-size="11" text-anchor="start">0..*</text>
+<path class="as" d="M346,122 L136.0,122 L136.0,229"/>
+<text class="ml" x="340" y="116" font-size="11" text-anchor="end">1</text>
+<text class="ml" x="142.0" y="223" font-size="11" text-anchor="start">0..*</text>
+<path class="as" d="M346,146 L301,146 L301,463 L346,463"/>
+<text class="ml" x="340" y="140" font-size="11" text-anchor="end">1</text>
+<text class="ml" x="340" y="457" font-size="11" text-anchor="end">0..*</text>
+<path class="as" d="M466.0,327 L466.0,427"/>
+<text class="ml" x="472.0" y="340" font-size="11" text-anchor="start">0..1</text>
+<text class="ml" x="472.0" y="421" font-size="11" text-anchor="start">0..*</text>
+<path class="as" d="M256,517 L346,517"/>
+<text class="ml" x="262" y="511" font-size="11" text-anchor="start">0..1</text>
+<text class="ml" x="340" y="511" font-size="11" text-anchor="end">1..*</text>
+<path class="as" d="M706,357 L706,397 L556,397 L556,427"/>
+<text class="ml" x="712" y="370" font-size="11" text-anchor="start">1</text>
+<text class="ml" x="562" y="421" font-size="11" text-anchor="start">0..*</text>
+<text class="nm" x="631" y="391" font-size="11" text-anchor="middle">đặt</text>
+<path class="as" d="M676,269 L631,269 L631,120 L586,120"/>
+<text class="ml" x="670" y="263" font-size="11" text-anchor="end">0..*</text>
+<text class="ml" x="592" y="114" font-size="11" text-anchor="start">0..1</text>
+<text class="nm" x="624" y="204.5" font-size="11" text-anchor="middle" transform="rotate(-90 624 204.5)">làm việc tại</text>
+<path class="as" d="M586,477 L676,477"/>
+<text class="ml" x="592" y="471" font-size="11" text-anchor="start">1</text>
+<text class="ml" x="670" y="471" font-size="11" text-anchor="end">0..1</text>
+<path class="as" d="M466.0,600 L466.0,670"/>
+<text class="ml" x="472.0" y="613" font-size="11" text-anchor="start">1</text>
+<text class="ml" x="472.0" y="664" font-size="11" text-anchor="start">0..1</text>
+<path class="as" d="M586,720 L676,720"/>
+<text class="ml" x="592" y="714" font-size="11" text-anchor="start">0..*</text>
+<text class="ml" x="670" y="714" font-size="11" text-anchor="end">1</text>
+<path class="as" d="M386,600 L386,640 L136.0,640 L136.0,670"/>
+<text class="ml" x="392" y="613" font-size="11" text-anchor="start">1</text>
+<text class="ml" x="142.0" y="664" font-size="11" text-anchor="start">0..*</text>
+</svg>

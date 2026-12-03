@@ -1,0 +1,173 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1011 1354" width="1011" height="1354" role="img" aria-label="Sequence Diagram use case Quản lý sân và bảng giá">
+<style>
+text { font-family: "Segoe UI", Tahoma, Arial, sans-serif; font-weight: 700; fill: #111; }
+.bg { fill: #fff; }
+.lane { fill: none; stroke: #222; stroke-width: 1.2; }
+.act { fill: #9fdcf5; stroke: #2f6e9c; stroke-width: 1.2; }
+.dec { fill: #9fdcf5; stroke: #2f6e9c; stroke-width: 1.2; }
+.ini { fill: #111; }
+.fin-o { fill: #fff; stroke: #111; stroke-width: 1.5; }
+.fl { fill: none; stroke: #222; stroke-width: 1.2; }
+.ah { fill: #222; }
+.g { fill: #333; paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
+.ll { stroke: #555; stroke-width: 1; stroke-dasharray: 5 4; }
+.bar { fill: #9fdcf5; stroke: #2f6e9c; stroke-width: 1; }
+.icon { fill: #9fdcf5; stroke: #2f6e9c; stroke-width: 1.3; }
+.stick { fill: none; stroke: #222; stroke-width: 1.4; }
+.m { fill: none; stroke: #222; stroke-width: 1.1; }
+.r { fill: none; stroke: #222; stroke-width: 1.1; stroke-dasharray: 5 3; }
+.frag { fill: none; stroke: #333; stroke-width: 1.1; }
+.tag { fill: #f2f2f2; stroke: #333; stroke-width: 1.1; }
+.sep { stroke: #333; stroke-width: 1; stroke-dasharray: 6 4; }
+.ml { paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+</style>
+<rect class="bg" x="0" y="0" width="1011" height="1354"/>
+<circle class="stick" cx="58" cy="24" r="7"/><path class="stick" d="M58,31 V48 M47,37 H69 M58,48 L49,62 M58,48 L67,62"/>
+<text class="lt" x="58" y="78" font-size="13" text-anchor="middle">Đối tác</text>
+<line class="ll" x1="58" y1="86" x2="58" y2="1342"/>
+<circle class="icon" cx="162" cy="42" r="15"/><path class="stick" d="M139,27 V57 M139,42 H147"/>
+<text class="lt" x="157" y="78" font-size="13" text-anchor="middle">UI_DangKySan</text>
+<line class="ll" x1="157" y1="86" x2="157" y2="1342"/>
+<circle class="icon" cx="261" cy="42" r="15"/><path class="stick" d="M238,27 V57 M238,42 H246"/>
+<text class="lt" x="256" y="78" font-size="13" text-anchor="middle">UI_BangGia</text>
+<line class="ll" x1="256" y1="86" x2="256" y2="1342"/>
+<circle class="icon" cx="355" cy="42" r="15"/><path class="stick" d="M353,27 L360,23 M353,27 L360,31"/>
+<text class="lt" x="355" y="78" font-size="13" text-anchor="middle">Ctrl_Partner</text>
+<line class="ll" x1="355" y1="86" x2="355" y2="1342"/>
+<circle class="icon" cx="454" cy="41" r="15"/><line class="stick" x1="439" y1="58" x2="469" y2="58"/>
+<text class="lt" x="454" y="78" font-size="13" text-anchor="middle">Court</text>
+<line class="ll" x1="454" y1="86" x2="454" y2="1342"/>
+<circle class="icon" cx="553" cy="41" r="15"/><line class="stick" x1="538" y1="58" x2="568" y2="58"/>
+<text class="lt" x="553" y="78" font-size="13" text-anchor="middle">CourtSurface</text>
+<line class="ll" x1="553" y1="86" x2="553" y2="1342"/>
+<circle class="icon" cx="652" cy="41" r="15"/><line class="stick" x1="637" y1="58" x2="667" y2="58"/>
+<text class="lt" x="652" y="78" font-size="13" text-anchor="middle">CourtPrice</text>
+<line class="ll" x1="652" y1="86" x2="652" y2="1342"/>
+<circle class="icon" cx="751" cy="42" r="15"/><path class="stick" d="M749,27 L756,23 M749,27 L756,31"/>
+<text class="lt" x="751" y="78" font-size="13" text-anchor="middle">Ctrl_Admin</text>
+<line class="ll" x1="751" y1="86" x2="751" y2="1342"/>
+<circle class="icon" cx="855" cy="42" r="15"/><path class="stick" d="M832,27 V57 M832,42 H840"/>
+<text class="lt" x="850" y="78" font-size="13" text-anchor="middle">UI_DuyetSan</text>
+<line class="ll" x1="850" y1="86" x2="850" y2="1342"/>
+<circle class="stick" cx="949" cy="24" r="7"/><path class="stick" d="M949,31 V48 M938,37 H960 M949,48 L940,62 M949,48 L958,62"/>
+<text class="lt" x="949" y="78" font-size="13" text-anchor="middle">Quản trị viên</text>
+<line class="ll" x1="949" y1="86" x2="949" y2="1342"/>
+<rect class="frag" x="105" y="212" width="587" height="368"/>
+<path class="tag" d="M105,212 H155 V226 L148,233 H105 Z"/>
+<text x="127" y="228" font-size="13" text-anchor="middle">alt</text>
+<line class="sep" x1="105" y1="514" x2="692" y2="514"/>
+<rect class="frag" x="402" y="722" width="587" height="218"/>
+<path class="tag" d="M402,722 H452 V736 L445,743 H402 Z"/>
+<text x="424" y="738" font-size="13" text-anchor="middle">alt</text>
+<line class="sep" x1="402" y1="874" x2="989" y2="874"/>
+<rect class="frag" x="204" y="1120" width="488" height="180"/>
+<path class="tag" d="M204,1120 H254 V1134 L247,1141 H204 Z"/>
+<text x="226" y="1136" font-size="13" text-anchor="middle">alt</text>
+<line class="sep" x1="204" y1="1234" x2="692" y2="1234"/>
+<rect class="bar" x="53" y="107" width="10" height="387"/>
+<rect class="bar" x="152" y="107" width="10" height="457"/>
+<rect class="bar" x="350" y="135" width="10" height="429"/>
+<rect class="bar" x="449" y="263" width="10" height="19"/>
+<rect class="bar" x="548" y="291" width="10" height="19"/>
+<rect class="bar" x="647" y="319" width="10" height="19"/>
+<rect class="bar" x="944" y="599" width="10" height="325"/>
+<rect class="bar" x="845" y="599" width="10" height="325"/>
+<rect class="bar" x="746" y="627" width="10" height="297"/>
+<rect class="bar" x="449" y="655" width="10" height="39"/>
+<rect class="bar" x="449" y="773" width="10" height="19"/>
+<rect class="bar" x="53" y="959" width="10" height="325"/>
+<rect class="bar" x="251" y="959" width="10" height="325"/>
+<rect class="bar" x="350" y="987" width="10" height="297"/>
+<rect class="bar" x="647" y="1015" width="10" height="39"/>
+<rect class="bar" x="647" y="1171" width="10" height="19"/>
+<line class="m" x1="63" y1="112" x2="152" y2="112"/>
+<polygon class="ah" points="152,112 143,108 143,116"/>
+<text class="ml" x="71" y="107" font-size="13" text-anchor="start">1: Nhập thông tin sân, giá dự kiến, chọn Đăng ký sân</text>
+<line class="m" x1="162" y1="140" x2="350" y2="140"/>
+<polygon class="ah" points="350,140 341,136 341,144"/>
+<text class="ml" x="170" y="135" font-size="13" text-anchor="start">1.1: Đăng ký sân(thông tin cơ sở, các môn)</text>
+<path class="m" d="M360,168 H386 V182 H363"/>
+<polygon class="ah" points="360,182 369,178 369,186"/>
+<text class="ml" x="392" y="179" font-size="13" text-anchor="start">1.1.1: Kiểm tra giờ mở cửa, môn, khung giá dự kiến</text>
+<line class="m" x1="360" y1="268" x2="449" y2="268"/>
+<polygon class="ah" points="449,268 440,264 440,272"/>
+<text class="ml" x="368" y="263" font-size="13" text-anchor="start">1.1.2: Tạo sân Chờ duyệt (mỗi môn một sân)</text>
+<line class="m" x1="360" y1="296" x2="548" y2="296"/>
+<polygon class="ah" points="548,296 539,292 539,300"/>
+<text class="ml" x="368" y="291" font-size="13" text-anchor="start">1.1.3: Tạo các sân con</text>
+<line class="m" x1="360" y1="324" x2="647" y2="324"/>
+<polygon class="ah" points="647,324 638,320 638,328"/>
+<text class="ml" x="368" y="319" font-size="13" text-anchor="start">1.1.4: Tạo khung giá từ giá dự kiến</text>
+<line class="r" x1="350" y1="352" x2="162" y2="352"/>
+<path class="m" d="M171,348 L162,352 L171,356"/>
+<text class="ml" x="342" y="347" font-size="13" text-anchor="end">1.1.5: Trả về các sân vừa tạo</text>
+<line class="m" x1="162" y1="380" x2="350" y2="380"/>
+<polygon class="ah" points="350,380 341,376 341,384"/>
+<text class="ml" x="170" y="375" font-size="13" text-anchor="start">1.2: Gửi ảnh sân(courtId, ảnh)</text>
+<path class="m" d="M360,408 H386 V422 H363"/>
+<polygon class="ah" points="360,422 369,418 369,426"/>
+<text class="ml" x="392" y="419" font-size="13" text-anchor="start">1.2.1: Lưu ảnh lên Cloudinary, chờ duyệt</text>
+<line class="r" x1="350" y1="446" x2="162" y2="446"/>
+<path class="m" d="M171,442 L162,446 L171,450"/>
+<text class="ml" x="342" y="441" font-size="13" text-anchor="end">1.2.2: Trả về ảnh đã nhận</text>
+<path class="m" d="M162,474 H188 V488 H165"/>
+<polygon class="ah" points="162,488 171,484 171,492"/>
+<text class="ml" x="194" y="485" font-size="13" text-anchor="start">1.3: Thông báo đã gửi đăng ký, chờ duyệt</text>
+<line class="r" x1="350" y1="558" x2="162" y2="558"/>
+<path class="m" d="M171,554 L162,558 L171,562"/>
+<text class="ml" x="342" y="553" font-size="13" text-anchor="end">1.1.6: Thông báo lỗi cụ thể</text>
+<line class="m" x1="944" y1="604" x2="855" y2="604"/>
+<polygon class="ah" points="855,604 864,600 864,608"/>
+<text class="ml" x="936" y="599" font-size="13" text-anchor="end">2: Xem hồ sơ sân, chọn Duyệt sân</text>
+<line class="m" x1="845" y1="632" x2="756" y2="632"/>
+<polygon class="ah" points="756,632 765,628 765,636"/>
+<text class="ml" x="837" y="627" font-size="13" text-anchor="end">2.1: Duyệt sân(courtId)</text>
+<line class="m" x1="746" y1="660" x2="459" y2="660"/>
+<polygon class="ah" points="459,660 468,656 468,664"/>
+<text class="ml" x="738" y="655" font-size="13" text-anchor="end">2.1.1: Cập nhật Đã duyệt nếu sân đang Chờ duyệt</text>
+<line class="r" x1="459" y1="688" x2="746" y2="688"/>
+<path class="m" d="M737,684 L746,688 L737,692"/>
+<text class="ml" x="467" y="683" font-size="13" text-anchor="start">2.1.2: Trả về số sân được cập nhật</text>
+<line class="m" x1="746" y1="778" x2="459" y2="778"/>
+<polygon class="ah" points="459,778 468,774 468,782"/>
+<text class="ml" x="738" y="773" font-size="13" text-anchor="end">2.1.3: Duyệt các ảnh đang chờ của sân</text>
+<path class="m" d="M756,806 H782 V820 H759"/>
+<polygon class="ah" points="756,820 765,816 765,824"/>
+<text class="ml" x="788" y="817" font-size="13" text-anchor="start">2.1.4: Ghi lịch sử duyệt, nhật ký</text>
+<line class="r" x1="756" y1="844" x2="845" y2="844"/>
+<path class="m" d="M836,840 L845,844 L836,848"/>
+<text class="ml" x="764" y="839" font-size="13" text-anchor="start">2.1.5: Trả về Đã duyệt sân</text>
+<line class="r" x1="756" y1="918" x2="845" y2="918"/>
+<path class="m" d="M836,914 L845,918 L836,922"/>
+<text class="ml" x="764" y="913" font-size="13" text-anchor="start">2.1.6: Thông báo lý do</text>
+<line class="m" x1="63" y1="964" x2="251" y2="964"/>
+<polygon class="ah" points="251,964 242,960 242,968"/>
+<text class="ml" x="71" y="959" font-size="13" text-anchor="start">3: Thêm khung giá: loại ngày, giờ, giá</text>
+<line class="m" x1="261" y1="992" x2="350" y2="992"/>
+<polygon class="ah" points="350,992 341,988 341,996"/>
+<text class="ml" x="269" y="987" font-size="13" text-anchor="start">3.1: Thêm khung giá(courtId, loại ngày, giờ, giá)</text>
+<line class="m" x1="360" y1="1020" x2="647" y2="1020"/>
+<polygon class="ah" points="647,1020 638,1016 638,1024"/>
+<text class="ml" x="368" y="1015" font-size="13" text-anchor="start">3.1.1: Lấy các khung giá của sân</text>
+<line class="r" x1="647" y1="1048" x2="360" y2="1048"/>
+<path class="m" d="M369,1044 L360,1048 L369,1052"/>
+<text class="ml" x="639" y="1043" font-size="13" text-anchor="end">3.1.2: Trả về các khung giá</text>
+<path class="m" d="M360,1076 H386 V1090 H363"/>
+<polygon class="ah" points="360,1090 369,1086 369,1094"/>
+<text class="ml" x="392" y="1087" font-size="13" text-anchor="start">3.1.3: Kiểm tra trùng, chồng một phần</text>
+<line class="m" x1="360" y1="1176" x2="647" y2="1176"/>
+<polygon class="ah" points="647,1176 638,1172 638,1180"/>
+<text class="ml" x="368" y="1171" font-size="13" text-anchor="start">3.1.4: Lưu khung giá</text>
+<line class="r" x1="350" y1="1204" x2="261" y2="1204"/>
+<path class="m" d="M270,1200 L261,1204 L270,1208"/>
+<text class="ml" x="342" y="1199" font-size="13" text-anchor="end">3.1.5: Trả về khung giá đã lưu</text>
+<line class="r" x1="350" y1="1278" x2="261" y2="1278"/>
+<path class="m" d="M270,1274 L261,1278 L270,1282"/>
+<text class="ml" x="342" y="1273" font-size="13" text-anchor="end">3.1.6: Thông báo khung bị trùng</text>
+<text class="g" x="169" y="241" font-size="13" text-anchor="start">[hợp lệ]</text>
+<text class="g" x="169" y="531" font-size="13" text-anchor="start">[không hợp lệ]</text>
+<text class="g" x="466" y="751" font-size="13" text-anchor="start">[đã cập nhật]</text>
+<text class="g" x="466" y="891" font-size="13" text-anchor="start">[sân không còn Chờ duyệt hoặc đối tác chưa được duyệt]</text>
+<text class="g" x="268" y="1149" font-size="13" text-anchor="start">[hợp lệ]</text>
+<text class="g" x="268" y="1251" font-size="13" text-anchor="start">[trùng hoặc chồng một phần]</text>
+</svg>

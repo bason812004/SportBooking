@@ -1,0 +1,230 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1209 1818" width="1209" height="1818" role="img" aria-label="Sequence Diagram use case Đặt sân và thanh toán">
+<style>
+text { font-family: "Segoe UI", Tahoma, Arial, sans-serif; font-weight: 700; fill: #111; }
+.bg { fill: #fff; }
+.lane { fill: none; stroke: #222; stroke-width: 1.2; }
+.act { fill: #9fdcf5; stroke: #2f6e9c; stroke-width: 1.2; }
+.dec { fill: #9fdcf5; stroke: #2f6e9c; stroke-width: 1.2; }
+.ini { fill: #111; }
+.fin-o { fill: #fff; stroke: #111; stroke-width: 1.5; }
+.fl { fill: none; stroke: #222; stroke-width: 1.2; }
+.ah { fill: #222; }
+.g { fill: #333; paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
+.ll { stroke: #555; stroke-width: 1; stroke-dasharray: 5 4; }
+.bar { fill: #9fdcf5; stroke: #2f6e9c; stroke-width: 1; }
+.icon { fill: #9fdcf5; stroke: #2f6e9c; stroke-width: 1.3; }
+.stick { fill: none; stroke: #222; stroke-width: 1.4; }
+.m { fill: none; stroke: #222; stroke-width: 1.1; }
+.r { fill: none; stroke: #222; stroke-width: 1.1; stroke-dasharray: 5 3; }
+.frag { fill: none; stroke: #333; stroke-width: 1.1; }
+.tag { fill: #f2f2f2; stroke: #333; stroke-width: 1.1; }
+.sep { stroke: #333; stroke-width: 1; stroke-dasharray: 6 4; }
+.ml { paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+</style>
+<rect class="bg" x="0" y="0" width="1209" height="1818"/>
+<circle class="stick" cx="58" cy="24" r="7"/><path class="stick" d="M58,31 V48 M47,37 H69 M58,48 L49,62 M58,48 L67,62"/>
+<text class="lt" x="58" y="78" font-size="13" text-anchor="middle">Khách hàng</text>
+<line class="ll" x1="58" y1="86" x2="58" y2="1806"/>
+<circle class="icon" cx="162" cy="42" r="15"/><path class="stick" d="M139,27 V57 M139,42 H147"/>
+<text class="lt" x="157" y="78" font-size="13" text-anchor="middle">UI_DatSan</text>
+<line class="ll" x1="157" y1="86" x2="157" y2="1806"/>
+<circle class="icon" cx="261" cy="42" r="15"/><path class="stick" d="M238,27 V57 M238,42 H246"/>
+<text class="lt" x="256" y="78" font-size="13" text-anchor="middle">UI_ThanhToan</text>
+<line class="ll" x1="256" y1="86" x2="256" y2="1806"/>
+<circle class="icon" cx="355" cy="42" r="15"/><path class="stick" d="M353,27 L360,23 M353,27 L360,31"/>
+<text class="lt" x="355" y="78" font-size="13" text-anchor="middle">Ctrl_Court</text>
+<line class="ll" x1="355" y1="86" x2="355" y2="1806"/>
+<circle class="icon" cx="454" cy="42" r="15"/><path class="stick" d="M452,27 L459,23 M452,27 L459,31"/>
+<text class="lt" x="454" y="78" font-size="13" text-anchor="middle">Ctrl_Booking</text>
+<line class="ll" x1="454" y1="86" x2="454" y2="1806"/>
+<circle class="icon" cx="553" cy="42" r="15"/><path class="stick" d="M551,27 L558,23 M551,27 L558,31"/>
+<text class="lt" x="553" y="78" font-size="13" text-anchor="middle">Ctrl_Payment</text>
+<line class="ll" x1="553" y1="86" x2="553" y2="1806"/>
+<circle class="icon" cx="652" cy="41" r="15"/><line class="stick" x1="637" y1="58" x2="667" y2="58"/>
+<text class="lt" x="652" y="78" font-size="13" text-anchor="middle">Court</text>
+<line class="ll" x1="652" y1="86" x2="652" y2="1806"/>
+<circle class="icon" cx="751" cy="41" r="15"/><line class="stick" x1="736" y1="58" x2="766" y2="58"/>
+<text class="lt" x="751" y="78" font-size="13" text-anchor="middle">Voucher</text>
+<line class="ll" x1="751" y1="86" x2="751" y2="1806"/>
+<circle class="icon" cx="850" cy="41" r="15"/><line class="stick" x1="835" y1="58" x2="865" y2="58"/>
+<text class="lt" x="850" y="78" font-size="13" text-anchor="middle">Booking</text>
+<line class="ll" x1="850" y1="86" x2="850" y2="1806"/>
+<circle class="icon" cx="949" cy="41" r="15"/><line class="stick" x1="934" y1="58" x2="964" y2="58"/>
+<text class="lt" x="949" y="78" font-size="13" text-anchor="middle">Payment</text>
+<line class="ll" x1="949" y1="86" x2="949" y2="1806"/>
+<circle class="icon" cx="1048" cy="41" r="15"/><line class="stick" x1="1033" y1="58" x2="1063" y2="58"/>
+<text class="lt" x="1048" y="78" font-size="13" text-anchor="middle">Settlement</text>
+<line class="ll" x1="1048" y1="86" x2="1048" y2="1806"/>
+<circle class="stick" cx="1147" cy="24" r="7"/><path class="stick" d="M1147,31 V48 M1136,37 H1158 M1147,48 L1138,62 M1147,48 L1156,62"/>
+<text class="lt" x="1147" y="78" font-size="13" text-anchor="middle">payOS</text>
+<line class="ll" x1="1147" y1="86" x2="1147" y2="1806"/>
+<rect class="frag" x="105" y="408" width="191" height="172"/>
+<path class="tag" d="M105,408 H155 V422 L148,429 H105 Z"/>
+<text x="127" y="424" font-size="13" text-anchor="middle">alt</text>
+<line class="sep" x1="105" y1="504" x2="296" y2="504"/>
+<rect class="frag" x="105" y="890" width="884" height="274"/>
+<path class="tag" d="M105,890 H155 V904 L148,911 H105 Z"/>
+<text x="127" y="906" font-size="13" text-anchor="middle">alt</text>
+<line class="sep" x1="105" y1="1098" x2="989" y2="1098"/>
+<rect class="frag" x="204" y="1400" width="785" height="162"/>
+<path class="tag" d="M204,1400 H254 V1414 L247,1421 H204 Z"/>
+<text x="226" y="1416" font-size="13" text-anchor="middle">loop</text>
+<rect class="frag" x="204" y="1592" width="389" height="172"/>
+<path class="tag" d="M204,1592 H254 V1606 L247,1613 H204 Z"/>
+<text x="226" y="1608" font-size="13" text-anchor="middle">alt</text>
+<line class="sep" x1="204" y1="1688" x2="593" y2="1688"/>
+<rect class="bar" x="152" y="107" width="10" height="179"/>
+<rect class="bar" x="350" y="135" width="10" height="151"/>
+<rect class="bar" x="647" y="163" width="10" height="39"/>
+<rect class="bar" x="845" y="219" width="10" height="39"/>
+<rect class="bar" x="152" y="303" width="10" height="53"/>
+<rect class="bar" x="152" y="369" width="10" height="199"/>
+<rect class="bar" x="152" y="599" width="10" height="549"/>
+<rect class="bar" x="449" y="627" width="10" height="521"/>
+<rect class="bar" x="647" y="655" width="10" height="39"/>
+<rect class="bar" x="746" y="711" width="10" height="39"/>
+<rect class="bar" x="1142" y="767" width="10" height="39"/>
+<rect class="bar" x="845" y="823" width="10" height="39"/>
+<rect class="bar" x="845" y="941" width="10" height="19"/>
+<rect class="bar" x="944" y="969" width="10" height="19"/>
+<rect class="bar" x="251" y="1025" width="10" height="53"/>
+<rect class="bar" x="1142" y="1183" width="10" height="189"/>
+<rect class="bar" x="548" y="1211" width="10" height="161"/>
+<rect class="bar" x="944" y="1277" width="10" height="19"/>
+<rect class="bar" x="845" y="1305" width="10" height="19"/>
+<rect class="bar" x="1043" y="1333" width="10" height="19"/>
+<rect class="bar" x="251" y="1451" width="10" height="301"/>
+<rect class="bar" x="548" y="1451" width="10" height="95"/>
+<rect class="bar" x="944" y="1479" width="10" height="39"/>
+<rect class="bar" x="53" y="107" width="10" height="1087"/>
+<line class="m" x1="63" y1="112" x2="152" y2="112"/>
+<polygon class="ah" points="152,112 143,108 143,116"/>
+<text class="ml" x="71" y="107" font-size="13" text-anchor="start">1: Chọn sân cần đặt</text>
+<line class="m" x1="162" y1="140" x2="350" y2="140"/>
+<polygon class="ah" points="350,140 341,136 341,144"/>
+<text class="ml" x="170" y="135" font-size="13" text-anchor="start">1.1: Lấy thông tin sân, lịch trống(courtId, ngày)</text>
+<line class="m" x1="360" y1="168" x2="647" y2="168"/>
+<polygon class="ah" points="647,168 638,164 638,172"/>
+<text class="ml" x="368" y="163" font-size="13" text-anchor="start">1.1.1: Lấy sân, sân con, khung giá(courtId)</text>
+<line class="r" x1="647" y1="196" x2="360" y2="196"/>
+<path class="m" d="M369,192 L360,196 L369,200"/>
+<text class="ml" x="639" y="191" font-size="13" text-anchor="end">1.1.2: Trả về thông tin sân</text>
+<line class="m" x1="360" y1="224" x2="845" y2="224"/>
+<polygon class="ah" points="845,224 836,220 836,228"/>
+<text class="ml" x="368" y="219" font-size="13" text-anchor="start">1.1.3: Lấy khung giờ đã đặt(courtId, ngày)</text>
+<line class="r" x1="845" y1="252" x2="360" y2="252"/>
+<path class="m" d="M369,248 L360,252 L369,256"/>
+<text class="ml" x="837" y="247" font-size="13" text-anchor="end">1.1.4: Trả về khung giờ đã đặt</text>
+<line class="r" x1="350" y1="280" x2="162" y2="280"/>
+<path class="m" d="M171,276 L162,280 L171,284"/>
+<text class="ml" x="342" y="275" font-size="13" text-anchor="end">1.1.5: Hiển thị sân và lịch trống kèm giá</text>
+<line class="m" x1="63" y1="308" x2="152" y2="308"/>
+<polygon class="ah" points="152,308 143,304 143,312"/>
+<text class="ml" x="71" y="303" font-size="13" text-anchor="start">2: Chọn ngày, sân con, khung giờ</text>
+<path class="m" d="M162,336 H188 V350 H165"/>
+<polygon class="ah" points="162,350 171,346 171,354"/>
+<text class="ml" x="194" y="347" font-size="13" text-anchor="start">2.1: Hiển thị tạm tính, tiền cọc</text>
+<line class="m" x1="63" y1="374" x2="152" y2="374"/>
+<polygon class="ah" points="152,374 143,370 143,378"/>
+<text class="ml" x="71" y="369" font-size="13" text-anchor="start">3: Nhập mã giảm giá</text>
+<path class="m" d="M162,464 H188 V478 H165"/>
+<polygon class="ah" points="162,478 171,474 171,482"/>
+<text class="ml" x="194" y="475" font-size="13" text-anchor="start">3.1: Áp dụng mã vào tạm tính</text>
+<path class="m" d="M162,548 H188 V562 H165"/>
+<polygon class="ah" points="162,562 171,558 171,566"/>
+<text class="ml" x="194" y="559" font-size="13" text-anchor="start">3.2: Thông báo chưa đạt giá trị tối thiểu</text>
+<line class="m" x1="63" y1="604" x2="152" y2="604"/>
+<polygon class="ah" points="152,604 143,600 143,608"/>
+<text class="ml" x="71" y="599" font-size="13" text-anchor="start">4: Chọn hình thức thanh toán, chọn Đặt sân</text>
+<line class="m" x1="162" y1="632" x2="449" y2="632"/>
+<polygon class="ah" points="449,632 440,628 440,636"/>
+<text class="ml" x="170" y="627" font-size="13" text-anchor="start">4.1: Đặt sân(courtId, khung giờ, mã giảm giá, hình thức)</text>
+<line class="m" x1="459" y1="660" x2="647" y2="660"/>
+<polygon class="ah" points="647,660 638,656 638,664"/>
+<text class="ml" x="467" y="655" font-size="13" text-anchor="start">4.1.1: Lấy khung giá, tỉ lệ cọc(courtId)</text>
+<line class="r" x1="647" y1="688" x2="459" y2="688"/>
+<path class="m" d="M468,684 L459,688 L468,692"/>
+<text class="ml" x="639" y="683" font-size="13" text-anchor="end">4.1.2: Trả về khung giá, tỉ lệ cọc</text>
+<line class="m" x1="459" y1="716" x2="746" y2="716"/>
+<polygon class="ah" points="746,716 737,712 737,720"/>
+<text class="ml" x="467" y="711" font-size="13" text-anchor="start">4.1.3: Kiểm tra mã giảm giá(mã, tạm tính)</text>
+<line class="r" x1="746" y1="744" x2="459" y2="744"/>
+<path class="m" d="M468,740 L459,744 L468,748"/>
+<text class="ml" x="738" y="739" font-size="13" text-anchor="end">4.1.4: Trả về số tiền giảm</text>
+<line class="m" x1="459" y1="772" x2="1142" y2="772"/>
+<polygon class="ah" points="1142,772 1133,768 1133,776"/>
+<text class="ml" x="467" y="767" font-size="13" text-anchor="start">4.1.5: Tạo yêu cầu thanh toán QR(số tiền, mã đơn)</text>
+<line class="r" x1="1142" y1="800" x2="459" y2="800"/>
+<path class="m" d="M468,796 L459,800 L468,804"/>
+<text class="ml" x="1134" y="795" font-size="13" text-anchor="end">4.1.6: Trả về mã QR</text>
+<line class="m" x1="459" y1="828" x2="845" y2="828"/>
+<polygon class="ah" points="845,828 836,824 836,832"/>
+<text class="ml" x="467" y="823" font-size="13" text-anchor="start">4.1.7: Kiểm tra trùng lịch(courtId, ngày, khung giờ)</text>
+<line class="r" x1="845" y1="856" x2="459" y2="856"/>
+<path class="m" d="M468,852 L459,856 L468,860"/>
+<text class="ml" x="837" y="851" font-size="13" text-anchor="end">4.1.8: Trả về kết quả kiểm tra</text>
+<line class="m" x1="459" y1="946" x2="845" y2="946"/>
+<polygon class="ah" points="845,946 836,942 836,950"/>
+<text class="ml" x="467" y="941" font-size="13" text-anchor="start">4.1.9: Tạo đơn Chờ thanh toán</text>
+<line class="m" x1="459" y1="974" x2="944" y2="974"/>
+<polygon class="ah" points="944,974 935,970 935,978"/>
+<text class="ml" x="467" y="969" font-size="13" text-anchor="start">4.1.10: Tạo thanh toán Chờ xử lý (hạn 15 phút)</text>
+<line class="r" x1="449" y1="1002" x2="162" y2="1002"/>
+<path class="m" d="M171,998 L162,1002 L171,1006"/>
+<text class="ml" x="441" y="997" font-size="13" text-anchor="end">4.1.11: Trả về đơn và mã QR</text>
+<line class="m" x1="162" y1="1030" x2="251" y2="1030"/>
+<polygon class="ah" points="251,1030 242,1026 242,1034"/>
+<text class="ml" x="170" y="1025" font-size="13" text-anchor="start">4.2: Mở trang thanh toán(paymentId)</text>
+<path class="m" d="M261,1058 H287 V1072 H264"/>
+<polygon class="ah" points="261,1072 270,1068 270,1076"/>
+<text class="ml" x="293" y="1069" font-size="13" text-anchor="start">4.3: Hiển thị mã QR, số tiền, thời gian còn lại</text>
+<line class="r" x1="449" y1="1142" x2="162" y2="1142"/>
+<path class="m" d="M171,1138 L162,1142 L171,1146"/>
+<text class="ml" x="441" y="1137" font-size="13" text-anchor="end">4.1.12: Thông báo khung giờ đã có người đặt</text>
+<line class="m" x1="63" y1="1188" x2="1142" y2="1188"/>
+<polygon class="ah" points="1142,1188 1133,1184 1133,1192"/>
+<text class="ml" x="71" y="1183" font-size="13" text-anchor="start">5: Quét mã QR bằng ứng dụng ngân hàng, chuyển khoản</text>
+<line class="m" x1="1142" y1="1216" x2="558" y2="1216"/>
+<polygon class="ah" points="558,1216 567,1212 567,1220"/>
+<text class="ml" x="1134" y="1211" font-size="13" text-anchor="end">5.1: Gửi webhook xác nhận tiền về</text>
+<path class="m" d="M558,1244 H584 V1258 H561"/>
+<polygon class="ah" points="558,1258 567,1254 567,1262"/>
+<text class="ml" x="590" y="1255" font-size="13" text-anchor="start">5.1.1: Kiểm tra chữ ký, số tiền</text>
+<line class="m" x1="558" y1="1282" x2="944" y2="1282"/>
+<polygon class="ah" points="944,1282 935,1278 935,1286"/>
+<text class="ml" x="566" y="1277" font-size="13" text-anchor="start">5.1.2: Cập nhật Đã thanh toán</text>
+<line class="m" x1="558" y1="1310" x2="845" y2="1310"/>
+<polygon class="ah" points="845,1310 836,1306 836,1314"/>
+<text class="ml" x="566" y="1305" font-size="13" text-anchor="start">5.1.3: Chuyển đơn sang Đã xác nhận</text>
+<line class="m" x1="558" y1="1338" x2="1043" y2="1338"/>
+<polygon class="ah" points="1043,1338 1034,1334 1034,1342"/>
+<text class="ml" x="566" y="1333" font-size="13" text-anchor="start">5.1.4: Tạo bản quyết toán cho đối tác</text>
+<line class="r" x1="558" y1="1366" x2="1142" y2="1366"/>
+<path class="m" d="M1133,1362 L1142,1366 L1133,1370"/>
+<text class="ml" x="566" y="1361" font-size="13" text-anchor="start">5.1.5: Trả về đã nhận</text>
+<line class="m" x1="261" y1="1456" x2="548" y2="1456"/>
+<polygon class="ah" points="548,1456 539,1452 539,1460"/>
+<text class="ml" x="269" y="1451" font-size="13" text-anchor="start">6: Hỏi trạng thái thanh toán(paymentId)</text>
+<line class="m" x1="558" y1="1484" x2="944" y2="1484"/>
+<polygon class="ah" points="944,1484 935,1480 935,1488"/>
+<text class="ml" x="566" y="1479" font-size="13" text-anchor="start">6.1: Lấy trạng thái (quá hạn thì chuyển Hết hạn)</text>
+<line class="r" x1="944" y1="1512" x2="558" y2="1512"/>
+<path class="m" d="M567,1508 L558,1512 L567,1516"/>
+<text class="ml" x="936" y="1507" font-size="13" text-anchor="end">6.2: Trả về trạng thái</text>
+<line class="r" x1="548" y1="1540" x2="261" y2="1540"/>
+<path class="m" d="M270,1536 L261,1540 L270,1544"/>
+<text class="ml" x="540" y="1535" font-size="13" text-anchor="end">6.3: Trả về trạng thái thanh toán</text>
+<path class="m" d="M261,1648 H287 V1662 H264"/>
+<polygon class="ah" points="261,1662 270,1658 270,1666"/>
+<text class="ml" x="293" y="1659" font-size="13" text-anchor="start">6.4: Thông báo đặt sân thành công, mở chi tiết đơn</text>
+<path class="m" d="M261,1732 H287 V1746 H264"/>
+<polygon class="ah" points="261,1746 270,1742 270,1750"/>
+<text class="ml" x="293" y="1743" font-size="13" text-anchor="start">6.5: Thông báo thanh toán đã hết hạn hoặc thất bại</text>
+<text class="g" x="169" y="437" font-size="13" text-anchor="start">[đạt giá trị đơn tối thiểu]</text>
+<text class="g" x="169" y="521" font-size="13" text-anchor="start">[chưa đạt giá trị tối thiểu]</text>
+<text class="g" x="169" y="919" font-size="13" text-anchor="start">[không trùng lịch]</text>
+<text class="g" x="169" y="1115" font-size="13" text-anchor="start">[trùng lịch]</text>
+<text class="g" x="268" y="1429" font-size="13" text-anchor="start">[mỗi giây, đến khi có kết quả]</text>
+<text class="g" x="268" y="1621" font-size="13" text-anchor="start">[Đã thanh toán]</text>
+<text class="g" x="268" y="1705" font-size="13" text-anchor="start">[Hết hạn hoặc thất bại]</text>
+</svg>
