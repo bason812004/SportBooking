@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { Link, useParams, useNavigate } from "react-router-dom";
+import { Link, useLocation, useParams, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, QrCode, XCircle } from "lucide-react";
 import { LoadingState, ErrorState } from "../../components/common/States";
@@ -11,9 +12,20 @@ function money(value: number) {
   return `${value.toLocaleString("vi-VN")} VND`;
 }
 
+/** What the booking page hands over after checkout: the bookings this one payment covers. */
+type PaymentPageState = { bookings?: Array<{ bookingId: string; bookingDate: string; totalAmount: number }>; isRecurring?: boolean } | null;
+
+function dayText(date: string) {
+  const [year, month, day] = date.slice(0, 10).split("-");
+  return `${day}/${month}/${year}`;
+}
+
 export function PaymentPage() {
   const { paymentId } = useParams();
   const navigate = useNavigate();
+  const { t } = useTranslation("booking");
+  const handedOver = (useLocation().state as PaymentPageState) ?? null;
+  const orderBookings = handedOver?.bookings ?? [];
 
   const payment = useQuery({ queryKey: ["payment", paymentId], queryFn: () => paymentApi.detail(paymentId!), enabled: Boolean(paymentId) });
   const status = useQuery({
@@ -111,7 +123,21 @@ export function PaymentPage() {
           <p className="mt-1 text-xs text-slate-500 leading-normal">{payment.data.booking.court.address}</p>
         </div>
         <div className="space-y-3 text-sm">
-          <Row label="Ngày đặt" value={String(payment.data.booking.bookingDate).slice(0, 10)} />
+          {orderBookings.length > 1 ? (
+            <div>
+              <p className="text-xs font-semibold text-slate-400 mb-2">
+                {handedOver?.isRecurring ? t("recurring.paymentDates", { count: orderBookings.length }) : "Các ngày đặt:"}
+              </p>
+              {orderBookings.map((item) => (
+                <div key={item.bookingId} className="flex justify-between items-center text-xs py-1 text-slate-600 bg-slate-50 px-2.5 rounded-md mb-1.5">
+                  <span>{dayText(item.bookingDate)}</span>
+                  <span className="font-semibold text-slate-800">{money(Number(item.totalAmount))}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <Row label="Ngày đặt" value={String(payment.data.booking.bookingDate).slice(0, 10)} />
+          )}
           <Row label="Trạng thái" value={currentStatus ?? "PENDING"} />
           <Row label="Hình thức" value={payment.data.paymentType === "DEPOSIT" ? "Cọc 50%" : "Thanh toán toàn bộ"} />
           <div className="border-t border-slate-100 my-2 pt-2">

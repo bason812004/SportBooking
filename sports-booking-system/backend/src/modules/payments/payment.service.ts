@@ -49,6 +49,33 @@ async function notifyLatePaymentRefund(result: { payment: { id: string; userId: 
   }
 }
 
+// Bookings of the payment were cancelled before the money came: they stay cancelled and their share is refunded.
+// Admins are notified through the outbox inside applyWebhook's transaction.
+async function notifyCancelledBookingRefund(
+  result: { payment: { id: string; userId: string } },
+  refund: { amount: number; bookings: Array<{ id: string; bookingCode: string }>; confirmedCount: number }
+) {
+  const amount = `${new Intl.NumberFormat("vi-VN").format(refund.amount)}đ`;
+  const codes = refund.bookings.map((booking) => booking.bookingCode).join(", ");
+  try {
+    await notificationService.create({
+      userId: result.payment.userId,
+      title: "Buổi đã huỷ sẽ được hoàn tiền",
+      content: `${codes} đã bị huỷ trước khi thanh toán của bạn được ghi nhận, nên khoản ${amount} của ${refund.bookings.length > 1 ? "các buổi này" : "buổi này"} sẽ được hoàn lại.${refund.confirmedCount > 0 ? " Các buổi còn lại của đơn đã được xác nhận." : ""}`,
+      type: "PAYMENT_LATE_REFUND",
+      metadata: { paymentId: result.payment.id, bookingIds: refund.bookings.map((booking) => booking.id), amount: refund.amount }
+    });
+  } catch (error) {
+    console.error("[PaymentCancelledRefund] Notification failed:", error);
+  }
+}
+
+/** Tells the customer about money that has to come back, whichever path (webhook, poller, dev completion) applied it. */
+export async function notifyRefundsOwed(result: NonNullable<Awaited<ReturnType<typeof paymentRepository.applyWebhook>>>) {
+  if ("lateRefund" in result && result.lateRefund) await notifyLatePaymentRefund(result);
+  if ("cancelledRefund" in result && result.cancelledRefund) await notifyCancelledBookingRefund(result, result.cancelledRefund);
+}
+
 export const paymentService = {
   async detail(userId: string, paymentId: string) {
     const payment = await paymentRepository.findForUser(paymentId, userId);
@@ -85,7 +112,7 @@ export const paymentService = {
     });
     if (!result) throw new NotFoundError("Khong tim thay giao dich thanh toan");
     notifyPaymentResult(result);
-    if ("lateRefund" in result && result.lateRefund) await notifyLatePaymentRefund(result);
+    await notifyRefundsOwed(result);
     return { ok: true, idempotent: result.idempotent };
   },
 
@@ -131,6 +158,7 @@ export const paymentService = {
     });
     if (!result) throw new NotFoundError("Khong tim thay giao dich thanh toan");
     notifyPaymentResult(result);
+    await notifyRefundsOwed(result);
     return { ok: true, idempotent: result.idempotent };
   }
 };

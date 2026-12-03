@@ -297,6 +297,23 @@ export const settlementService = {
   },
 
   /**
+   * The customer cancelled a booking paid online too late to be refunded: the court keeps that money as a
+   * cancellation fee, as for a no-show. The pending online settlement is released to the wallet (commission
+   * already taken off it) and the commission ledger records the earning on exactly what was collected.
+   * No-op without a pending online settlement (nothing was paid online, or it was already handled).
+   * Call it in the transaction that cancels the booking, in place of cancelForBooking.
+   */
+  async keepAsCancellationFee(
+    booking: Booking & { court: { partner: Pick<PartnerProfile, "id" | "commissionRate"> } },
+    tx: DbClient
+  ) {
+    const settlement = await settlementRepository.byBookingId(booking.id, tx);
+    if (!settlement || settlement.status !== "PENDING") return null;
+    await commissionService.createEarning(booking, "CANCELLATION", tx, asNumber(settlement.grossAmount));
+    return this.settleForBooking(booking.id, tx);
+  },
+
+  /**
    * Booking bi huy khi settlement con PENDING -> rollback pending, settlement CANCELLED.
    * No-op khi khong co settlement hoac settlement da SETTLED.
    */

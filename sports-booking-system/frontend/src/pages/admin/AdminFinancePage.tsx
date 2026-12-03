@@ -25,6 +25,7 @@ const transactionLabels: Record<string, string> = {
 const eventLabels: Record<string, string> = {
   COMPLETED: "Hoàn thành",
   NO_SHOW: "Không đến",
+  CANCELLATION: "Phí huỷ muộn",
   REFUND: "Hoàn tiền"
 };
 const paymentStatusLabels: Record<string, string> = {

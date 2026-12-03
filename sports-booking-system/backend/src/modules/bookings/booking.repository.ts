@@ -15,6 +15,9 @@ function generateShortId(prefix: string): string {
   return `${prefix}${rand}${time}`.slice(0, 20);
 }
 
+/** Booking statuses whose slots an online booking cannot take. */
+const ONLINE_BLOCKING_STATUSES: BookingStatus[] = ["PENDING", "PENDING_PAYMENT", "CONFIRMED", "DEPOSIT_PAID", "IN_PROGRESS", "CHECKOUT_PENDING", "COMPLETED"];
+
 let depositColumnReady = false;
 
 export async function ensureBookingTables() {
@@ -112,6 +115,45 @@ async function takeBookingStock(
     { referenceType: "BOOKING", referenceId: booking.id, note: `Đặt cùng đơn ${booking.bookingCode ?? booking.id}` },
     { alerts }
   );
+}
+
+export type WeeklySeriesInput = {
+  templates: Array<{ courtSurfaceId: string | null; startTime: string; durationMinutes: number; firstBookingDate: string }>;
+  occurrencesRequested: number;
+  customerName: string;
+  customerPhone: string;
+};
+
+/**
+ * The `booking_series` rows of a customer's weekly series, made in the booking transaction: one per picked day that
+ * got at least one booking (as at the counter). Returns template index -> series id; empty without a series.
+ */
+async function createSeriesRows(
+  tx: Prisma.TransactionClient,
+  input: { courtId: string; userId: string; note?: string; series?: WeeklySeriesInput; days: Array<{ templateIndex?: number }> }
+) {
+  const seriesIds = new Map<number, string>();
+  if (!input.series) return seriesIds;
+  for (const templateIndex of new Set(input.days.map((day) => day.templateIndex ?? 0))) {
+    const template = input.series.templates[templateIndex];
+    const series = await tx.bookingSeries.create({
+      data: {
+        courtId: input.courtId,
+        courtSurfaceId: template.courtSurfaceId,
+        createdByUserId: input.userId,
+        customerName: input.series.customerName,
+        customerPhone: input.series.customerPhone,
+        startTime: timeToDate(template.startTime),
+        durationMinutes: template.durationMinutes,
+        firstBookingDate: toDbDate(template.firstBookingDate),
+        occurrencesRequested: input.series.occurrencesRequested,
+        note: input.note
+      },
+      select: { id: true }
+    });
+    seriesIds.set(templateIndex, series.id);
+  }
+  return seriesIds;
 }
 
 export const bookingRepository = {
@@ -222,33 +264,76 @@ export const bookingRepository = {
     });
   },
 
-  cancel(
+
+  /**
+   * Cancels one booking inside the caller's transaction and gives back what it held: its voucher use, its pending
+   * settlement and its services' stock. With `expectedStatus` it is moved only from that status (null when the
+   * booking changed meanwhile, e.g. the partner or the overdue job acted first). With `keepPaidAsFee` (the customer
+   * cancelled and is not refunded) the money paid online goes to the court as a cancellation fee instead of its
+   * pending settlement being rolled back.
+   */
+  async cancelInTx(
+    tx: Prisma.TransactionClient,
     id: string,
     data: {
       cancelReason?: string;
       refundAmount: number;
       platformRetainedAmount: number;
       paymentStatus: PaymentStatus;
-    },
-    db: Prisma.TransactionClient | typeof prisma = prisma
+      expectedStatus?: BookingStatus;
+      keepPaidAsFee?: boolean;
+    }
   ) {
-    return prisma.$transaction(async (tx) => {
-      const updated = await tx.booking.update({
-        where: { id },
-        data: {
-          bookingStatus: "CANCELLED",
-          cancelReason: data.cancelReason,
-          refundAmount: data.refundAmount,
-          platformRetainedAmount: data.platformRetainedAmount,
-          paymentStatus: data.paymentStatus,
-          cancelledAt: new Date()
-        },
-        include: { court: true }
-      });
-      await voucherRepository.releaseVoucherUses([id], tx);
-      const settlement = await settlementService.cancelForBooking(id, tx);
-      await releaseBookingStock(tx, id, `Hoàn kho do huỷ đơn ${updated.bookingCode ?? id}`, "BOOKING_CANCELLED");
-      return { ...updated, settlement };
+    const { count } = await tx.booking.updateMany({
+      where: { id, ...(data.expectedStatus ? { bookingStatus: data.expectedStatus } : {}) },
+      data: {
+        bookingStatus: "CANCELLED",
+        cancelReason: data.cancelReason,
+        refundAmount: data.refundAmount,
+        platformRetainedAmount: data.platformRetainedAmount,
+        paymentStatus: data.paymentStatus,
+        cancelledAt: new Date()
+      }
+    });
+    if (!count) return null;
+    const updated = await tx.booking.findUniqueOrThrow({
+      where: { id },
+      include: {
+        court: { include: { partner: { select: { id: true, commissionRate: true } } } },
+        user: { select: { fullName: true, phone: true } }
+      }
+    });
+    await voucherRepository.releaseVoucherUses([id], tx);
+    const settlement = data.keepPaidAsFee
+      ? await settlementService.keepAsCancellationFee(updated, tx)
+      : await settlementService.cancelForBooking(id, tx);
+    await releaseBookingStock(tx, id, `Hoàn kho do huỷ đơn ${updated.bookingCode ?? id}`, "BOOKING_CANCELLED");
+    return { ...updated, settlement };
+  },
+
+  /** The sub-court a slot without one is booked on: the court's first active sub-court, as pricing picks it. */
+  async defaultSurfaceId(courtId: string) {
+    const surface = await prisma.courtSurface.findFirst({
+      where: { courtId, status: "ACTIVE" },
+      orderBy: { sortOrder: "asc" },
+      select: { id: true }
+    });
+    return surface?.id ?? null;
+  },
+
+  /** Name and phone a customer's weekly series is recorded under. */
+  customerContact(userId: string) {
+    return prisma.user.findUnique({ where: { id: userId }, select: { fullName: true, phone: true } });
+  },
+
+  /** The occurrences of a weekly series that share this one's order (or, without an order, its series row). */
+  seriesSiblings(booking: { bookingOrderId: string | null; bookingSeriesId: string | null }) {
+    if (!booking.bookingSeriesId) return Promise.resolve([]);
+    return prisma.booking.findMany({
+      where: booking.bookingOrderId
+        ? { bookingOrderId: booking.bookingOrderId, bookingSeriesId: { not: null } }
+        : { bookingSeriesId: booking.bookingSeriesId },
+      orderBy: [{ bookingDate: "asc" }, { startTime: "asc" }]
     });
   },
 
@@ -392,36 +477,67 @@ export const bookingRepository = {
     });
   },
 
+  /**
+   * For each slot, in order: "BOOKED" when it overlaps an active booking's slot, "BLOCKED" when it overlaps an active
+   * availability block (rest/maintenance), otherwise null. A slot on a sub-court is taken by that sub-court or by the
+   * whole court; a slot without one is taken by anything at the court. Two queries, however many slots and dates.
+   */
+  async slotProblems(
+    client: Prisma.TransactionClient,
+    courtId: string,
+    slots: Array<{ date: string; startTime: string; endTime: string; courtSurfaceId?: string | null }>
+  ): Promise<Array<"BOOKED" | "BLOCKED" | null>> {
+    if (!slots.length) return [];
+    const wanted = slots.map((slot) => ({
+      date: slot.date.slice(0, 10),
+      surfaceId: slot.courtSurfaceId || null,
+      start: timeToDate(slot.startTime.slice(0, 5)).getTime(),
+      end: timeToDate(slot.endTime.slice(0, 5)).getTime()
+    }));
+    const dates = [...new Set(wanted.map((slot) => slot.date))].map((date) => toDbDate(date));
+    const [bookedSlots, blocks] = await Promise.all([
+      client.bookingSlot.findMany({
+        where: { courtId, bookingDate: { in: dates }, booking: { bookingStatus: { in: ONLINE_BLOCKING_STATUSES } } },
+        select: { bookingDate: true, startTime: true, endTime: true, court_surface_id: true }
+      }),
+      client.courtAvailabilityBlock.findMany({
+        where: { courtId, status: "ACTIVE", blockDate: { in: dates } },
+        select: { blockDate: true, startTime: true, endTime: true, courtSurfaceId: true }
+      })
+    ]);
+    const taken = [
+      ...bookedSlots.map((row) => ({ date: row.bookingDate.toISOString().slice(0, 10), surfaceId: row.court_surface_id, start: row.startTime.getTime(), end: row.endTime.getTime(), problem: "BOOKED" as const })),
+      ...blocks.map((row) => ({ date: row.blockDate.toISOString().slice(0, 10), surfaceId: row.courtSurfaceId, start: row.startTime.getTime(), end: row.endTime.getTime(), problem: "BLOCKED" as const }))
+    ];
+    return wanted.map((slot) => {
+      const hit = taken.find(
+        (other) =>
+          other.date === slot.date &&
+          (!slot.surfaceId || other.surfaceId === null || other.surfaceId === slot.surfaceId) &&
+          slot.start < other.end &&
+          slot.end > other.start
+      );
+      return hit?.problem ?? null;
+    });
+  },
+
+  /** One entry per slot (truthy when it cannot be booked), checked inside the booking's transaction. */
   async findConflictsInTransaction(
     tx: Prisma.TransactionClient,
     courtId: string,
     date: string,
-    slots: Array<{ startTime: string; endTime: string; courtSurfaceId?: string; court_surface_id?: string; courtSubId?: string }>
+    slots: Array<{ date?: string; startTime: string; endTime: string; courtSurfaceId?: string; court_surface_id?: string; courtSubId?: string }>
   ) {
-    const activeStatuses = ["PENDING", "PENDING_PAYMENT", "CONFIRMED", "DEPOSIT_PAID", "IN_PROGRESS", "CHECKOUT_PENDING", "COMPLETED"];
-    const conflicts: Array<unknown> = [];
-
-    for (const slot of slots) {
-      const slotDateStr = (slot as any).date || date;
-      const bookingDate = toDbDate(slotDateStr);
-      const startTime = timeToDate(slot.startTime.slice(0, 5));
-      const endTime = timeToDate(slot.endTime.slice(0, 5));
-      const surfaceId = slot.courtSurfaceId || slot.court_surface_id || slot.courtSubId || null;
-
-      const slotBooking = await tx.bookingSlot.findFirst({
-        where: {
-          courtId,
-          bookingDate,
-          startTime: { lt: endTime },
-          endTime: { gt: startTime },
-          booking: { bookingStatus: { in: activeStatuses as any } },
-          ...(surfaceId ? { OR: [{ court_surface_id: surfaceId }, { court_surface_id: null }] } : {})
-        }
-      });
-      conflicts.push(slotBooking);
-    }
-
-    return conflicts;
+    return this.slotProblems(
+      tx,
+      courtId,
+      slots.map((slot) => ({
+        date: slot.date || date,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+        courtSurfaceId: slot.courtSurfaceId || slot.court_surface_id || slot.courtSubId || null
+      }))
+    );
   },
 
   createCheckout(input: {
@@ -655,7 +771,11 @@ export const bookingRepository = {
       subtotal: number;
       voucherDiscountAmount: number;
       totalAmount: number;
+      /** Weekly series only: which `series.templates` entry this day repeats. */
+      templateIndex?: number;
     }>;
+    /** Weekly series (customer repeat booking): one `booking_series` row per picked day that got a booking. */
+    series?: WeeklySeriesInput;
     subtotal: number;
     voucherDiscountAmount: number;
     totalAmount: number;
@@ -672,10 +792,10 @@ export const bookingRepository = {
   }) {
     return prisma.$transaction(
       async (tx) => {
-        for (const day of input.days) {
-          const conflicts = await this.findConflictsInTransaction(tx, input.courtId, day.bookingDate, day.slots);
-          if (conflicts.some(Boolean)) return { conflict: true as const, conflictDate: day.bookingDate };
-        }
+        const daySlots = input.days.flatMap((day) => day.slots.map((slot) => ({ ...slot, date: day.bookingDate })));
+        const conflicts = await this.findConflictsInTransaction(tx, input.courtId, input.days[0].bookingDate, daySlots);
+        const conflictIndex = conflicts.findIndex(Boolean);
+        if (conflictIndex >= 0) return { conflict: true as const, conflictDate: daySlots[conflictIndex].date };
 
         const orderId = generateShortId("bo");
         await tx.bookingOrder.create({
@@ -696,6 +816,8 @@ export const bookingRepository = {
           await takeVoucherUse(tx, input.userId, input.voucherId);
         }
 
+        const seriesIds = await createSeriesRows(tx, input);
+
         const bookings = [];
         for (const day of input.days) {
           const sortedSlots = [...day.slots].sort((left, right) => left.startTime.localeCompare(right.startTime));
@@ -711,6 +833,7 @@ export const bookingRepository = {
               courtId: input.courtId,
               courtSurfaceId: primarySurfaceId,
               bookingOrderId: orderId,
+              bookingSeriesId: input.series ? seriesIds.get(day.templateIndex ?? 0) : undefined,
               bookingDate: toDbDate(day.bookingDate),
               startTime: timeToDate(firstSlot.startTime),
               endTime: timeToDate(lastSlot.endTime),
@@ -807,16 +930,18 @@ export const bookingRepository = {
       subtotal: number;
       voucherDiscountAmount: number;
       totalAmount: number;
+      templateIndex?: number;
     }>;
+    series?: WeeklySeriesInput;
     voucherId?: string;
     note?: string;
   }) {
     return prisma.$transaction(
       async (tx) => {
-        for (const day of input.days) {
-          const conflicts = await this.findConflictsInTransaction(tx, input.courtId, day.bookingDate, day.slots);
-          if (conflicts.some(Boolean)) return { conflict: true as const, conflictDate: day.bookingDate };
-        }
+        const daySlots = input.days.flatMap((day) => day.slots.map((slot) => ({ ...slot, date: day.bookingDate })));
+        const conflicts = await this.findConflictsInTransaction(tx, input.courtId, input.days[0].bookingDate, daySlots);
+        const conflictIndex = conflicts.findIndex(Boolean);
+        if (conflictIndex >= 0) return { conflict: true as const, conflictDate: daySlots[conflictIndex].date };
 
         const orderId = generateShortId("bo");
         const totalAmount = input.days.reduce((sum, day) => sum + day.totalAmount, 0);
@@ -840,6 +965,8 @@ export const bookingRepository = {
           await takeVoucherUse(tx, input.userId, input.voucherId);
         }
 
+        const seriesIds = await createSeriesRows(tx, input);
+
         const bookings = [];
         for (const day of input.days) {
           const sortedSlots = [...day.slots].sort((left, right) => left.startTime.localeCompare(right.startTime));
@@ -856,6 +983,7 @@ export const bookingRepository = {
               courtId: input.courtId,
               courtSurfaceId: primarySurfaceId,
               bookingOrderId: orderId,
+              bookingSeriesId: input.series ? seriesIds.get(day.templateIndex ?? 0) : undefined,
               bookingDate: toDbDate(day.bookingDate),
               startTime: timeToDate(firstSlot.startTime),
               endTime: timeToDate(lastSlot.endTime),

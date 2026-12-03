@@ -77,3 +77,10 @@ export function vietnamDayText(value: Date) {
 export function bookingStartsAt(date: Date, time: Date) {
   return vietnamWallClock(date.toISOString().slice(0, 10), time.toISOString().slice(11, 16));
 }
+
+/** The same calendar day `weeks` weeks later (YYYY-MM-DD in, YYYY-MM-DD out). */
+export function addWeeks(date: string, weeks: number) {
+  const base = new Date(`${date}T00:00:00.000Z`);
+  base.setUTCDate(base.getUTCDate() + weeks * 7);
+  return base.toISOString().slice(0, 10);
+}

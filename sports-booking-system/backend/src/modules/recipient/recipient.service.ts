@@ -5,6 +5,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { paginationMeta } from "../../shared/utils/response.js";
 import { bookingBillInclude, bookingBillSelect, normalizeBookingServices } from "../../shared/utils/bookingServices.js";
 import {
+  addWeeks,
   bookingStartsAt,
   ceilToFullHour,
   dayTypeFor,
@@ -60,12 +61,6 @@ import {
 } from "./recipient.counter.js";
 import { coverWithPrices, piecesTotal, priceBands } from "../../shared/utils/courtPricing.js";
 import { notifyBookingDecision, notifyCourtChange } from "../bookings/bookingNotices.js";
-
-function addWeeks(date: string, weeks: number) {
-  const base = new Date(`${date}T00:00:00.000Z`);
-  base.setUTCDate(base.getUTCDate() + weeks * 7);
-  return base.toISOString().slice(0, 10);
-}
 
 function bookingCode() {
   const stamp = new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);

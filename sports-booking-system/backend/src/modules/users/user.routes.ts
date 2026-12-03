@@ -15,3 +15,4 @@ userRoutes.put("/me", validate(updateMeSchema), userController.updateMe);
 userRoutes.get("/me/bookings", requireRole(UserRole.USER), validate(myBookingsQuerySchema), userController.bookings);
 userRoutes.get("/me/bookings/:id", requireRole(UserRole.USER), userController.bookingDetail);
 userRoutes.put("/me/bookings/:id/cancel", requireRole(UserRole.USER), validate(cancelBookingSchema), userController.cancelBooking);
+userRoutes.put("/me/bookings/:id/cancel-series", requireRole(UserRole.USER), validate(cancelBookingSchema), userController.cancelBookingSeries);

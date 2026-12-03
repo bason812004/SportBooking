@@ -172,12 +172,26 @@ export type OverdueBooking = {
   finishesAt: string;
 };
 
+export type SeriesOccurrence = {
+  id: string;
+  bookingCode: string;
+  bookingDate: string;
+  startTime: string;
+  endTime: string;
+  bookingStatus: string;
+  paymentStatus: string;
+};
+
 export type Booking = {
   id: string;
   bookingCode: string;
   /** The system finished it after it stayed open too long; an automatic no-show can be corrected for 7 days. */
   autoFinishedAt?: string | null;
   bookingOrderId?: string | null;
+  /** Set when the booking is one occurrence of a weekly series. */
+  bookingSeriesId?: string | null;
+  /** Detail endpoint, weekly series only: every occurrence of the series, in date order. */
+  seriesBookings?: SeriesOccurrence[];
   bookingDate: string;
   startTime: string;
   endTime: string;
@@ -740,7 +754,7 @@ export type AdminFinanceTransaction = {
   partnerId: string;
   businessName: string;
   transactionType: "EARNING" | "ADJUSTMENT" | "REVERSAL";
-  eventType: "COMPLETED" | "NO_SHOW" | "REFUND";
+  eventType: "COMPLETED" | "NO_SHOW" | "CANCELLATION" | "REFUND";
   grossAmount: number;
   commissionRate: number;
   commissionAmount: number;

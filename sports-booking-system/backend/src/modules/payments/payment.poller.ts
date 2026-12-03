@@ -1,6 +1,7 @@
 import { env } from "../../config/env.js";
 import { prisma } from "../../config/db.js";
 import { paymentRepository } from "./payment.repository.js";
+import { notifyRefundsOwed } from "./payment.service.js";
 import { realtimeService } from "../realtime/realtime.service.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
 import { invalidateWeeklyScheduleCache } from "../weekly-schedule/weeklySchedule.service.js";
@@ -98,6 +99,7 @@ export async function syncPaymentWithProvider(payment: PendingPayment) {
             realtimeService.toUser(updatedPayment.userId, realtimeEvents.paymentPaid, updatedPayment);
             realtimeService.toBooking(updatedPayment.bookingId, realtimeEvents.paymentPaid, updatedPayment);
             realtimeService.toCourt(updatedPayment.booking.courtId, realtimeEvents.courtAvailabilityUpdated, { courtId: updatedPayment.booking.courtId });
+            await notifyRefundsOwed(result);
           }
         } else if (payosStatus === "CANCELLED" || payosStatus === "EXPIRED") {
           console.log(`[Poller] Payment ${payment.id} cancelled/expired on PayOS`);
@@ -145,6 +147,7 @@ export async function syncPaymentWithProvider(payment: PendingPayment) {
             realtimeService.toUser(updatedPayment.userId, realtimeEvents.paymentPaid, updatedPayment);
             realtimeService.toBooking(updatedPayment.bookingId, realtimeEvents.paymentPaid, updatedPayment);
             realtimeService.toCourt(updatedPayment.booking.courtId, realtimeEvents.courtAvailabilityUpdated, { courtId: updatedPayment.booking.courtId });
+            await notifyRefundsOwed(result);
           }
         }
       }

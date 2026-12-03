@@ -2,7 +2,7 @@ import type { Booking, PartnerProfile } from "@prisma/client";
 import { NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
 import { vietnamNow } from "../../shared/utils/time.js";
 import { partnerRateSince } from "./commission.rateSince.js";
-import { commissionRepository } from "./commission.repository.js";
+import { commissionRepository, type CommissionEventType } from "./commission.repository.js";
 import {
   BOOKING_DEPOSIT_KEY,
   DEFAULT_COMMISSION_KEY,
@@ -161,7 +161,7 @@ export const commissionService = {
     booking: Booking & {
       court: { partner: Pick<PartnerProfile, "id" | "commissionRate"> };
     },
-    eventType: "COMPLETED" | "NO_SHOW",
+    eventType: CommissionEventType,
     db: DbClient,
     invoiceTotal?: number
   ) {
@@ -192,8 +192,9 @@ export const commissionService = {
       return existing;
     }
 
+    // Unplayed (a no-show, a late cancellation), only what was paid ahead is earned.
     const grossAmount =
-      invoiceTotal ?? (eventType === "NO_SHOW" ? asNumber(booking.depositAmount) : asNumber(booking.totalPrice));
+      invoiceTotal ?? (eventType === "COMPLETED" ? asNumber(booking.totalPrice) : asNumber(booking.depositAmount));
     const commissionRate = await this.effectiveRate(booking.court.partner, db);
     const commissionAmount = Math.round(grossAmount * (commissionRate / 100) * 100) / 100;
     const netAmount = Math.round((grossAmount - commissionAmount) * 100) / 100;

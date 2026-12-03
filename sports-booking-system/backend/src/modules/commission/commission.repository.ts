@@ -1,6 +1,9 @@
 import { prisma } from "../../config/db.js";
 import type { DbClient } from "./commission.types.js";
 
+/** What earned the money: a played booking, a no-show, or a late cancellation the court keeps as a fee. */
+export type CommissionEventType = "COMPLETED" | "NO_SHOW" | "CANCELLATION";
+
 export const commissionRepository = {
   setting(key: string, db: DbClient | typeof prisma = prisma) {
     return db.systemSetting.findUnique({ where: { key } });
@@ -91,7 +94,7 @@ export const commissionRepository = {
     data: {
       bookingId: string;
       partnerId: string;
-      eventType: "COMPLETED" | "NO_SHOW";
+      eventType: CommissionEventType;
       grossAmount: number;
       commissionRate: number;
       commissionAmount: number;
@@ -121,7 +124,7 @@ export const commissionRepository = {
     data: {
       bookingId: string;
       partnerId: string;
-      eventType: "COMPLETED" | "NO_SHOW";
+      eventType: CommissionEventType;
       grossAmount: number;
       commissionRate: number;
       commissionAmount: number;
