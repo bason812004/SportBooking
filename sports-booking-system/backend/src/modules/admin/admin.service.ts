@@ -2,13 +2,13 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { paginationMeta } from "../../shared/utils/response.js";
 import { maskAccountNumber } from "../../shared/utils/bankAccount.js";
 import { buildExcelReport, buildPdfReport, type ReportExportColumn } from "../../shared/utils/reportExport.js";
-import { parseLimit, parsePage, vietnamDateTimeText, vietnamNow } from "../../shared/utils/time.js";
+import { bookingStartsAt, parseLimit, parsePage, vietnamDateTimeText, vietnamNow } from "../../shared/utils/time.js";
 import { slugify } from "../../shared/utils/slug.js";
 import { forgetAccountStatus } from "../auth/accountStatus.js";
 import { checkoutBreakdown, withBookingBill } from "../checkout/checkout.calculations.js";
 import { commissionService, monthRange } from "../commission/commission.service.js";
 import { courtImageRepository } from "../court-images/courtImage.repository.js";
-import { notifyCourtChange } from "../bookings/bookingNotices.js";
+import { describeBooking, notifyCourtChange } from "../bookings/bookingNotices.js";
 import { partnerRepository } from "../partner/partner.repository.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
@@ -44,21 +44,21 @@ function billTotalsById(rows: Awaited<ReturnType<typeof adminRepository.bookingB
 
 function categorySlug(name: string) {
   const slug = slugify(name);
-  if (!slug) throw new ValidationError("Ten danh muc can co chu hoac so");
+  if (!slug) throw new ValidationError("Tên danh mục cần có chữ hoặc số");
   return slug;
 }
 
 /** Names and slugs are unique: say so plainly instead of surfacing the database's unique-constraint error. */
 async function assertCategoryAvailable(name: string, slug: string, excludeId?: string) {
   if (await adminRepository.categoryConflict(name, slug, excludeId)) {
-    throw new ConflictError("Ten danh muc da ton tai");
+    throw new ConflictError("Tên danh mục đã tồn tại");
   }
 }
 
 /** Why a court approval/rejection changed nothing: the court is gone, already decided, or its partner is not approved. */
 async function courtDecisionError(id: string) {
   const court = await adminRepository.courtApprovalState(id);
-  if (!court) return new NotFoundError("Khong tim thay san");
+  if (!court) return new NotFoundError("Không tìm thấy sân");
   if (court.approvalStatus !== "PENDING") return new ConflictError("Sân không còn ở trạng thái chờ duyệt, hãy tải lại trang");
   if (court.partner.approvalStatus !== "APPROVED") {
     return new ConflictError("Đối tác chưa được duyệt hồ sơ. Hãy duyệt đối tác trước khi duyệt sân.");
@@ -69,7 +69,7 @@ async function courtDecisionError(id: string) {
 /** Why a partner approval/rejection changed nothing: the profile is gone or no longer pending. */
 async function partnerDecisionError(id: string) {
   const partner = await adminRepository.partnerApprovalState(id);
-  if (!partner) return new NotFoundError("Khong tim thay doi tac");
+  if (!partner) return new NotFoundError("Không tìm thấy đối tác");
   return new ConflictError("Hồ sơ đối tác không còn ở trạng thái chờ duyệt, hãy tải lại trang");
 }
 
@@ -285,6 +285,119 @@ async function notifyApprovalRevoked(court: { id: string; name: string; partnerI
     });
   } catch (error) {
     console.error("[CourtApprovalRevoked] Partner notification failed:", error);
+  }
+}
+
+/** Tells the partner how the review of their court ended; the decision is saved, so a failed notice only logs. */
+async function notifyCourtDecision(courtId: string, outcome: "APPROVED" | "REJECTED", reason?: string) {
+  try {
+    const court = await adminRepository.courtNoticeTarget(courtId);
+    if (!court) return;
+    const why = reason?.trim().replace(/[.\s]+$/, "");
+    await notificationService.create({
+      userId: court.partner.userId,
+      title: outcome === "APPROVED" ? "Sân đã được duyệt" : "Sân chưa được duyệt",
+      content:
+        outcome === "APPROVED"
+          ? `Quản trị viên đã duyệt sân ${court.name}. Khách hàng tìm và đặt được sân khi sân đang hoạt động và đã có bảng giá.`
+          : `Quản trị viên chưa duyệt sân ${court.name}.${why ? ` Lý do: ${why}.` : ""} Hãy xem lại thông tin sân theo góp ý.`,
+      type: outcome === "APPROVED" ? "COURT_APPROVED" : "COURT_REJECTED",
+      metadata: { courtId: court.id }
+    });
+  } catch (error) {
+    console.error("[CourtModeration] Partner notification failed:", error);
+  }
+}
+
+const ADMIN_BOOKING_STATUS_TEXT: Record<string, string> = {
+  PENDING: "Chờ xác nhận",
+  CONFIRMED: "Đã xác nhận",
+  COMPLETED: "Hoàn thành",
+  CANCELLED: "Đã huỷ",
+  NO_SHOW: "Khách không đến"
+};
+const vndAmount = (amount: number) => `${amount.toLocaleString("vi-VN")}đ`;
+
+type AdminBookingNoticeTarget = {
+  id: string;
+  bookingCode: string;
+  bookingDate: Date;
+  startTime: Date;
+  endTime: Date;
+  refundAmount: number | null;
+  user: { id: string };
+  court: { id: string; name: string; partner: { user: { id: string } } };
+};
+
+/**
+ * Who hears about an admin's change to a booking once it is saved. The customer: confirmed, cancelled (reason and
+ * refund), no-show, or a refund recorded on its own. The partner: any status change, since it moves their booking
+ * list and wallet. A notice that fails only logs.
+ */
+async function notifyAdminBookingChange(
+  booking: AdminBookingNoticeTarget,
+  change: { bookingStatus?: string; paymentStatus?: string; cancelReason?: string | null; refundAmount: number }
+) {
+  const what = describeBooking(booking);
+  const court = booking.court.name;
+  const metadata = { bookingId: booking.id, courtId: booking.court.id };
+  const why = change.cancelReason?.trim().replace(/[.\s]+$/, "");
+  const notices: Array<{ userId: string; title: string; content: string; type: string }> = [];
+
+  if (change.bookingStatus === "CONFIRMED") {
+    notices.push({
+      userId: booking.user.id,
+      title: "Đơn đặt sân đã được xác nhận",
+      content: `Quản trị viên đã xác nhận đơn ${what} tại ${court}.`,
+      type: "BOOKING_CONFIRMED"
+    });
+  } else if (change.bookingStatus === "CANCELLED") {
+    const refund = change.refundAmount > 0 ? ` Số tiền ${vndAmount(change.refundAmount)} sẽ được hoàn lại cho bạn.` : "";
+    notices.push({
+      userId: booking.user.id,
+      title: "Đơn đặt sân bị huỷ",
+      content: `Quản trị viên đã huỷ đơn ${what} tại ${court}.${why ? ` Lý do: ${why}.` : ""}${refund}`,
+      type: "BOOKING_CANCELLED"
+    });
+  } else if (change.bookingStatus === "NO_SHOW") {
+    notices.push({
+      userId: booking.user.id,
+      title: "Đơn đặt sân được ghi nhận không đến",
+      content: `Quản trị viên ghi nhận bạn không đến với đơn ${what} tại ${court}. Nếu bạn đã chơi, hãy liên hệ sân hoặc bộ phận hỗ trợ để được cập nhật.`,
+      type: "BOOKING_NO_SHOW"
+    });
+  }
+  // The cancellation notice already names the refund.
+  const refundRecorded = change.refundAmount > Number(booking.refundAmount ?? 0);
+  const refundedStatus = change.paymentStatus === "REFUNDED" || change.paymentStatus === "PARTIALLY_REFUNDED";
+  if (change.bookingStatus !== "CANCELLED" && (refundRecorded || refundedStatus)) {
+    notices.push({
+      userId: booking.user.id,
+      title: "Đơn đặt sân được hoàn tiền",
+      content:
+        change.refundAmount > 0
+          ? `Quản trị viên đã ghi nhận hoàn ${vndAmount(change.refundAmount)} cho đơn ${what} tại ${court}.`
+          : `Quản trị viên đã ghi nhận hoàn tiền cho đơn ${what} tại ${court}.`,
+      type: "BOOKING_REFUNDED"
+    });
+  }
+
+  if (change.bookingStatus) {
+    const status = ADMIN_BOOKING_STATUS_TEXT[change.bookingStatus] ?? change.bookingStatus;
+    notices.push({
+      userId: booking.court.partner.user.id,
+      title: change.bookingStatus === "CANCELLED" ? "Quản trị viên đã huỷ một đơn tại sân của bạn" : "Quản trị viên đã cập nhật một đơn tại sân của bạn",
+      content: `Quản trị viên đã chuyển đơn ${what} tại ${court} sang trạng thái "${status}".${why && change.bookingStatus === "CANCELLED" ? ` Lý do: ${why}.` : ""}`,
+      type: change.bookingStatus === "CANCELLED" ? "BOOKING_CANCELLED" : "BOOKING_ADMIN_UPDATED"
+    });
+  }
+
+  for (const notice of notices) {
+    try {
+      await notificationService.create({ ...notice, metadata });
+    } catch (error) {
+      console.error("[AdminBooking] Notification failed:", error);
+    }
   }
 }
 
@@ -562,22 +675,29 @@ export const adminService = {
 
   async bookingDetail(id: string) {
     const [booking, billRow] = await Promise.all([adminRepository.bookingDetail(id), adminRepository.bookingBillRow(id)]);
-    if (!booking || !billRow) throw new NotFoundError("Khong tim thay don dat san");
+    if (!booking || !billRow) throw new NotFoundError("Không tìm thấy đơn đặt sân");
     return { ...booking, bill: withBookingBill(billRow).bill };
   },
 
   async updateBookingAdmin(actorId: string, id: string, rawInput: AdminBookingUpdate) {
     const current = await adminRepository.bookingDetail(id);
-    if (!current) throw new NotFoundError("Khong tim thay don dat san");
+    if (!current) throw new NotFoundError("Không tìm thấy đơn đặt sân");
     const input = adminBookingChanges(current, rawInput);
     if (input.bookingStatus === "CANCELLED" && !input.cancelReason && !current.cancelReason) {
-      throw new ValidationError("Can nhap ly do khi huy don");
+      throw new ValidationError("Cần nhập lý do khi huỷ đơn");
     }
     if (input.refundAmount !== undefined && input.refundAmount > Number(current.totalPrice)) {
-      throw new ValidationError("So tien hoan khong duoc lon hon tong tien don");
+      throw new ValidationError("Số tiền hoàn không được lớn hơn tổng tiền đơn");
     }
     if (input.platformRetainedAmount !== undefined && input.platformRetainedAmount > Number(current.totalPrice)) {
-      throw new ValidationError("So tien giu lai khong duoc lon hon tong tien don");
+      throw new ValidationError("Số tiền giữ lại không được lớn hơn tổng tiền đơn");
+    }
+    // Same rule as Hoàn thành / Không đến at the court: a booking ends only once its time is over.
+    if (
+      (input.bookingStatus === "COMPLETED" || input.bookingStatus === "NO_SHOW") &&
+      new Date() < bookingStartsAt(current.bookingDate, current.endTime)
+    ) {
+      throw new ValidationError("Chỉ có thể kết thúc đơn sau giờ đặt sân");
     }
 
     const action =
@@ -595,7 +715,7 @@ export const adminService = {
       }, tx);
       return updated;
     });
-    if (!result) throw new NotFoundError("Khong tim thay don dat san");
+    if (!result) throw new NotFoundError("Không tìm thấy đơn đặt sân");
     if (result.settlement) {
       const settlement = result.settlement;
       realtimeService.toPartner(settlement.partnerId, realtimeEvents.settlementUpdated, settlement);
@@ -603,6 +723,16 @@ export const adminService = {
       realtimeService.toPartner(settlement.partnerId, realtimeEvents.walletUpdated, { partnerId: settlement.partnerId });
       realtimeService.toAdmin(realtimeEvents.walletUpdated, { partnerId: settlement.partnerId });
     }
+    // A cancelled booking frees its slot: open booking pages reload the court's availability.
+    if (input.bookingStatus === "CANCELLED") {
+      realtimeService.toCourt(current.court.id, realtimeEvents.courtAvailabilityUpdated, { courtId: current.court.id });
+    }
+    await notifyAdminBookingChange(current, {
+      bookingStatus: input.bookingStatus,
+      paymentStatus: input.paymentStatus,
+      cancelReason: input.cancelReason ?? current.cancelReason,
+      refundAmount: Number(result.refundAmount ?? 0)
+    });
     return result;
   },
 
@@ -611,11 +741,11 @@ export const adminService = {
    * locked partner's courts leave the public pages (see partnerAccountActive). Existing bookings stay as they are.
    */
   async lockUser(actorId: string, id: string, reason?: string) {
-    if (actorId === id) throw new ValidationError("Admin khong the tu khoa tai khoan cua minh");
+    if (actorId === id) throw new ValidationError("Quản trị viên không thể tự khoá tài khoản của mình");
     const target = await adminRepository.userById(id);
-    if (!target) throw new NotFoundError("Khong tim thay tai khoan");
+    if (!target) throw new NotFoundError("Không tìm thấy tài khoản");
     if (target.role === "ADMIN" && target.status === "ACTIVE" && await adminRepository.activeAdminCount() <= 1) {
-      throw new ValidationError("Khong the khoa Admin hoat dong cuoi cung");
+      throw new ValidationError("Không thể khoá quản trị viên cuối cùng đang hoạt động");
     }
     const result = await adminRepository.transaction(async (tx) => {
       const locked = await adminRepository.setUserStatus(id, "LOCKED", tx);
@@ -628,7 +758,7 @@ export const adminService = {
   },
 
   async unlockUser(actorId: string, id: string) {
-    if (!(await adminRepository.userById(id))) throw new NotFoundError("Khong tim thay tai khoan");
+    if (!(await adminRepository.userById(id))) throw new NotFoundError("Không tìm thấy tài khoản");
     const result = await adminRepository.transaction(async (tx) => {
       const unlocked = await adminRepository.setUserStatus(id, "ACTIVE", tx);
       await recordAdminAction(actorId, "USER_UNLOCKED", "USER", id, undefined, tx);
@@ -663,7 +793,7 @@ export const adminService = {
 
   async partnerDetail(id: string) {
     const partner = await adminRepository.partnerDetail(id);
-    if (!partner) throw new NotFoundError("Khong tim thay doi tac");
+    if (!partner) throw new NotFoundError("Không tìm thấy đối tác");
     return {
       ...partner,
       commissionRate: partner.commissionRate == null ? null : Number(partner.commissionRate),
@@ -955,13 +1085,13 @@ export const adminService = {
 
   async courtDetail(id: string) {
     const court = await adminRepository.adminCourtDetail(id);
-    if (!court) throw new NotFoundError("Khong tim thay san");
+    if (!court) throw new NotFoundError("Không tìm thấy sân");
     return court;
   },
 
   async updateCourtAdmin(actorId: string, id: string, input: any) {
     const current = await adminRepository.adminCourtDetail(id);
-    if (!current) throw new NotFoundError("Khong tim thay san");
+    if (!current) throw new NotFoundError("Không tìm thấy sân");
     const result = await adminRepository.transaction(async (tx) => {
       const updated = await adminRepository.updateAdminCourt(id, input, tx);
       if (!updated) return null;
@@ -974,7 +1104,7 @@ export const adminService = {
       }, tx);
       return updated;
     });
-    if (!result) throw new NotFoundError("Khong tim thay san");
+    if (!result) throw new NotFoundError("Không tìm thấy sân");
     if (input.activeStatus && input.activeStatus !== current.activeStatus) {
       await notifyCourtLock(result.partnerId, result, input.activeStatus === "INACTIVE" ? input.lockReason : undefined);
     }
@@ -987,7 +1117,7 @@ export const adminService = {
       if (requested) await recordAdminAction(actorId, "COURT_UPDATE_REQUESTED", "COURT", id, { note }, tx);
       return requested;
     });
-    if (!result) throw new NotFoundError("Khong tim thay san");
+    if (!result) throw new NotFoundError("Không tìm thấy sân");
     return result;
   },
 
@@ -998,10 +1128,10 @@ export const adminService = {
     return { items, meta: paginationMeta(page, limit, total) };
   },
   async courtReview(id: string) {
-    const found = await adminRepository.courtReview(id);
-    if (!found) throw new NotFoundError("Khong tim thay san");
+    // Read together: the database is a round trip away (docs/DEPLOYMENT.md).
+    const [found, history] = await Promise.all([adminRepository.courtReview(id), adminRepository.moderationHistory("COURT", id)]);
+    if (!found) throw new NotFoundError("Không tìm thấy sân");
     const { court, courtStats, duplicateAddressCourts } = found;
-    const history = await adminRepository.moderationHistory("COURT", id);
     const partnerCourts = { APPROVED: 0, PENDING: 0, REJECTED: 0 };
     for (const row of courtStats) partnerCourts[row.approvalStatus] = row._count._all;
     const pendingImages = court.imageRequests.filter((request) => request.status === "PENDING").length;
@@ -1043,12 +1173,13 @@ export const adminService = {
       return images;
     });
     if (approvedImages === null) throw await courtDecisionError(id);
+    await notifyCourtDecision(id, "APPROVED");
     return { id, approvalStatus: "APPROVED" as const, approvedImages };
   },
   /** For the confirmation dialog: until when the approval can be taken back, and the upcoming bookings it leaves standing. */
   async approvalRevocation(id: string) {
     const court = await adminRepository.courtApprovalState(id);
-    if (!court) throw new NotFoundError("Khong tim thay san");
+    if (!court) throw new NotFoundError("Không tìm thấy sân");
     const revocableUntil = approvalRevocableUntil(court.approvalStatus, await adminRepository.latestCourtDecision(id));
     return { revocableUntil, bookings: revocableUntil ? await partnerRepository.upcomingBookings(id) : [] };
   },
@@ -1060,7 +1191,7 @@ export const adminService = {
   async revokeCourtApproval(actorId: string, id: string, reason: string) {
     const court = await adminRepository.transaction(async (tx) => {
       const current = await adminRepository.lockCourtForDecision(id, tx);
-      if (!current) throw new NotFoundError("Khong tim thay san");
+      if (!current) throw new NotFoundError("Không tìm thấy sân");
       if (current.approvalStatus !== "APPROVED") throw new ConflictError("Sân không còn ở trạng thái đã duyệt, hãy tải lại trang");
       if (!approvalRevocableUntil(current.approvalStatus, await adminRepository.latestCourtDecision(id, tx))) {
         throw new ConflictError(`Chỉ hủy duyệt được trong ${APPROVAL_REVOKE_HOURS} giờ sau khi duyệt. Hãy dùng Khoá sân để ngừng nhận đặt.`);
@@ -1083,6 +1214,7 @@ export const adminService = {
       return true;
     });
     if (!decided) throw await courtDecisionError(id);
+    await notifyCourtDecision(id, "REJECTED", reason);
     return { id, approvalStatus: "REJECTED" as const, rejectionReason: reason };
   },
 
@@ -1098,7 +1230,7 @@ export const adminService = {
   },
   async updateCategory(actorId: string, id: string, input: any) {
     const current = await adminRepository.categoryById(id);
-    if (!current) throw new NotFoundError("Khong tim thay danh muc");
+    if (!current) throw new NotFoundError("Không tìm thấy danh mục");
     // The form always resends the name: the slug only follows a real rename, never a description edit.
     const renamed = input.name !== undefined && input.name !== current.name;
     const slug = input.slug ?? (renamed ? categorySlug(input.name) : undefined);
@@ -1110,7 +1242,7 @@ export const adminService = {
     });
   },
   async deleteCategory(actorId: string, id: string) {
-    if (!(await adminRepository.categoryById(id))) throw new NotFoundError("Khong tim thay danh muc");
+    if (!(await adminRepository.categoryById(id))) throw new NotFoundError("Không tìm thấy danh mục");
     return adminRepository.transaction(async (tx) => {
       const result = await adminRepository.deleteCategory(id, tx);
       await recordAdminAction(actorId, "CATEGORY_DISABLED", "CATEGORY", id, undefined, tx);
@@ -1534,18 +1666,23 @@ export const adminService = {
       await recordAdminAction(actorId, `TOURNAMENT_${status}`, "TOURNAMENT", id, { reason }, tx);
       return true;
     });
-    if (!decided) throw new ValidationError("Giai dau khong con cho duyet");
-    const [target] = await adminRepository.tournamentPartnerUser(id);
-    if (target) {
-      await notificationService.create({
-        userId: target.userId,
-        title: status === "APPROVED" ? "Giải đấu đã được duyệt" : "Giải đấu bị từ chối",
-        content: status === "APPROVED"
-          ? `Giải đấu "${target.title}" đã được duyệt và hiển thị công khai.`
-          : `Giải đấu "${target.title}" đã bị từ chối.${reason ? ` Lý do: ${reason}` : ""}`,
-        type: status === "APPROVED" ? "TOURNAMENT_APPROVED" : "TOURNAMENT_REJECTED",
-        metadata: { tournamentId: id }
-      });
+    if (!decided) throw new ValidationError("Giải đấu không còn chờ duyệt");
+    // The decision is saved: a notice that fails only logs instead of reporting the decision as failed.
+    try {
+      const [target] = await adminRepository.tournamentPartnerUser(id);
+      if (target) {
+        await notificationService.create({
+          userId: target.userId,
+          title: status === "APPROVED" ? "Giải đấu đã được duyệt" : "Giải đấu bị từ chối",
+          content: status === "APPROVED"
+            ? `Giải đấu "${target.title}" đã được duyệt và hiển thị công khai.`
+            : `Giải đấu "${target.title}" đã bị từ chối.${reason ? ` Lý do: ${reason}` : ""}`,
+          type: status === "APPROVED" ? "TOURNAMENT_APPROVED" : "TOURNAMENT_REJECTED",
+          metadata: { tournamentId: id }
+        });
+      }
+    } catch (error) {
+      console.error("[TournamentModeration] Partner notification failed:", error);
     }
     return { id, status };
   },

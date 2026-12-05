@@ -89,6 +89,7 @@ const AdminBlogModerationPage = lazy(() => import("../pages/admin/AdminBlogModer
 const AdminTournamentModerationPage = lazy(() => import("../pages/admin/AdminTournamentModerationPage").then((m) => ({ default: m.AdminTournamentModerationPage })));
 const AdminSettlementsPage = lazy(() => import("../pages/admin/AdminSettlementsPage").then((m) => ({ default: m.AdminSettlementsPage })));
 const AdminWithdrawalsPage = lazy(() => import("../pages/admin/AdminWithdrawalsPage").then((m) => ({ default: m.AdminWithdrawalsPage })));
+const AdminAccountPage = lazy(() => import("../pages/admin/AdminAccountPage").then((m) => ({ default: m.AdminAccountPage })));
 
 /** The old per-booking POS screen: the counter now opens with that booking selected. */
 function LegacyPosRedirect({ base }: { base: string }) {
@@ -243,6 +244,7 @@ export function AppRoutes() {
             <Route path="admin/business-report" element={<AdminBusinessReportPage />} />
             <Route path="admin/audit-logs" element={<AdminAuditLogsPage />} />
             <Route path="admin/blockchain-logs" element={<AdminBlockchainLogsPage />} />
+            <Route path="admin/account" element={<AdminAccountPage />} />
           </Route>
         </Route>
 

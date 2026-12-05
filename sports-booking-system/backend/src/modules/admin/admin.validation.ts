@@ -29,7 +29,7 @@ export const userQuerySchema = z.object({
 
 export const lockUserSchema = z.object({
   body: z.object({
-    reason: z.string().trim().max(500, "Ly do toi da 500 ky tu").optional()
+    reason: z.string().trim().max(500, "Lý do tối đa 500 ký tự").optional()
   })
 });
 
@@ -247,7 +247,7 @@ export const bookingAdminUpdateSchema = z.object({
       value.refundAmount,
       value.platformRetainedAmount
     ].some((item) => item !== undefined),
-    "Can cap nhat it nhat mot truong"
+    "Cần cập nhật ít nhất một trường"
   )
 });
 
@@ -276,7 +276,7 @@ export const adminCourtUpdateSchema = z.object({
     featured: z.boolean().optional(),
     adminNote: z.string().trim().max(2000).optional()
   })
-    .refine((value) => Object.values(value).some((item) => item !== undefined), "Can cap nhat it nhat mot truong")
+    .refine((value) => Object.values(value).some((item) => item !== undefined), "Cần cập nhật ít nhất một trường")
     .refine((value) => value.activeStatus !== "INACTIVE" || Boolean(value.lockReason), { message: "Nhập lý do khoá sân", path: ["lockReason"] })
 });
 
@@ -296,9 +296,9 @@ export const categoryCreateSchema = categoryWriteSchema;
 
 export const categoryUpdateSchema = z.object({
   body: z.object({
-    name: z.string().trim().min(2, "Ten danh muc can it nhat 2 ky tu").max(100, "Ten danh muc toi da 100 ky tu").optional(),
+    name: z.string().trim().min(2, "Tên danh mục cần ít nhất 2 ký tự").max(100, "Tên danh mục tối đa 100 ký tự").optional(),
     slug: z.string().min(2).optional(),
-    description: z.string().trim().max(500, "Mo ta toi da 500 ky tu").optional(),
+    description: z.string().trim().max(500, "Mô tả tối đa 500 ký tự").optional(),
     status: z.enum(["ACTIVE", "INACTIVE"]).optional()
   })
 });

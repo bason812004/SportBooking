@@ -27,6 +27,7 @@ const ACTION_LABELS: Record<string, string> = {
   CUSTOMERS_EXPORTED: "Xuất danh sách khách hàng",
   PARTNER_COMMISSION_UPDATED: "Đổi tỷ lệ hoa hồng đối tác",
   PARTNER_REJECTED: "Từ chối đối tác",
+  REFUND_OR_PAYMENT_UPDATED: "Cập nhật thanh toán, hoàn tiền đơn",
   REPORT_REJECTED: "Bác bỏ báo cáo vi phạm",
   REPORT_RESOLVED: "Xử lý báo cáo vi phạm",
   REVIEW_DELETED: "Xoá đánh giá",

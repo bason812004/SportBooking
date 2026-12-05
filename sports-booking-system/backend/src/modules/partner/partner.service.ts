@@ -138,37 +138,40 @@ async function profileWithReview(userId: string) {
   return { ...profile, latestReview: await partnerRepository.latestModeration(profile.id) };
 }
 
-/** "Sân đang phục vụ": the booking has started and is still open (not completed, cancelled or no-show). */
-const SERVING_BOOKING_STATUSES: BookingStatus[] = [
-  BookingStatus.PENDING,
-  BookingStatus.CONFIRMED,
-  BookingStatus.DEPOSIT_PAID,
-  BookingStatus.IN_PROGRESS,
-  BookingStatus.CHECKOUT_PENDING
-];
+/** "2026-01" -> "2025-12". */
+function previousMonth(month: string) {
+  const [year, number] = month.split("-").map(Number);
+  return number === 1 ? `${year - 1}-12` : `${year}-${String(number - 1).padStart(2, "0")}`;
+}
 
 export const partnerService = {
+  /**
+   * Today and this month in Vietnam time. "Thực nhận tháng" is the Doanh thu page's figure (settled net of the bookings
+   * played this month), never the commission ledger, which is kept for admin reconciliation.
+   */
   async dashboard(userId: string) {
     const profile = await getProfile(userId);
-    const [courts, bookingsToday, revenue, pendingBookings, trendRows, courtStatuses, recentBookings, previousRevenue] =
-      await partnerRepository.dashboard(profile.id);
+    const now = vietnamNow();
+    const today = toDbDate(now.date);
+    const month = now.date.slice(0, 7);
+    const [[courts, bookingsToday, pendingBookings, trendRows, courtStatuses, recentBookings], current, previous] = await Promise.all([
+      partnerRepository.dashboard(profile.id, today, timeToDate(now.time)),
+      settlementService.revenueMonth(profile.id, month),
+      settlementService.revenueMonth(profile.id, previousMonth(month))
+    ]);
+    const perDay = new Map(trendRows.map((row) => [row.bookingDate.toISOString().slice(0, 10), row._count._all]));
     const trend = Array.from({ length: 7 }, (_, index) => {
-      const date = new Date();
-      date.setUTCDate(date.getUTCDate() - (6 - index));
-      const key = date.toISOString().slice(0, 10);
-      return {
-        date: key,
-        bookings: trendRows.filter((row) => row.bookingDate.toISOString().slice(0, 10) === key).length
-      };
+      const key = new Date(today.getTime() - (6 - index) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      return { date: key, bookings: perDay.get(key) ?? 0 };
     });
-    const currentRevenue = Number(revenue._sum.netAmount ?? 0);
-    const previous = Number(previousRevenue._sum.netAmount ?? 0);
+    const revenue = current.settled.netAmount;
+    const previousRevenue = previous.settled.netAmount;
     return {
       courts,
       bookingsToday,
-      revenue: currentRevenue,
+      revenue,
       pendingBookings,
-      revenueGrowth: previous > 0 ? ((currentRevenue - previous) / previous) * 100 : null,
+      revenueGrowth: previousRevenue > 0 ? ((revenue - previousRevenue) / previousRevenue) * 100 : null,
       trend,
       courtStatuses,
       recentBookings
@@ -301,21 +304,25 @@ export const partnerService = {
 
   /**
    * Only a change to what identifies the court (name, address, sport) sends it back to the admin; the description,
-   * hours and deposit apply at once. The address keeps its link (slug). Customers whose upcoming bookings fall
-   * outside new hours are told; the form shows the partner who they are before saving (affectedBookings).
+   * hours and deposit apply at once. A rejected court saved again is the partner resubmitting it, whatever changed
+   * (as a rejected profile is). The address keeps its link (slug). Customers whose upcoming bookings fall outside new
+   * hours are told; the form shows the partner who they are before saving (affectedBookings).
    */
   async updateCourt(userId: string, courtId: string, input: any) {
     const profile = await getProfile(userId);
     const existing = await partnerRepository.courtByPartner(courtId, profile.id);
     if (!existing) throw new NotFoundError("Khong tim thay san cua ban");
+    // An omitted deposit keeps the current one; null clears it.
     const { depositPercent, requireDeposit: _requireDeposit, ...courtInput } = input;
     const openingTime = courtInput.openingTime ?? dbTime(existing.openingTime);
     const closingTime = courtInput.closingTime ?? dbTime(existing.closingTime);
     if (timeToMinutes(openingTime) >= timeToMinutes(closingTime)) throw new ValidationError("Giờ đóng cửa phải sau giờ mở cửa");
 
-    const reviewNeeded = REVIEWED_COURT_FIELDS.some(
-      (field) => courtInput[field] !== undefined && !sameText(courtInput[field], (existing as Record<string, unknown>)[field])
-    );
+    const reviewNeeded =
+      existing.approvalStatus === "REJECTED" ||
+      REVIEWED_COURT_FIELDS.some(
+        (field) => courtInput[field] !== undefined && !sameText(courtInput[field], (existing as Record<string, unknown>)[field])
+      );
     const hoursChanged = openingTime !== dbTime(existing.openingTime) || closingTime !== dbTime(existing.closingTime);
     const outsideHours = hoursChanged
       ? await partnerRepository.upcomingBookings(courtId, { outside: { open: openingTime, close: closingTime } })
@@ -329,7 +336,7 @@ export const partnerService = {
       openingTime: timeToDate(openingTime),
       closingTime: timeToDate(closingTime),
       ...(reviewNeeded ? { approvalStatus: "PENDING" as const } : {})
-    }, depositPercent ?? null);
+    }, depositPercent);
 
     if (outsideHours.length) {
       await notifyCourtChange(outsideHours, { id: courtId, name: updated?.name ?? existing.name }, `đổi giờ hoạt động thành ${openingTime}-${closingTime}, đơn của bạn nằm ngoài giờ mới`);
@@ -451,25 +458,6 @@ export const partnerService = {
     return partnerRepository.deletePrice(priceId);
   },
 
-  async addService(userId: string, courtId: string, input: any) {
-    const profile = await getProfile(userId);
-    const court = await partnerRepository.courtByPartner(courtId, profile.id);
-    if (!court) throw new NotFoundError("Khong tim thay san cua ban");
-    return partnerRepository.addService({ courtId, ...input, status: input.status ?? "ACTIVE" });
-  },
-
-  async updateService(userId: string, serviceId: string, input: any) {
-    const profile = await getProfile(userId);
-    if (!(await partnerRepository.serviceByPartner(serviceId, profile.id))) throw new NotFoundError("Khong tim thay dich vu");
-    return partnerRepository.updateService(serviceId, input);
-  },
-
-  async deleteService(userId: string, serviceId: string) {
-    const profile = await getProfile(userId);
-    if (!(await partnerRepository.serviceByPartner(serviceId, profile.id))) throw new NotFoundError("Khong tim thay dich vu");
-    return partnerRepository.deleteService(serviceId);
-  },
-
   async bookings(
     userId: string,
     query: {
@@ -496,8 +484,7 @@ export const partnerService = {
     const where = partnerRepository.bookingWhere(profile.id, {
       courtId: query.courtId,
       status: query.status,
-      statuses: now ? SERVING_BOOKING_STATUSES : undefined,
-      startedBy: now ? { date: toDbDate(now.date), time: timeToDate(now.time) } : undefined,
+      servingAt: now ? { date: toDbDate(now.date), time: timeToDate(now.time) } : undefined,
       search: query.search,
       fromDate: query.fromDate ? toDbDate(query.fromDate) : undefined,
       toDate: query.toDate ? toDbDate(query.toDate) : undefined
@@ -760,7 +747,7 @@ export const partnerService = {
     if (conflicts.length) {
       throw new ConflictError(`Không thể tạo lịch nghỉ: trùng với đơn đã đặt ${listBookings(conflicts)}. Hãy xử lý các đơn này trước.`);
     }
-    return partnerRepository.createCourtBlock({
+    const block = await partnerRepository.createCourtBlock({
       courtId,
       courtSurfaceId: input.courtSurfaceId ?? null,
       blockDate: toDbDate(input.blockDate),
@@ -768,13 +755,18 @@ export const partnerService = {
       endTime: timeToDate(input.endTime),
       reason: input.reason
     });
+    // Customers looking at the court's free hours see the block at once.
+    realtimeService.toCourt(courtId, realtimeEvents.courtAvailabilityUpdated, { courtId });
+    return block;
   },
 
   async cancelCourtBlock(userId: string, courtId: string, blockId: string) {
     const profile = await getProfile(userId);
     const block = await partnerRepository.blockByCourtAndPartner(blockId, courtId, profile.id);
     if (!block) throw new NotFoundError("Khong tim thay lich nghi nay");
-    return partnerRepository.cancelCourtBlock(blockId);
+    const cancelled = await partnerRepository.cancelCourtBlock(blockId);
+    realtimeService.toCourt(courtId, realtimeEvents.courtAvailabilityUpdated, { courtId });
+    return cancelled;
   },
 
   async courtAvailabilityGrid(userId: string, courtId: string, date: string) {
@@ -854,6 +846,7 @@ export const partnerService = {
         reason: input.reason
       }))
     );
+    realtimeService.toCourt(courtId, realtimeEvents.courtAvailabilityUpdated, { courtId });
     return { created: result.count };
   },
 

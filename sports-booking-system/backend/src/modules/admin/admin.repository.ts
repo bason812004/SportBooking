@@ -1,6 +1,9 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../config/db.js";
+import { ConflictError } from "../../shared/errors/AppError.js";
 import { bookingBillInclude, bookingBillSelect } from "../../shared/utils/bookingServices.js";
+import { bookingBalanceDue } from "../checkout/checkout.balance.js";
+import { releaseBookingStock } from "../inventory/inventory.stock.js";
 import { settlementService } from "../settlements/settlement.service.js";
 import { voucherRepository } from "../vouchers/voucher.repository.js";
 import type { normalizeVoucherTerms } from "../vouchers/voucher.terms.js";
@@ -163,6 +166,11 @@ function bookingWhere(filters: {
   };
 }
 
+/** The SQL column for a sort key: only the map's own keys, so "constructor" or "toString" never reach the SQL. */
+function sortColumn(columns: Record<string, string>, sortBy?: string) {
+  return sortBy && Object.hasOwn(columns, sortBy) ? columns[sortBy] : undefined;
+}
+
 const BOOKING_SORT_COLUMNS: Record<string, string> = {
   bookingCode: "b.booking_code",
   customerName: "u.full_name",
@@ -174,7 +182,7 @@ const BOOKING_SORT_COLUMNS: Record<string, string> = {
 
 function bookingOrderBy(sortBy?: string, sortOrder?: string) {
   const direction = sortOrder === "asc" ? "asc" : "desc";
-  const column = sortBy && BOOKING_SORT_COLUMNS[sortBy] ? BOOKING_SORT_COLUMNS[sortBy] : BOOKING_SORT_COLUMNS.bookingDate;
+  const column = sortColumn(BOOKING_SORT_COLUMNS, sortBy) ?? BOOKING_SORT_COLUMNS.bookingDate;
   if (column === BOOKING_SORT_COLUMNS.bookingDate) {
     return `b.booking_date ${direction}, b.start_time ${direction}, b.created_at desc`;
   }
@@ -266,7 +274,7 @@ const COURT_SORT_COLUMNS: Record<string, string> = {
 
 function adminCourtOrderBy(sortBy?: string, sortOrder?: string) {
   const direction = sortOrder === "asc" ? "asc" : "desc";
-  const column = sortBy ? COURT_SORT_COLUMNS[sortBy] : undefined;
+  const column = sortColumn(COURT_SORT_COLUMNS, sortBy);
   if (!column) return "c.created_at desc";
   if (column === COURT_SORT_COLUMNS.city) {
     return `c.city ${direction}, c.district ${direction}, c.created_at desc`;
@@ -326,7 +334,7 @@ const FINANCE_TX_SORT_COLUMNS: Record<string, string> = {
 
 function financeTransactionOrderBy(sortBy?: string, sortOrder?: string) {
   const direction = sortOrder === "asc" ? "asc" : "desc";
-  const column = sortBy ? FINANCE_TX_SORT_COLUMNS[sortBy] : undefined;
+  const column = sortColumn(FINANCE_TX_SORT_COLUMNS, sortBy);
   if (!column) return "ct.created_at desc";
   return `${column} ${direction}, ct.created_at desc`;
 }
@@ -342,7 +350,7 @@ const FINANCE_REFUND_SORT_COLUMNS: Record<string, string> = {
 
 function financeRefundOrderBy(sortBy?: string, sortOrder?: string) {
   const direction = sortOrder === "asc" ? "asc" : "desc";
-  const column = sortBy ? FINANCE_REFUND_SORT_COLUMNS[sortBy] : undefined;
+  const column = sortColumn(FINANCE_REFUND_SORT_COLUMNS, sortBy);
   if (!column) return `${REFUND_MOMENT} desc`;
   return `${column} ${direction}, ${REFUND_MOMENT} desc`;
 }
@@ -618,11 +626,33 @@ export const adminRepository = {
       const statusChanged = input.bookingStatus !== undefined && input.bookingStatus !== before.bookingStatus;
       let settlement = null;
       if (statusChanged && (input.bookingStatus === "COMPLETED" || input.bookingStatus === "NO_SHOW")) {
-        settlement = await settlementService.settleForBooking(id, tx);
-        if (input.bookingStatus === "COMPLETED") await settlementService.chargePartnerCollected(id, tx);
+        // Finished by hand only once the bill is paid, as at the court (checkout/checkout.balance.ts). Read after the
+        // update so a payment the admin records in the same save counts; the throw undoes the update.
+        if (input.bookingStatus === "COMPLETED") {
+          const due = await bookingBalanceDue(id, tx);
+          if (due > 0) {
+            throw new ConflictError(
+              `Khách còn nợ ${new Intl.NumberFormat("vi-VN").format(due)}đ nên chưa thể hoàn thành đơn. Khi sân thu đủ ở Thu ngân, đơn sẽ tự hoàn thành.`,
+              "BOOKING_BALANCE_DUE"
+            );
+          }
+        }
+        // The same money side as every other way a booking ends: commission ledger, settlement, counter commission.
+        const booking = await tx.booking.findUniqueOrThrow({ where: { id }, include: { court: { include: { partner: true } } } });
+        settlement = await settlementService.finishBooking(booking, input.bookingStatus, tx);
       } else if (statusChanged && input.bookingStatus === "CANCELLED") {
         await voucherRepository.releaseVoucherUses([id], tx);
         settlement = await settlementService.cancelForBooking(id, tx);
+      }
+      // A booking that will not be served gives its services back with the status change (inventory/inventory.stock.ts).
+      if (statusChanged && (input.bookingStatus === "CANCELLED" || input.bookingStatus === "NO_SHOW")) {
+        const cancelled = input.bookingStatus === "CANCELLED";
+        await releaseBookingStock(
+          tx,
+          id,
+          cancelled ? "Tự động trả do đơn bị huỷ" : "Tự động trả do khách không đến",
+          cancelled ? "BOOKING_CANCELLED" : "BOOKING_NO_SHOW"
+        );
       }
 
       return { ...updated, settlement };
@@ -1400,10 +1430,11 @@ export const adminRepository = {
   },
 
   // Checked and written in one statement so a partner rejected meanwhile, or a second admin tab, cannot slip through.
+  // Approving answers any earlier update request too, so the partner stops seeing it on the court.
   async approvePendingCourt(id: string, db: Db = prisma) {
     const { count } = await db.court.updateMany({
       where: { id, approvalStatus: "PENDING", partner: { approvalStatus: "APPROVED" } },
-      data: { approvalStatus: "APPROVED", rejectionReason: null }
+      data: { approvalStatus: "APPROVED", rejectionReason: null, updateRequestNote: null, updateRequestedAt: null }
     });
     return count > 0;
   },
@@ -1421,6 +1452,11 @@ export const adminRepository = {
       where: { id },
       select: { id: true, approvalStatus: true, partner: { select: { approvalStatus: true } } }
     });
+  },
+
+  /** Who hears about a decision on a court: its name and its partner's account. */
+  courtNoticeTarget(id: string) {
+    return prisma.court.findUnique({ where: { id }, select: { id: true, name: true, partner: { select: { userId: true } } } });
   },
 
   /** The court row, locked for the caller's transaction so two admins cannot decide it at once. */

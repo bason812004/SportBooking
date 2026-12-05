@@ -10,6 +10,7 @@ import {
   FolderCheck,
   Gift,
   Grid2X2,
+  KeyRound,
   Landmark,
   Link2,
   LogOut,
@@ -86,7 +87,8 @@ const menus = {
     { to: "/admin/withdrawals", label: "Rút tiền", icon: Banknote, group: "Tài chính" },
     { to: "/admin/reports", label: "Báo cáo vi phạm", icon: BarChart3, group: "Bảo mật" },
     { to: "/admin/audit-logs", label: "Nhật ký kiểm toán", icon: CalendarDays, group: "Bảo mật" },
-    { to: "/admin/blockchain-logs", label: "Nhật ký blockchain", icon: Link2, group: "Bảo mật" }
+    { to: "/admin/blockchain-logs", label: "Nhật ký blockchain", icon: Link2, group: "Bảo mật" },
+    { to: "/admin/account", label: "Tài khoản quản trị", icon: KeyRound, group: "Bảo mật" }
   ],
   RECIPIENT: [
     { to: "/recipient/dashboard", label: "Bảng điều khiển", icon: Grid2X2, group: "Tổng quan" },

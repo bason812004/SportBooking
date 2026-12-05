@@ -93,9 +93,7 @@ Sub-court operations enforce partner ownership, preserve venue approval and sync
 - `POST /partner/courts/:id/prices`, `PUT /partner/prices/:priceId`
   A row must end after it starts and must not partly overlap, or repeat, another row of the same day type; a row nested inside another is allowed. Pricing everywhere (quote, checkout, walk-in, weekly schedule, availability grids) cuts a booking where rows begin or end and prices each piece with the narrowest row covering it (newer row on a tie); on a date in `system_holidays` `HOLIDAY` rows come first, then the date's weekday/weekend rows. A piece no row covers is not for sale: the quote refuses it and schedules show the hour `BLOCKED` ("Chưa có bảng giá") or with `price: null`.
 - `DELETE /partner/prices/:priceId`
-- `POST /partner/courts/:id/services`
-- `PUT /partner/services/:serviceId`
-- `DELETE /partner/services/:serviceId`
+- A court's services (sold at the counter and when booking) are managed at `/services/partner` (one row, price and stock per court); the old per-court `/partner/courts/:id/services` and `/partner/services/:serviceId` endpoints were removed because nothing listed what they saved.
 - `GET /partner/bookings`
 - `PUT /partner/bookings/:id/confirm`
 - `PUT /partner/bookings/:id/reject` with `{ reason }` (3-500 characters, stored as the cancel reason and sent to the customer)

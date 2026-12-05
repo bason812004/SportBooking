@@ -20,7 +20,7 @@ function asNumber(value: unknown) {
 
 function validateRate(rate: number) {
   if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
-    throw new ValidationError("Ty le hoa hong phai nam trong khoang 0 den 100");
+    throw new ValidationError("Tỷ lệ hoa hồng phải nằm trong khoảng 0 đến 100");
   }
   return Math.round(rate * 100) / 100;
 }
@@ -29,7 +29,7 @@ function validateRate(rate: number) {
 export function monthRange(month?: string) {
   const value = month ?? vietnamNow().date.slice(0, 7);
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) {
-    throw new ValidationError("Thang phai co dinh dang YYYY-MM");
+    throw new ValidationError("Tháng phải có định dạng YYYY-MM");
   }
   const [year, monthNumber] = value.split("-").map(Number);
   return {
@@ -124,7 +124,7 @@ export const commissionService = {
       commissionRepository.partner(partnerId, db),
       commissionRepository.setting(DEFAULT_COMMISSION_KEY, db)
     ]);
-    if (!partner) throw new NotFoundError("Khong tim thay doi tac");
+    if (!partner) throw new NotFoundError("Không tìm thấy đối tác");
     const defaultRate = asNumber(defaultSetting?.numericValue ?? 10);
     return {
       partnerId: partner.id,
@@ -138,7 +138,7 @@ export const commissionService = {
   /** Within the caller's transaction when given, read back through it so the new rate shows before it commits. */
   async updatePartnerRate(partnerId: string, rate: number | null, db?: DbClient) {
     if (!(await commissionRepository.partner(partnerId, db))) {
-      throw new NotFoundError("Khong tim thay doi tac");
+      throw new NotFoundError("Không tìm thấy đối tác");
     }
     const partner = await commissionRepository.setPartnerRate(
       partnerId,

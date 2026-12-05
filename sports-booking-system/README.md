@@ -23,7 +23,7 @@ sports-booking-system/
 
 1. Tao project moi tren Supabase.
 2. Vao SQL Editor > New query.
-3. Copy noi dung `database/supabase_schema.sql`.
+3. Copy noi dung cac file trong `database/` theo thu tu o `database/README.md` (`supabase_schema.sql` da cu, khong dung).
 4. Run script.
 5. Vao Table Editor kiem tra cac bang `users`, `courts`, `bookings`, `reviews`.
 
@@ -38,6 +38,8 @@ Mat khau goc cho tat ca tai khoan mau: `123456`. Trong database chi luu bcrypt h
 - Partner 2: `partner2@sportsbooking.com`
 - User 1: `user1@sportsbooking.com`
 - Recipient demo: `partner1+recipient@sportsbooking.com` (quan ly san `c0001` cua Partner 1)
+
+Khi deploy: doi mat khau Admin tai `/admin/account` va lam theo `docs/DEPLOYMENT.md`. Partner/User mau luon giu `123456` de demo.
 
 ## Auth, Google OAuth va realtime
 
@@ -119,7 +121,7 @@ Frontend mac dinh chay tai `http://localhost:5173` va goi backend `http://localh
 - Demand Prediction: rule-based demand scoring, `demand_predictions`, `demand_features`, public API `/api/courts/:courtId/demand-prediction`, partner overview tai `/api/partner/demand-prediction/*`.
 - Voucher Engine: claim, user vouchers, apply voucher, partner CRUD, admin disable.
 - Tournament Platform: public registration, partner management, registration approval/rejection, admin pending approval.
-- Analytics Dashboard API: partner `/api/partner/analytics/*`, admin `/api/admin/analytics/*`.
+- Bao cao kinh doanh: partner `/api/partner/report/*`, admin `/api/admin/report/*` (doc so quyet toan, cung so voi Vi va Doanh thu).
 
 ## API chinh
 
@@ -129,8 +131,8 @@ Frontend mac dinh chay tai `http://localhost:5173` va goi backend `http://localh
 - `GET /api/users/me/vouchers`
 - `POST /api/bookings/apply-voucher`
 - `POST /api/tournaments/:id/register`
-- `GET /api/partner/analytics/overview`
-- `GET /api/admin/analytics/overview`
+- `GET /api/partner/report/overview?from=&to=`
+- `GET /api/admin/report/overview?from=&to=`
 
 ## Prisma va migration
 

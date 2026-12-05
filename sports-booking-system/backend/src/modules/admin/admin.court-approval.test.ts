@@ -15,6 +15,7 @@ let latestDecision: { action: string; createdAt: Date } | null;
 let revocations: any[];
 let upcoming: any[];
 let notices: any[];
+let failNotices: boolean;
 mock.module("../partner/partner.repository.js", { namedExports: { partnerRepository: { upcomingBookings: async () => upcoming } } });
 mock.module("../court-images/courtImage.repository.js", { namedExports: { courtImageRepository: {
   approvePendingForCourt: async (...args: any[]) => { imageApprovals.push(args); return pendingImages; }
@@ -29,14 +30,19 @@ mock.module("./admin.repository.js", { namedExports: { adminRepository: {
   lockCourtForDecision: async () => locked,
   latestCourtDecision: async () => latestDecision,
   revokeCourtApproval: async (...args: any[]) => { revocations.push(args); return true; },
-  partnerApprovalState: async () => ({ id: "p1", userId: "partner-user", approvalStatus: "APPROVED" })
+  partnerApprovalState: async () => ({ id: "p1", userId: "partner-user", approvalStatus: "APPROVED" }),
+  courtNoticeTarget: async () => ({ id: "c1", name: "Sân Hoàng La", partner: { userId: "partner-user" } })
 } } });
 mock.module("./admin.audit.js", { namedExports: {
   recordAdminAction: async (...args: any[]) => { audits.push(args); return {}; },
   verifyAuditChain: async () => ({})
 } });
 mock.module("../notifications/notification.service.js", { namedExports: { notificationService: {
-  create: async (notice: any) => { notices.push(notice); return {}; }
+  create: async (notice: any) => {
+    if (failNotices) throw new Error("notification table unavailable");
+    notices.push(notice);
+    return {};
+  }
 } } });
 mock.module("../realtime/realtime.service.js", { namedExports: { realtimeService: { toPublic: () => {}, toAdmin: () => {}, toPartner: () => {}, toUser: () => {} } } });
 const { adminService } = await import("./admin.service.js");
@@ -60,6 +66,7 @@ beforeEach(() => {
   revocations = [];
   upcoming = [{ id: "b1", userId: "u1", bookingCode: "BK1", bookingDate: new Date("2026-11-05T00:00:00Z"), startTime: "18:00", endTime: "19:00" }];
   notices = [];
+  failNotices = false;
 });
 
 describe("court approval", () => {
@@ -67,6 +74,14 @@ describe("court approval", () => {
     assert.deepEqual(await adminService.approveCourt("admin1", "c1"), { id: "c1", approvalStatus: "APPROVED", approvedImages: 0 });
     assert.deepEqual(history, [{ entityType: "COURT", entityId: "c1", action: "APPROVED", actorId: "admin1" }]);
     assert.deepEqual(audits.map((args) => args[1]), ["COURT_APPROVED"]);
+    assert.deepEqual(notices.map((notice) => [notice.userId, notice.type, notice.metadata]), [["partner-user", "COURT_APPROVED", { courtId: "c1" }]]);
+    assert.match(notices[0].content, /đã duyệt sân Sân Hoàng La/);
+  });
+
+  it("keeps the decision when the partner's notice cannot be written", async () => {
+    failNotices = true;
+    assert.equal((await adminService.approveCourt("admin1", "c1")).approvalStatus, "APPROVED");
+    assert.equal((await adminService.rejectCourt("admin1", "c1", "Ảnh lấy trên mạng")).approvalStatus, "REJECTED");
   });
 
   it("approves the photos still waiting in the same transaction", async () => {
@@ -83,6 +98,7 @@ describe("court approval", () => {
     assert.deepEqual(history, []);
     assert.deepEqual(audits, []);
     assert.deepEqual(imageApprovals, []);
+    assert.deepEqual(notices, []);
   });
 
   it("leaves the photos pending when the court is rejected", async () => {
@@ -101,7 +117,7 @@ describe("court approval", () => {
   it("reports a missing court as not found", async () => {
     updated = false;
     state = null;
-    await rejects(adminService.approveCourt("admin1", "missing"), 404, /Khong tim thay san/);
+    await rejects(adminService.approveCourt("admin1", "missing"), 404, /Không tìm thấy sân/);
   });
 
   it("rejects a pending court with the reason", async () => {
@@ -109,6 +125,8 @@ describe("court approval", () => {
       id: "c1", approvalStatus: "REJECTED", rejectionReason: "Ảnh lấy trên mạng"
     });
     assert.deepEqual(history, [{ entityType: "COURT", entityId: "c1", action: "REJECTED", reason: "Ảnh lấy trên mạng", actorId: "admin1" }]);
+    assert.deepEqual(notices.map((notice) => [notice.userId, notice.type]), [["partner-user", "COURT_REJECTED"]]);
+    assert.match(notices[0].content, /Lý do: Ảnh lấy trên mạng\./);
   });
 });
 
@@ -136,7 +154,7 @@ describe("revoking a court approval", () => {
     locked = { id: "c1", name: "Sân Hoàng La", partnerId: "p1", approvalStatus: "PENDING" };
     await rejects(adminService.revokeCourtApproval("admin1", "c1", reason), 409, /không còn ở trạng thái đã duyệt/);
     locked = null;
-    await rejects(adminService.revokeCourtApproval("admin1", "missing", reason), 404, /Khong tim thay san/);
+    await rejects(adminService.revokeCourtApproval("admin1", "missing", reason), 404, /Không tìm thấy sân/);
     assert.deepEqual([revocations, history, notices], [[], [], []]);
   });
 

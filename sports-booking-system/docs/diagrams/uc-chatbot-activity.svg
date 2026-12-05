@@ -69,7 +69,7 @@ text { font-family: "Segoe UI", Tahoma, Arial, sans-serif; font-weight: 700; fil
 <circle class="fin-o" cx="625" cy="700" r="11"/><circle class="ini" cx="625" cy="700" r="6"/>
 <rect class="act" x="285.0" y="681.0" width="220" height="48" rx="12"/>
 <text x="395" y="701.0" font-size="12" text-anchor="middle">Tạo đơn như use case Đặt sân,</text>
-<text x="395" y="717.0" font-size="12" text-anchor="middle">báo “Đặt sân thành công!”</text>
+<text x="395" y="717.0" font-size="12" text-anchor="middle">chuyển sang trang thanh toán</text>
 <circle class="fin-o" cx="395" cy="770" r="11"/><circle class="ini" cx="395" cy="770" r="6"/>
 <path class="fl" d="M145,79 L145,109.0"/>
 <polygon class="ah" points="145,109.0 140,100.0 150,100.0"/>

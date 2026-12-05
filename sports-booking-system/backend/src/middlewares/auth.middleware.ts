@@ -26,13 +26,13 @@ export async function authMiddleware(req: Request, _res: Response, next: NextFun
   try {
     payload = verifyAccessToken(token) as JwtPayload;
   } catch {
-    return next(new AuthError("Token khong hop le hoac da het han"));
+    return next(new AuthError("Phiên đăng nhập không hợp lệ hoặc đã hết hạn"));
   }
 
   try {
     const refusal = await sessionRefusal(payload.sub, payload.iat);
-    if (refusal === "LOCKED") return next(new AuthError("Tai khoan dang bi khoa"));
-    if (refusal === "REVOKED") return next(new AuthError("Phien dang nhap da het hieu luc, vui long dang nhap lai"));
+    if (refusal === "LOCKED") return next(new AuthError("Tài khoản đang bị khoá"));
+    if (refusal === "REVOKED") return next(new AuthError("Phiên đăng nhập đã hết hiệu lực, vui lòng đăng nhập lại"));
   } catch (error) {
     return next(error);
   }

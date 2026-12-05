@@ -88,7 +88,18 @@ export function resolveNotificationRoute(item: NotificationItem, role?: Role): s
     // The court confirmed the booking, or paused / changed hours with the booking still standing.
     case "BOOKING_CONFIRMED":
     case "BOOKING_COURT_CHANGED":
+    // An admin recorded a refund on the booking.
+    case "BOOKING_REFUNDED":
       return role === "USER" && typeof metadata.bookingId === "string" ? `/user/bookings/${metadata.bookingId}` : null;
+    // An admin moved one of the court's bookings (confirmed, finished, no-show).
+    case "BOOKING_ADMIN_UPDATED":
+      return role === "PARTNER" ? "/partner/bookings" : null;
+    // The review of a new court: approved, or not yet with the reason shown on the court.
+    case "COURT_APPROVED":
+      return role === "PARTNER" ? "/partner/courts" : null;
+    case "COURT_REJECTED":
+      if (role !== "PARTNER") return null;
+      return typeof metadata.courtId === "string" ? `/partner/courts/${metadata.courtId}/edit` : "/partner/courts";
     // An admin locked or reopened one of the partner's courts.
     case "COURT_LOCKED":
     case "COURT_UNLOCKED":

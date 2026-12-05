@@ -12,37 +12,37 @@ export class AppError extends Error {
 }
 
 export class ValidationError extends AppError {
-  constructor(message = "Du lieu khong hop le", fieldErrors?: Record<string, string[]>) {
+  constructor(message = "Dữ liệu không hợp lệ", fieldErrors?: Record<string, string[]>) {
     super(400, "VALIDATION_ERROR", message, fieldErrors);
   }
 }
 
 export class AuthError extends AppError {
-  constructor(message = "Vui long dang nhap") {
+  constructor(message = "Vui lòng đăng nhập") {
     super(401, "AUTH_ERROR", message);
   }
 }
 
 export class ForbiddenError extends AppError {
-  constructor(message = "Ban khong co quyen thuc hien thao tac nay") {
+  constructor(message = "Bạn không có quyền thực hiện thao tác này") {
     super(403, "FORBIDDEN", message);
   }
 }
 
 export class NotFoundError extends AppError {
-  constructor(message = "Khong tim thay du lieu") {
+  constructor(message = "Không tìm thấy dữ liệu") {
     super(404, "NOT_FOUND", message);
   }
 }
 
 export class ConflictError extends AppError {
-  constructor(message = "Du lieu da ton tai", code = "CONFLICT") {
+  constructor(message = "Dữ liệu đã tồn tại", code = "CONFLICT") {
     super(409, code, message);
   }
 }
 
 export class DatabaseError extends AppError {
-  constructor(message = "Loi co so du lieu") {
+  constructor(message = "Lỗi cơ sở dữ liệu") {
     super(500, "DATABASE_ERROR", message);
   }
 }

@@ -196,7 +196,7 @@ export const inventoryRepository = {
     const limit = Math.max(1, Math.min(100, options.limit ?? 20));
     const offset = (page - 1) * limit;
     const statusClause = options.status ? INVENTORY_STATUS_HAVING[options.status] ?? "" : "";
-    const sortColumn = (options.sortBy && INVENTORY_SORT_COLUMNS[options.sortBy]) || "s.name";
+    const sortColumn = (options.sortBy && Object.hasOwn(INVENTORY_SORT_COLUMNS, options.sortBy) && INVENTORY_SORT_COLUMNS[options.sortBy]) || "s.name";
     const sortDirection = options.sortOrder === "desc" ? "DESC" : "ASC";
 
     try {

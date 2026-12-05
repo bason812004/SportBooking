@@ -1,3 +1,4 @@
+import { BookingStatus } from "@prisma/client";
 import { z } from "zod";
 
 const time = z.string().regex(/^(?:[01]\d|2[0-3]):00$/, "Gio phai la gio chan, vi du 06:00");
@@ -106,15 +107,6 @@ export const priceWriteSchema = z.object({
   })
 });
 
-export const serviceWriteSchema = z.object({
-  body: z.object({
-    name: z.string().min(2),
-    description: z.string().optional(),
-    price: z.number().nonnegative(),
-    status: z.enum(["ACTIVE", "INACTIVE"]).optional()
-  })
-});
-
 export const imageSchema = z.object({
   params: z.object({ id }),
   body: z.object({
@@ -135,7 +127,8 @@ export const bookingQuerySchema = z.object({
     page: z.string().optional(),
     limit: z.string().optional(),
     courtId: optionalQuery(id),
-    status: optionalQuery(z.enum(["PENDING", "CONFIRMED", "COMPLETED", "CANCELLED", "NO_SHOW"])),
+    // Every status the list can show (Đang chơi, Đã đặt cọc, Chờ checkout... included).
+    status: optionalQuery(z.nativeEnum(BookingStatus)),
     serving: optionalQuery(z.enum(["true", "false"])),
     search: optionalQuery(z.string().trim().min(1).max(120)),
     fromDate: optionalQuery(z.string().date()),

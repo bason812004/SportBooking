@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const password = z.string().min(8, "Mat khau toi thieu 8 ky tu");
+const password = z.string().min(8, "Mật khẩu tối thiểu 8 ký tự");
 
 export const registerSchema = z.object({
   body: z.object({

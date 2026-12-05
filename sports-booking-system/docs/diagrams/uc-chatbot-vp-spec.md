@@ -25,14 +25,14 @@ Trong VP: Diagram Navigator > Activity Diagram > New. Kéo **Vertical Swimlane**
 | 15 | Hệ thống | Decision | Hợp lệ? |
 | 16 | Hệ thống | Action | Báo đề xuất hết hạn hoặc khung giờ không còn trống |
 | 17 | Hệ thống | Activity Final | (sau thông báo lỗi) |
-| 18 | Hệ thống | Action | Tạo đơn như use case Đặt sân, báo “Đặt sân thành công!” |
+| 18 | Hệ thống | Action | Tạo đơn như use case Đặt sân, chuyển sang trang thanh toán |
 | 19 | Hệ thống | Activity Final | (kết thúc luồng chính) |
 
 Guard trên các Control Flow:
 
 - Sau *Cần dữ liệu?*: `có` → Chạy công cụ trên dữ liệu thật (tìm sân, lịch trống, đơn); `không` → Soạn câu trả lời.
 - Sau *Muốn đặt sân?*: `không` → (chỉ hỏi đáp); `có` → Nhắn sân, ngày, khung giờ và hình thức thanh toán.
-- Sau *Hợp lệ?*: `không` → Báo đề xuất hết hạn hoặc khung giờ không còn trống; `hợp lệ` → Tạo đơn như use case Đặt sân, báo “Đặt sân thành công!”.
+- Sau *Hợp lệ?*: `không` → Báo đề xuất hết hạn hoặc khung giờ không còn trống; `hợp lệ` → Tạo đơn như use case Đặt sân, chuyển sang trang thanh toán.
 
 ## 2. Sequence Diagram
 
@@ -42,12 +42,13 @@ Trong VP: Diagram Navigator > Sequence Diagram > New. Tạo các lifeline theo t
 |---|---|---|
 | 1 | Người dùng | Actor |
 | 2 | UI_Chatbot | Lifeline, stereotype «boundary» |
-| 3 | Ctrl_Chatbot | Lifeline, stereotype «control» |
-| 4 | ChatConversation | Lifeline, stereotype «entity» |
-| 5 | Court | Lifeline, stereotype «entity» |
-| 6 | PendingBooking | Lifeline, stereotype «entity» |
-| 7 | Booking | Lifeline, stereotype «entity» |
-| 8 | Gemini / Claude | Actor |
+| 3 | UI_ThanhToan | Lifeline, stereotype «boundary» |
+| 4 | Ctrl_Chatbot | Lifeline, stereotype «control» |
+| 5 | ChatConversation | Lifeline, stereotype «entity» |
+| 6 | Court | Lifeline, stereotype «entity» |
+| 7 | PendingBooking | Lifeline, stereotype «entity» |
+| 8 | Booking | Lifeline, stereotype «entity» |
+| 9 | Gemini / Claude | Actor |
 
 | Số | Từ | Đến | Loại | Nội dung |
 |---|---|---|---|---|
@@ -86,10 +87,11 @@ Trong VP: Diagram Navigator > Sequence Diagram > New. Tạo các lifeline theo t
 | | | | **Bắt đầu alt** | operand 1: [còn hạn, khung giờ còn trống] |
 | 3.1.3 | Ctrl_Chatbot | Court | Message | Báo giá lại |
 | 3.1.4 | Court | Ctrl_Chatbot | Return Message | Trả về giá |
-| 3.1.5 | Ctrl_Chatbot | Booking | Message | Tạo đơn như luồng Đặt sân |
+| 3.1.5 | Ctrl_Chatbot | Booking | Message | Tạo đơn và mã QR như luồng Đặt sân |
 | 3.1.6 | Ctrl_Chatbot | PendingBooking | Message | Đánh dấu Đã xác nhận |
-| 3.1.7 | Ctrl_Chatbot | UI_Chatbot | Return Message | Trả về đơn đã tạo |
-| 3.2 | UI_Chatbot | UI_Chatbot | Self Message | Hiển thị Đặt sân thành công! |
+| 3.1.7 | Ctrl_Chatbot | UI_Chatbot | Return Message | Trả về đơn và mã QR |
+| 3.2 | UI_Chatbot | UI_ThanhToan | Message | Mở trang thanh toán(paymentId) |
+| 3.3 | UI_ThanhToan | UI_ThanhToan | Self Message | Hiển thị mã QR, số tiền, thời gian còn lại |
 | | | | **operand tiếp theo** | [hết hạn hoặc khung giờ không còn trống] |
 | 3.1.8 | Ctrl_Chatbot | PendingBooking | Message | Đánh dấu Hết hạn hoặc Đã huỷ |
 | 3.1.9 | Ctrl_Chatbot | UI_Chatbot | Return Message | Thông báo lỗi |

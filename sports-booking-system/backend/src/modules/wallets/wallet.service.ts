@@ -61,7 +61,7 @@ export function debtTransferInfo(partnerId: string, debt: number) {
 
 export async function getPartnerProfileByUser(userId: string) {
   const profile = await partnerRepository.profileByUser(userId);
-  if (!profile) throw new ForbiddenError("Tai khoan doi tac chua co ho so");
+  if (!profile) throw new ForbiddenError("Tài khoản đối tác chưa có hồ sơ");
   return profile;
 }
 
@@ -104,7 +104,7 @@ export const walletService = {
 
   async adminDetail(partnerId: string) {
     const wallet = await walletRepository.adminDetail(partnerId);
-    if (!wallet) throw new NotFoundError("Khong tim thay vi cua doi tac");
+    if (!wallet) throw new NotFoundError("Không tìm thấy ví của đối tác");
     const debtPayments = await walletRepository.debtPayments(partnerId);
     return { ...toWalletDto(wallet), partner: wallet.partner, debtPayments: debtPayments.map(toDebtPaymentDto) };
   },
@@ -126,7 +126,7 @@ export const walletService = {
   async recordDebtPayment(actorId: string, partnerId: string, input: { amount: number; note?: string }) {
     const amount = Math.round(input.amount * 100) / 100;
     const wallet = await walletRepository.adminDetail(partnerId);
-    if (!wallet) throw new NotFoundError("Khong tim thay vi cua doi tac");
+    if (!wallet) throw new NotFoundError("Không tìm thấy ví của đối tác");
 
     const payment = await prisma.$transaction(async (tx) => {
       const paid = await walletRepository.payDebt(partnerId, amount, tx);

@@ -8,8 +8,8 @@ import { env } from "./config/env.js";
 import { swaggerSpec } from "./config/swagger.js";
 import { errorMiddleware } from "./middlewares/error.middleware.js";
 import { performanceLogger } from "./middlewares/performance.middleware.js";
+import { ForbiddenError } from "./shared/errors/AppError.js";
 import { adminRoutes } from "./modules/admin/admin.routes.js";
-import { adminAnalyticsRoutes, partnerAnalyticsRoutes } from "./modules/analytics/analytics.routes.js";
 import { adminReportRoutes, partnerReportRoutes, recipientReportRoutes } from "./modules/business-report/report.routes.js";
 import { authRoutes } from "./modules/auth/auth.routes.js";
 import { blogRoutes } from "./modules/blogs/blog.routes.js";
@@ -69,7 +69,7 @@ app.use(
       ) {
         return callback(null, true);
       }
-      return callback(new Error(`Origin ${origin} is not allowed by CORS`));
+      return callback(new ForbiddenError("Nguồn truy cập không được phép"));
     },
     credentials: true
   })
@@ -107,7 +107,6 @@ app.use("/api/partner/dynamic-pricing", partnerDynamicPricingRoutes);
 app.use("/api/partner/demand-prediction", partnerDemandPredictionRoutes);
 app.use("/api/partner/vouchers", partnerVoucherRoutes);
 app.use("/api/partner/tournaments", partnerTournamentRoutes);
-app.use("/api/partner/analytics", partnerAnalyticsRoutes);
 app.use("/api/partner/report", partnerReportRoutes);
 app.use("/api/partner/wallet", partnerWalletRoutes);
 app.use("/api/partner/settlements", partnerSettlementRoutes);
@@ -129,7 +128,6 @@ app.use("/api/chatbot", chatbotRoutes);
 app.use("/api/partner", partnerRoutes);
 app.use("/api/recipient/report", recipientReportRoutes);
 app.use("/api/recipient", recipientRoutes);
-app.use("/api/admin/analytics", adminAnalyticsRoutes);
 app.use("/api/admin/report", adminReportRoutes);
 app.use("/api/admin/wallets", adminWalletRoutes);
 app.use("/api/admin/settlements", adminSettlementRoutes);

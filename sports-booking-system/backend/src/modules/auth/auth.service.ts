@@ -25,8 +25,9 @@ const googleClient = new OAuth2Client(env.GOOGLE_CLIENT_ID);
 const OTP_EXPIRES_IN_SECONDS = 600;
 const RESEND_COOLDOWN_SECONDS = 60;
 const MAX_RESENDS = 5;
+// Shared demo logins keep 123456 so a demo cannot be locked out. The seeded admin is not one of them:
+// a deployed admin must be able to replace the published password.
 const FIXED_DEMO_ACCOUNTS = new Set([
-  "admin@sportsbooking.com",
   "partner1@sportsbooking.com",
   "partner2@sportsbooking.com",
   "user1@sportsbooking.com"
@@ -57,7 +58,7 @@ async function createSession(user: { id: string; role: "USER" | "PARTNER" | "ADM
 
 function assertActive(status: string) {
   if (status !== "ACTIVE") {
-    throw new AuthError("Tai khoan dang bi khoa");
+    throw new AuthError("Tài khoản đang bị khoá");
   }
 }
 
@@ -235,25 +236,25 @@ export const authService = {
 
   async login(input: { email: string; password: string }) {
     const user = await authRepository.findByEmail(input.email);
-    if (!user) throw new AuthError("Email hoac mat khau khong dung");
+    if (!user) throw new AuthError("Email hoặc mật khẩu không đúng");
     assertActive(user.status);
-    if (!user.passwordHash) throw new AuthError("Tai khoan nay dang nhap bang Google");
+    if (!user.passwordHash) throw new AuthError("Tài khoản này đăng nhập bằng Google");
 
     const valid = await comparePassword(input.password, user.passwordHash);
-    if (!valid) throw new AuthError("Email hoac mat khau khong dung");
+    if (!valid) throw new AuthError("Email hoặc mật khẩu không đúng");
 
     return { user: omitPassword(user), ...(await createSession(user)) };
   },
 
   async google(input: { credential: string; accountType?: "USER" | "PARTNER" }) {
-    if (!env.GOOGLE_CLIENT_ID) throw new ValidationError("GOOGLE_CLIENT_ID chua duoc cau hinh");
+    if (!env.GOOGLE_CLIENT_ID) throw new ValidationError("Chưa cấu hình đăng nhập Google (GOOGLE_CLIENT_ID)");
 
     const ticket = await googleClient.verifyIdToken({
       idToken: input.credential,
       audience: env.GOOGLE_CLIENT_ID
     });
     const payload = ticket.getPayload();
-    if (!payload?.email || !payload.sub) throw new AuthError("Google token khong hop le");
+    if (!payload?.email || !payload.sub) throw new AuthError("Thông tin đăng nhập Google không hợp lệ");
     if (!payload.email_verified) throw new AuthError("Email Google chưa được xác thực");
 
     const email = payload.email.trim().toLowerCase();
@@ -281,10 +282,10 @@ export const authService = {
 
   async refresh(refreshToken: string) {
     const payload = verifyRefreshToken(refreshToken);
-    if (payload.tokenType !== "refresh") throw new AuthError("Refresh token khong hop le");
+    if (payload.tokenType !== "refresh") throw new AuthError("Phiên đăng nhập không hợp lệ, vui lòng đăng nhập lại");
 
     const stored = await authRepository.findRefreshToken(hashToken(refreshToken));
-    if (!stored || stored.userId !== payload.sub) throw new AuthError("Refresh token khong hop le");
+    if (!stored || stored.userId !== payload.sub) throw new AuthError("Phiên đăng nhập không hợp lệ, vui lòng đăng nhập lại");
     assertActive(stored.user.status);
 
     await authRepository.revokeRefreshToken(hashToken(refreshToken));
@@ -293,12 +294,12 @@ export const authService = {
 
   async logout(refreshToken?: string) {
     if (refreshToken) await authRepository.revokeRefreshToken(hashToken(refreshToken));
-    return { message: "Dang xuat thanh cong" };
+    return { message: "Đăng xuất thành công" };
   },
 
   async me(userId: string) {
     const user = await authRepository.findById(userId);
-    if (!user) throw new NotFoundError("Khong tim thay tai khoan");
+    if (!user) throw new NotFoundError("Không tìm thấy tài khoản");
     return omitPassword(user);
   },
 

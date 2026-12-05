@@ -127,6 +127,30 @@ async function createCourtTx(
   return { ...court, surfaces: [...rows].sort((a, b) => a.sortOrder - b.sortOrder), depositPercent };
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** A booking ending at midnight is stored with end_time 00:00. */
+const MIDNIGHT = new Date("1970-01-01T00:00:00.000Z");
+/** Not a booking anyone will play: refused, cancelled, or a QR hold that was never paid. */
+const NOT_BOOKED: BookingStatus[] = ["CANCELLED", "REJECTED", "EXPIRED", "PENDING_PAYMENT"];
+/** Open bookings the venue may still serve (sell services to, check in, finish). */
+const OPEN_FOR_SERVICE: BookingStatus[] = ["PENDING", "CONFIRMED", "DEPOSIT_PAID", "IN_PROGRESS", "CHECKOUT_PENDING"];
+/** Checked in and not yet checked out: still at the venue whatever the clock says. */
+const CHECKED_IN: BookingStatus[] = ["IN_PROGRESS", "CHECKOUT_PENDING"];
+
+/**
+ * "Sân đang phục vụ" at a Vietnam date and clock time: an open booking whose hours have started and not ended, or a
+ * guest checked in and not yet checked out (today, or a late session from yesterday). An older booking nobody closed is
+ * overdue, not being served: the overdue list shows it.
+ */
+export function servingClauses(date: Date, time: Date): Prisma.BookingWhereInput[] {
+  return [
+    { bookingStatus: { in: OPEN_FOR_SERVICE } },
+    { bookingDate: { gte: new Date(date.getTime() - DAY_MS), lte: date } },
+    { OR: [{ bookingDate: { lt: date } }, { bookingDate: date, startTime: { lte: time } }] },
+    { OR: [{ bookingStatus: { in: CHECKED_IN } }, { bookingDate: date, OR: [{ endTime: { gt: time } }, { endTime: MIDNIGHT }] }] }
+  ];
+}
+
 export type UpcomingBooking = {
   id: string;
   bookingCode: string;
@@ -148,31 +172,32 @@ export const partnerRepository = {
     });
   },
 
-  dashboard(partnerId: string) {
-    const now = new Date();
-    const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const previousMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+  /**
+   * The dashboard's booking figures on `today` (a Vietnam date) at `time` (a Vietnam clock time). Money is not read
+   * here: the dashboard takes it from the settlement ledger, like the Doanh thu page.
+   */
+  dashboard(partnerId: string, today: Date, time: Date) {
     return Promise.all([
       prisma.court.count({ where: { partnerId, activeStatus: "ACTIVE" } }),
-      prisma.booking.count({ where: { court: { partnerId }, bookingDate: today } }),
-      prisma.commissionTransaction.aggregate({
-        where: { partnerId, createdAt: { gte: monthStart } },
-        _sum: { netAmount: true }
-      }),
+      prisma.booking.count({ where: { court: { partnerId }, bookingDate: today, bookingStatus: { notIn: NOT_BOOKED } } }),
       prisma.booking.count({ where: { court: { partnerId }, bookingStatus: "PENDING" } }),
-      prisma.booking.findMany({
-        where: { court: { partnerId }, bookingDate: { gte: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 6)) } },
-        select: { bookingDate: true },
-        orderBy: { bookingDate: "asc" }
+      prisma.booking.groupBy({
+        by: ["bookingDate"],
+        where: { court: { partnerId }, bookingDate: { gte: new Date(today.getTime() - 6 * DAY_MS), lte: today }, bookingStatus: { notIn: NOT_BOOKED } },
+        _count: { _all: true }
       }),
+      // Each court's next booking still to be played today (or the guest on it now).
       prisma.court.findMany({
         where: { partnerId, activeStatus: "ACTIVE" },
         select: {
           id: true,
           name: true,
           bookings: {
-            where: { bookingDate: today, bookingStatus: { in: ["PENDING", "CONFIRMED"] } },
+            where: {
+              bookingDate: today,
+              bookingStatus: { in: OPEN_FOR_SERVICE },
+              OR: [{ bookingStatus: { in: CHECKED_IN } }, { endTime: { gt: time } }, { endTime: MIDNIGHT }]
+            },
             select: { bookingStatus: true, startTime: true, endTime: true },
             orderBy: { startTime: "asc" },
             take: 1
@@ -186,10 +211,6 @@ export const partnerRepository = {
         include: { user: { select: { fullName: true } }, court: { select: { name: true } } },
         orderBy: { createdAt: "desc" },
         take: 5
-      }),
-      prisma.commissionTransaction.aggregate({
-        where: { partnerId, createdAt: { gte: previousMonthStart, lt: monthStart } },
-        _sum: { netAmount: true }
       })
     ]);
   },
@@ -425,46 +446,18 @@ export const partnerRepository = {
     return prisma.courtPrice.delete({ where: { id: priceId } });
   },
 
-  addService(data: Prisma.CourtServiceUncheckedCreateInput) {
-    return prisma.courtService.create({ data });
-  },
-
-  serviceByPartner(serviceId: string, partnerId: string) {
-    return prisma.courtService.findFirst({ where: { id: serviceId, court: { partnerId } } });
-  },
-
-  updateService(serviceId: string, data: Prisma.CourtServiceUpdateInput) {
-    return prisma.courtService.update({ where: { id: serviceId }, data });
-  },
-
-  deleteService(serviceId: string) {
-    return prisma.courtService.update({ where: { id: serviceId }, data: { status: "INACTIVE" } });
-  },
-
   bookingWhere(
     partnerId: string,
     filters: {
       courtId?: string;
       status?: BookingStatus;
-      statuses?: BookingStatus[];
-      /** Only bookings whose start (date + time) is at or before this Vietnam wall-clock moment. */
-      startedBy?: { date: Date; time: Date };
+      /** Only bookings being served at this Vietnam date and clock time (servingClauses). */
+      servingAt?: { date: Date; time: Date };
       search?: string;
       fromDate?: Date;
       toDate?: Date;
     }
   ): Prisma.BookingWhereInput {
-    const and: Prisma.BookingWhereInput[] = [];
-    if (filters.statuses) and.push({ bookingStatus: { in: filters.statuses } });
-    if (filters.startedBy) {
-      and.push({
-        OR: [
-          { bookingDate: { lt: filters.startedBy.date } },
-          { bookingDate: filters.startedBy.date, startTime: { lte: filters.startedBy.time } }
-        ]
-      });
-    }
-
     return {
       court: { partnerId },
       courtId: filters.courtId,
@@ -480,7 +473,7 @@ export const partnerRepository = {
             { user: { phone: { contains: filters.search, mode: "insensitive" } } }
           ]
         : undefined,
-      AND: and.length ? and : undefined
+      AND: filters.servingAt ? servingClauses(filters.servingAt.date, filters.servingAt.time) : undefined
     };
   },
 

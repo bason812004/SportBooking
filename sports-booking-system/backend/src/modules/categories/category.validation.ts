@@ -2,9 +2,9 @@ import { z } from "zod";
 
 export const categoryWriteSchema = z.object({
   body: z.object({
-    name: z.string().trim().min(2, "Ten danh muc can it nhat 2 ky tu").max(100, "Ten danh muc toi da 100 ky tu"),
+    name: z.string().trim().min(2, "Tên danh mục cần ít nhất 2 ký tự").max(100, "Tên danh mục tối đa 100 ký tự"),
     slug: z.string().min(2).optional(),
-    description: z.string().trim().max(500, "Mo ta toi da 500 ky tu").optional(),
+    description: z.string().trim().max(500, "Mô tả tối đa 500 ký tự").optional(),
     status: z.enum(["ACTIVE", "INACTIVE"]).optional()
   })
 });

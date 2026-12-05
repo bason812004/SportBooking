@@ -289,7 +289,7 @@ export const settlementService = {
 
     const moved = await walletRepository.settlePending(settlement.partnerId, asNumber(settlement.netAmount), tx);
     if (moved === 0) {
-      throw new ValidationError("So du cho quyet toan cua vi khong khop voi settlement");
+      throw new ValidationError("Số dư chờ quyết toán của ví không khớp với khoản quyết toán");
     }
     // Newly available online earnings pay off commission owed on money the partner collected itself.
     await walletRepository.offsetDebt(settlement.partnerId, tx);
@@ -326,14 +326,14 @@ export const settlementService = {
 
     const rolled = await walletRepository.rollbackPending(settlement.partnerId, asNumber(settlement.netAmount), tx);
     if (rolled === 0) {
-      throw new ValidationError("So du cho quyet toan cua vi khong khop voi settlement");
+      throw new ValidationError("Số dư chờ quyết toán của ví không khớp với khoản quyết toán");
     }
     return { ...settlement, status: "CANCELLED" as SettlementStatus };
   },
 
   async adminSettle(actorId: string, id: string) {
     const settlement = await settlementRepository.byId(id);
-    if (!settlement) throw new NotFoundError("Khong tim thay settlement");
+    if (!settlement) throw new NotFoundError("Không tìm thấy khoản quyết toán");
     if (settlement.status !== "PENDING") {
       throw new ValidationError("Chỉ quyết toán được khoản đang chờ quyết toán");
     }
@@ -346,9 +346,9 @@ export const settlementService = {
 
     await prisma.$transaction(async (tx) => {
       const count = await settlementRepository.transitionById(id, ["PENDING"], { status: "SETTLED", settledAt: new Date() }, tx);
-      if (count === 0) throw new ValidationError("Settlement da duoc xu ly boi thao tac khac");
+      if (count === 0) throw new ValidationError("Khoản quyết toán đã được xử lý bởi thao tác khác");
       const moved = await walletRepository.settlePending(settlement.partnerId, asNumber(settlement.netAmount), tx);
-      if (moved === 0) throw new ValidationError("So du cho quyet toan cua vi khong du");
+      if (moved === 0) throw new ValidationError("Số dư chờ quyết toán của ví không đủ");
       await walletRepository.offsetDebt(settlement.partnerId, tx);
       await recordAdminAction(actorId, "SETTLEMENT_COMPLETED", "SETTLEMENT", id, {
         bookingId: settlement.bookingId,
@@ -414,8 +414,8 @@ export const settlementService = {
   async detailMine(userId: string, id: string) {
     const profile = await getPartnerProfileByUser(userId);
     const settlement = await settlementRepository.byId(id);
-    if (!settlement) throw new NotFoundError("Khong tim thay settlement");
-    if (settlement.partnerId !== profile.id) throw new ForbiddenError("Ban khong co quyen xem settlement nay");
+    if (!settlement) throw new NotFoundError("Không tìm thấy khoản quyết toán");
+    if (settlement.partnerId !== profile.id) throw new ForbiddenError("Bạn không có quyền xem khoản quyết toán này");
     return toDto(settlement);
   },
 

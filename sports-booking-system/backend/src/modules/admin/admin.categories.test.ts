@@ -44,7 +44,7 @@ describe("admin categories", () => {
 
   it("reports a duplicate name plainly instead of the database error", async () => {
     conflict = { id: "cc2" };
-    await rejects(adminService.createCategory("admin1", { name: "cầu lông" }), 409, /da ton tai/);
+    await rejects(adminService.createCategory("admin1", { name: "cầu lông" }), 409, /đã tồn tại/);
     assert.deepEqual(writes, []);
   });
 
@@ -67,8 +67,8 @@ describe("admin categories", () => {
 
   it("answers 404 for an unknown category instead of a database error", async () => {
     current = null;
-    await rejects(adminService.updateCategory("admin1", "nope", { name: "Tennis" }), 404, /Khong tim thay danh muc/);
-    await rejects(adminService.deleteCategory("admin1", "nope"), 404, /Khong tim thay danh muc/);
+    await rejects(adminService.updateCategory("admin1", "nope", { name: "Tennis" }), 404, /Không tìm thấy danh mục/);
+    await rejects(adminService.deleteCategory("admin1", "nope"), 404, /Không tìm thấy danh mục/);
     assert.deepEqual(writes, []);
   });
 });
