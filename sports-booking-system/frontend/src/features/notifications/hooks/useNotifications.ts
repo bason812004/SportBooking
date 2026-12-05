@@ -10,10 +10,8 @@ export function useMyNotifications() {
     initialPageParam: 1,
     getNextPageParam: (last) => last.meta.page < last.meta.totalPages ? last.meta.page + 1 : undefined,
     enabled: isAuthenticated,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: true,
-    refetchOnReconnect: true,
-    refetchInterval: 30000
+    staleTime: 30_000,
+    refetchOnReconnect: true
   });
 }
 

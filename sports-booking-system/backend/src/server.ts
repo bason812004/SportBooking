@@ -18,10 +18,12 @@ initRealtime(server);
 server.listen(env.PORT, "0.0.0.0", async () => {
   console.log(`API listening on http://0.0.0.0:${env.PORT} (LAN: http://192.168.1.12:${env.PORT})`);
   try {
-    await ensureTeamChatTables().catch((e) => console.warn("[DB Init] teamChat:", e?.message));
-    await ensureReviewTables().catch((e) => console.warn("[DB Init] review:", e?.message));
-    await ensureBookingTables().catch((e) => console.warn("[DB Init] booking:", e?.message));
-    await ensureServiceTables().catch((e) => console.warn("[DB Init] service:", e?.message));
+    await Promise.all([
+      ensureTeamChatTables().catch((e) => console.warn("[DB Init] teamChat:", e?.message)),
+      ensureReviewTables().catch((e) => console.warn("[DB Init] review:", e?.message)),
+      ensureBookingTables().catch((e) => console.warn("[DB Init] booking:", e?.message)),
+      ensureServiceTables().catch((e) => console.warn("[DB Init] service:", e?.message))
+    ]);
     console.log("Database schema helpers ready");
   } catch (err) {
     console.error("Failed to initialize database tables:", err);

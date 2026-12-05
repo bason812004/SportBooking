@@ -111,8 +111,9 @@ export function CourtDetailPage() {
 
   const activeSurfaceId = activeSurface?.id;
 
-  const schedule = useWeeklySchedule(id, weekStart, activeSurfaceId);
-  usePrefetchAdjacentWeeks(id, weekStart, activeSurfaceId);
+  const scheduleReady = court.isSuccess;
+  const schedule = useWeeklySchedule(id, weekStart, activeSurfaceId, scheduleReady);
+  usePrefetchAdjacentWeeks(id, weekStart, activeSurfaceId, scheduleReady);
 
   const handleToggleSlot = useCallback(
     (slot: WeeklyScheduleSlot) => {
@@ -133,12 +134,14 @@ export function CourtDetailPage() {
     socket.emit("court:subscribe", id);
     const refresh = () =>
       queryClient.invalidateQueries({ queryKey: ["weekly-schedule", id] });
+    socket.on("court:availability-updated", refresh);
     socket.on("court:availability:updated", refresh);
     socket.on("booking:created", refresh);
     socket.on("booking:cancelled", refresh);
     socket.on("booking:confirmed", refresh);
     return () => {
       socket.emit("court:unsubscribe", id);
+      socket.off("court:availability-updated", refresh);
       socket.off("court:availability:updated", refresh);
       socket.off("booking:created", refresh);
       socket.off("booking:cancelled", refresh);
@@ -187,7 +190,7 @@ export function CourtDetailPage() {
 
   if (court.isLoading) return <div className="px-5 py-16"><LoadingState /></div>;
   if (court.isError) return <div className="px-5 py-16"><ErrorState message={court.error.message} /></div>;
-  if (!court.data && !id) return <div className="px-5 py-16"><EmptyState /></div>;
+  if (!court.data) return <div className="px-5 py-16"><EmptyState /></div>;
 
   return (
     <div className="bg-[#f5f7fb] pb-16 text-[#0b1220]">
@@ -279,7 +282,7 @@ export function CourtDetailPage() {
               />
             </section>
             <section id="ban-do" className="scroll-mt-28">
-              <InteractiveMap address={view.address} latitude={view.latitude} longitude={view.longitude} />
+              <InteractiveMap address={view.address} latitude={view.latitude} longitude={view.longitude} userLocation={userLoc} />
             </section>
             <section id="lich-san" className="scroll-mt-28">
               <DetailSection

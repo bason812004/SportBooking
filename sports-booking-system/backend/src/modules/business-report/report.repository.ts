@@ -149,10 +149,20 @@ export const reportRepository = {
     if (!courts.length) return { bookedHours: 0, totalHours: 0, occupancyRate: 0 };
 
     const courtIds = courts.map((court) => court.id);
-    const blocks = await prisma.courtAvailabilityBlock.findMany({
-      where: { courtId: { in: courtIds }, status: "ACTIVE", blockDate: { gte: from, lte: to } },
-      select: { courtId: true, courtSurfaceId: true, startTime: true, endTime: true }
-    });
+    const [blocks, bookings] = await Promise.all([
+      prisma.courtAvailabilityBlock.findMany({
+        where: { courtId: { in: courtIds }, status: "ACTIVE", blockDate: { gte: from, lte: to } },
+        select: { courtId: true, courtSurfaceId: true, startTime: true, endTime: true }
+      }),
+      prisma.booking.findMany({
+        where: {
+          ...bookingScopeWhere(scope),
+          bookingDate: { gte: from, lte: to },
+          bookingStatus: { in: [...occupyingBookingStatuses] }
+        },
+        select: { courtId: true, courtSurfaceId: true, startTime: true, endTime: true }
+      })
+    ]);
     // A block of the whole court closes every sub-court counted below; a sub-court block only its own (and only when
     // that sub-court is counted, i.e. active).
     const countedSurfaces = new Map(courts.map((court) => [court.id, court.surfaces.length ? court.surfaces.map((surface) => surface.id) : [null]]));
@@ -176,14 +186,6 @@ export const reportRepository = {
     }
     totalHours = Math.max(0, totalHours - blockedHoursByScope);
 
-    const bookings = await prisma.booking.findMany({
-      where: {
-        ...bookingScopeWhere(scope),
-        bookingDate: { gte: from, lte: to },
-        bookingStatus: { in: [...occupyingBookingStatuses] }
-      },
-      select: { courtId: true, courtSurfaceId: true, startTime: true, endTime: true }
-    });
     // Measured like the hours available: a whole-court booking fills every counted sub-court, a paused one none.
     const bookedHours = bookings.reduce((sum, booking) => sum + occupiedSurfaceHours(booking, countedSurfaces), 0);
 

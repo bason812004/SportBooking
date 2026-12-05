@@ -247,7 +247,10 @@ export const voucherService = {
   },
 
   async checkOne(voucher: VoucherLike | VoucherRow, ctx: EligibilityContext) {
-    const systemHolidays = (await voucherRepository.isHoliday(ctx.bookingDate)).map(() => ctx.bookingDate);
+    const systemHolidays =
+      ctx.systemHolidays !== undefined
+        ? ctx.systemHolidays
+        : (await voucherRepository.isHoliday(ctx.bookingDate)).map(() => ctx.bookingDate);
     // Rows carry the owner and court as objects; the scope check needs their ids and the booked court's partner.
     const row = voucher as Partial<VoucherRow> & VoucherLike;
     const scoped: VoucherLike = {
@@ -271,9 +274,17 @@ export const voucherService = {
     subtotal: number;
     slots: Array<{ date: string; startTime: string; endTime: string }>;
   }): Promise<{ eligible: true; voucherId: string; discountAmount: number } | { eligible: false; code: EligibilityReasonCode; message: string }> {
-    const voucher = await voucherRepository.findForEligibility({ voucherId: input.voucherId, code: input.code });
+    const uniqueDates = Array.from(new Set(input.slots.map((slot) => slot.date)));
+    const [voucher, courtPartnerId, ...holidayResults] = await Promise.all([
+      voucherRepository.findForEligibility({ voucherId: input.voucherId, code: input.code }),
+      voucherRepository.courtPartnerId(input.courtId),
+      ...uniqueDates.map((date) => voucherRepository.isHoliday(date))
+    ]);
     if (!voucher) return { eligible: false, code: "VOUCHER_NOT_FOUND", message: translateReason("VOUCHER_NOT_FOUND") };
-    const courtPartnerId = await voucherRepository.courtPartnerId(input.courtId);
+
+    const holidaysByDate = new Map(
+      uniqueDates.map((date, idx) => [date, (holidayResults[idx] ?? []).map(() => date)])
+    );
 
     let discountAmount = 0;
     for (const slot of input.slots) {
@@ -283,7 +294,8 @@ export const voucherService = {
         endTime: slot.endTime,
         courtId: input.courtId,
         courtPartnerId,
-        subtotal: input.subtotal
+        subtotal: input.subtotal,
+        systemHolidays: holidaysByDate.get(slot.date) ?? []
       });
       if (!result.eligible) return { eligible: false, code: result.code, message: result.message };
       discountAmount = result.discountAmount;
@@ -308,9 +320,13 @@ export const voucherService = {
     lang?: "vi" | "en";
     userId?: string;
   }) {
-    const vouchers = await voucherRepository.listActive();
-    const courtPartnerId = await voucherRepository.courtPartnerId(input.courtId);
-    const usedByUser = input.userId ? await voucherRepository.liveVoucherIdsForUser(input.userId) : new Set<string>();
+    const [vouchers, courtPartnerId, usedByUser, holidayRows] = await Promise.all([
+      voucherRepository.listActive(),
+      voucherRepository.courtPartnerId(input.courtId),
+      input.userId ? voucherRepository.liveVoucherIdsForUser(input.userId) : Promise.resolve(new Set<string>()),
+      voucherRepository.isHoliday(input.bookingDate)
+    ]);
+    const systemHolidays = holidayRows.map(() => input.bookingDate);
     const result = [];
     for (const v of vouchers) {
       const checked = await this.checkOne(v, {
@@ -319,7 +335,8 @@ export const voucherService = {
         bookingDate: input.bookingDate,
         startTime: input.startTime,
         endTime: input.endTime,
-        subtotal: input.subtotal
+        subtotal: input.subtotal,
+        systemHolidays
       });
       const eligibility = checked.eligible && usedByUser.has(v.id)
         ? { eligible: false as const, code: "VOUCHER_ALREADY_USED" as const, message: translateReason("VOUCHER_ALREADY_USED", input.lang ?? "vi") }

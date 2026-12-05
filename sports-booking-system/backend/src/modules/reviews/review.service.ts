@@ -1,6 +1,7 @@
 import { prisma } from "../../config/db.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
 import { courtRepository } from "../courts/court.repository.js";
+import { invalidateCourtsCache } from "../courts/court.service.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { reviewRepository } from "./review.repository.js";
 
@@ -75,6 +76,7 @@ export const reviewService = {
       metadata: { reviewId: created.id, courtId: input.courtId, rating: input.rating }
     });
 
+    invalidateCourtsCache(input.courtId);
     return created;
   },
 
@@ -86,6 +88,7 @@ export const reviewService = {
 
     const [updated] = await reviewRepository.update(id, input);
     if (!updated) throw new NotFoundError("Không thể cập nhật đánh giá");
+    invalidateCourtsCache(review.courtId);
     return updated;
   },
 
@@ -96,6 +99,7 @@ export const reviewService = {
     if (review.user.id !== userId) throw new ForbiddenError("Bạn không có quyền xóa đánh giá này");
 
     await reviewRepository.delete(id);
+    invalidateCourtsCache(review.courtId);
     return { deleted: true };
   }
 };

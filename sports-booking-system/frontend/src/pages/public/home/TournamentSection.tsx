@@ -36,15 +36,15 @@ export function TournamentSection() {
     <SectionShell eyebrow="Giải đấu sắp diễn ra" title="Không chỉ đặt sân, hãy tham gia cộng đồng thi đấu" description="Các giải đấu giúp người dùng quay lại website thường xuyên hơn và tạo hệ sinh thái thể thao.">
       <div className="grid gap-5 md:grid-cols-3">
         {items.map((item, index) => {
-          const imageUrl = item.coverImageUrl ?? item.court.imageUrl;
+          const imageUrl = item.coverImageUrl ?? item.court?.imageUrl;
           return (
             <Reveal key={item.id} delay={index * 0.05}>
               <article className="overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-xl">
                 {imageUrl ? (
-                  <img src={imageUrl} alt={item.title} loading="lazy" className="h-56 w-full object-cover" />
+                  <img src={imageUrl} alt={item.title} loading="lazy" decoding="async" className="h-56 w-full object-cover" />
                 ) : (
                   <div className="flex h-56 items-center justify-center bg-emerald-100">
-                    <span className="text-5xl font-black text-emerald-300">{item.sportType.slice(0, 1)}</span>
+                    <span className="text-5xl font-black text-emerald-300">{(item.sportType || "G").slice(0, 1)}</span>
                   </div>
                 )}
                 <div className="p-6">

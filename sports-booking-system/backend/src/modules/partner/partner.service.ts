@@ -36,6 +36,7 @@ import { bookingOverdueService } from "../booking-overdue/bookingOverdue.service
 import { canCorrectAutoNoShow } from "../booking-overdue/bookingOverdue.calculations.js";
 import { summarizeRatings } from "../reviews/review.calculations.js";
 import { holidayRepository } from "../holidays/holiday.repository.js";
+import { invalidateCourtsCache } from "../courts/court.service.js";
 import { describeBooking, notifyBookingDecision, notifyCourtChange } from "../bookings/bookingNotices.js";
 import { conflictingBand, minutesClock, priceBands } from "../../shared/utils/courtPricing.js";
 
@@ -316,6 +317,7 @@ export const partnerService = {
     if (outsideHours.length) {
       await notifyCourtChange(outsideHours, { id: courtId, name: updated?.name ?? existing.name }, `đổi giờ hoạt động thành ${openingTime}-${closingTime}, đơn của bạn nằm ngoài giờ mới`);
     }
+    invalidateCourtsCache(courtId);
     return { ...updated, reviewRequired: reviewNeeded, notifiedBookings: outsideHours.length };
   },
 
@@ -365,6 +367,7 @@ export const partnerService = {
     const upcoming = activeStatus === "INACTIVE" ? await partnerRepository.upcomingBookings(courtId) : [];
     const updated = await partnerRepository.updateCourt(courtId, { activeStatus });
     if (upcoming.length) await notifyCourtChange(upcoming, { id: courtId, name: existing.name }, "tạm ngưng nhận đặt sân mới");
+    invalidateCourtsCache(courtId);
     return updated;
   },
 
@@ -378,6 +381,7 @@ export const partnerService = {
     if (!image) throw new NotFoundError("Khong tim thay anh san");
     const deleted = await partnerRepository.deleteImage(image.id);
     await cloudinaryService.deleteImage(deleted.publicId);
+    invalidateCourtsCache();
     // Removing an existing image does not require re-approving the court.
     return { id: image.id };
   },
@@ -391,6 +395,7 @@ export const partnerService = {
       throw new ValidationError("Danh sach anh khong hop le");
     }
     await partnerRepository.reorderImages(courtId, imageIds);
+    invalidateCourtsCache(courtId);
     return partnerRepository.courtByPartner(courtId, profile.id);
   },
 
@@ -399,7 +404,7 @@ export const partnerService = {
     const court = await partnerRepository.courtByPartner(courtId, profile.id);
     if (!court) throw new NotFoundError("Khong tim thay san cua ban");
     await assertPriceRow(courtId, input);
-    return partnerRepository.addPrice({
+    const created = await partnerRepository.addPrice({
       courtId,
       dayType: input.dayType,
       startTime: timeToDate(input.startTime),
@@ -407,6 +412,8 @@ export const partnerService = {
       price: input.price,
       note: input.note
     });
+    invalidateCourtsCache(courtId);
+    return created;
   },
 
   async updatePrice(userId: string, priceId: string, input: any) {
@@ -418,19 +425,24 @@ export const partnerService = {
       startTime: input.startTime ?? dbTime(current.startTime),
       endTime: input.endTime ?? dbTime(current.endTime)
     }, priceId);
-    return partnerRepository.updatePrice(priceId, {
+    const updated = await partnerRepository.updatePrice(priceId, {
       dayType: input.dayType,
       startTime: input.startTime ? timeToDate(input.startTime) : undefined,
       endTime: input.endTime ? timeToDate(input.endTime) : undefined,
       price: input.price,
       note: input.note
     });
+    invalidateCourtsCache(current.courtId);
+    return updated;
   },
 
   async deletePrice(userId: string, priceId: string) {
     const profile = await getProfile(userId);
-    if (!(await partnerRepository.priceByPartner(priceId, profile.id))) throw new NotFoundError("Khong tim thay bang gia");
-    return partnerRepository.deletePrice(priceId);
+    const current = await partnerRepository.priceByPartner(priceId, profile.id);
+    if (!current) throw new NotFoundError("Khong tim thay bang gia");
+    const deleted = await partnerRepository.deletePrice(priceId);
+    invalidateCourtsCache(current.courtId);
+    return deleted;
   },
 
   async addService(userId: string, courtId: string, input: any) {
@@ -520,8 +532,8 @@ export const partnerService = {
     const standaloneIds = pageKeys.filter((key) => !isOrderKey.get(key));
 
     const [orderBookings, standaloneBookings] = await Promise.all([
-      partnerRepository.bookingsByOrderIds(profile.id, orderIds),
-      partnerRepository.bookingsByIds(profile.id, standaloneIds)
+      orderIds.length ? partnerRepository.bookingsByOrderIds(profile.id, orderIds) : Promise.resolve([]),
+      standaloneIds.length ? partnerRepository.bookingsByIds(profile.id, standaloneIds) : Promise.resolve([])
     ]);
 
     const bookingsByOrderId = new Map<string, typeof orderBookings>();

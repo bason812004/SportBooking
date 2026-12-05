@@ -126,7 +126,7 @@ export const cashierRepository = {
     } else if (filter === "UPCOMING") {
       filterClause = "AND b.booking_status IN ('CONFIRMED', 'DEPOSIT_PAID') AND b.checked_in_at IS NULL";
     } else if (filter === "UNPAID") {
-      filterClause = "AND b.payment_status IN ('UNPAID', 'PARTIALLY_PAID', 'PENDING') AND b.booking_status NOT IN ('CANCELLED', 'REJECTED')";
+      filterClause = "AND b.payment_status IN ('UNPAID', 'PENDING', 'PROCESSING') AND b.booking_status NOT IN ('CANCELLED', 'REJECTED')";
     } else if (filter === "PAID") {
       filterClause = "AND b.payment_status = 'PAID'";
     } else if (filter === "COMPLETED") {
@@ -183,20 +183,23 @@ export const cashierRepository = {
 
     const bookingIds = uniqueBRows.map((b) => b.id);
 
-    // 4. Fetch Booking Services
-    const bsRows: any[] = (await prisma.$queryRawUnsafe(
-      `SELECT bs.id, bs.booking_id as "bookingId", bs.service_id as "serviceId", bs.court_service_id as "courtServiceId",
-              bs.quantity, bs.price, bs.unit_price as "unitPrice", bs.total_price as "totalPrice", bs.status,
-              COALESCE(s.name, cs.name, 'Dịch vụ') as "name",
-              COALESCE(s.unit, 'đơn vị') as "unit",
-              s.image_url as "imageUrl",
-              s.type as "type", s.track_inventory as "trackInventory"
-       FROM booking_services bs
-       LEFT JOIN services s ON bs.service_id::text = s.id::text
-       LEFT JOIN court_services cs ON bs.court_service_id::text = cs.id::text OR bs.service_id::text = cs.id::text
-       WHERE bs.booking_id = ANY($1::text[]) AND (bs.status = 'ACTIVE' OR bs.status IS NULL);`,
-      bookingIds
-    ).catch(() => [])) as any[];
+    // 4. Fetch Booking Services and Checkouts in parallel
+    const [bsRows, paidRows] = await Promise.all([
+      prisma.$queryRawUnsafe(
+        `SELECT bs.id, bs.booking_id as "bookingId", bs.service_id as "serviceId", bs.court_service_id as "courtServiceId",
+                bs.quantity, bs.price, bs.unit_price as "unitPrice", bs.total_price as "totalPrice", bs.status,
+                COALESCE(s.name, cs.name, 'Dịch vụ') as "name",
+                COALESCE(s.unit, 'đơn vị') as "unit",
+                s.image_url as "imageUrl",
+                s.type as "type", s.track_inventory as "trackInventory"
+         FROM booking_services bs
+         LEFT JOIN services s ON bs.service_id::text = s.id::text
+         LEFT JOIN court_services cs ON bs.court_service_id::text = cs.id::text OR bs.service_id::text = cs.id::text
+         WHERE bs.booking_id = ANY($1::text[]) AND (bs.status = 'ACTIVE' OR bs.status IS NULL);`,
+        bookingIds
+      ).catch(() => []) as Promise<any[]>,
+      prisma.checkout.findMany({ where: { bookingId: { in: bookingIds } }, include: { payments: { where: { status: "PAID" } } } })
+    ]);
 
     const bsGrouped = new Map<string, any[]>();
     if (Array.isArray(bsRows)) {
@@ -227,7 +230,6 @@ export const cashierRepository = {
       }
     }
 
-    const paidRows = await prisma.checkout.findMany({ where: { bookingId: { in: bookingIds } }, include: { payments: { where: { status: "PAID" } } } });
     const paidByBooking = new Map(paidRows.map(row => [row.bookingId, row.payments.reduce((sum, p) => sum + Number(p.amount), 0)]));
     // 5. Construct Response
     return uniqueBRows.map((b) => {
@@ -319,20 +321,23 @@ export const cashierRepository = {
     // partner-level seed wrote services rows with no court_id (and a "partner_01" fallback id
     // that matches no partner), which is what produced duplicate/orphaned catalog rows.
 
-    // 2. Fetch Booking Services
-    const bsRows: any[] = (await prisma.$queryRawUnsafe(
-      `SELECT bs.id, bs.booking_id as "bookingId", bs.service_id as "serviceId", bs.court_service_id as "courtServiceId",
-              bs.quantity, bs.price, bs.unit_price as "unitPrice", bs.total_price as "totalPrice", bs.status,
-              COALESCE(s.name, cs.name, 'Dịch vụ') as "name",
-              COALESCE(s.unit, 'đơn vị') as "unit",
-              s.image_url as "imageUrl",
-              s.type as "type", s.track_inventory as "trackInventory"
-       FROM booking_services bs
-       LEFT JOIN services s ON bs.service_id::text = s.id::text
-       LEFT JOIN court_services cs ON bs.court_service_id::text = cs.id::text OR bs.service_id::text = cs.id::text
-       WHERE bs.booking_id::text = $1::text AND (bs.status = 'ACTIVE' OR bs.status IS NULL);`,
-      b.id
-    ).catch(() => [])) as any[];
+    // 2. Fetch Booking Services and Checkout in parallel
+    const [bsRows, checkout] = await Promise.all([
+      prisma.$queryRawUnsafe(
+        `SELECT bs.id, bs.booking_id as "bookingId", bs.service_id as "serviceId", bs.court_service_id as "courtServiceId",
+                bs.quantity, bs.price, bs.unit_price as "unitPrice", bs.total_price as "totalPrice", bs.status,
+                COALESCE(s.name, cs.name, 'Dịch vụ') as "name",
+                COALESCE(s.unit, 'đơn vị') as "unit",
+                s.image_url as "imageUrl",
+                s.type as "type", s.track_inventory as "trackInventory"
+         FROM booking_services bs
+         LEFT JOIN services s ON bs.service_id::text = s.id::text
+         LEFT JOIN court_services cs ON bs.court_service_id::text = cs.id::text OR bs.service_id::text = cs.id::text
+         WHERE bs.booking_id::text = $1::text AND (bs.status = 'ACTIVE' OR bs.status IS NULL);`,
+        b.id
+      ).catch(() => []) as Promise<any[]>,
+      prisma.checkout.findUnique({ where: { bookingId: b.id }, include: { payments: { where: { status: "PAID" } } } })
+    ]);
 
     const activeServices = Array.isArray(bsRows)
       ? bsRows.map((bs) => ({
@@ -363,7 +368,6 @@ export const cashierRepository = {
     const voucherDiscount = Number(b.voucherDiscountAmount) || 0;
     const grandTotal = Math.max(0, courtSubtotal + serviceSubtotal - voucherDiscount);
     const depositPaid = ["UNPAID", "FAILED", "REFUNDED"].includes(b.paymentStatus) ? 0 : Number(b.depositAmount) || 0;
-    const checkout = await prisma.checkout.findUnique({ where: { bookingId: b.id }, include: { payments: { where: { status: "PAID" } } } });
     const additionalPaid = checkout?.payments.reduce((sum, p) => sum + Number(p.amount), 0) ?? 0;
     const remainingAmount = Math.max(0, grandTotal - depositPaid - additionalPaid);
 

@@ -125,6 +125,11 @@ export const contentApi = {
     return repairObject(data.data);
   },
 
+  async registerTournament(id: string, payload: { teamName?: string; contactPhone: string; note?: string }) {
+    const { data } = await api.post<ApiResponse<unknown>>(`/tournaments/${id}/register`, payload);
+    return data.data;
+  },
+
   async teamPosts() {
     const { data } = await api.get<ApiResponse<TeamRecruitmentPost[]>>("/team-posts");
     return repairObject(data.data);

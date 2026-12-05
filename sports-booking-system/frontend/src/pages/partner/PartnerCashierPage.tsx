@@ -267,9 +267,9 @@ export function PartnerCashierPage() {
 
   // Realtime Socket IO listeners
   useEffect(() => {
-    if (!selectedBooking) return;
+    if (!selectedBooking || !token) return;
 
-    const socket = getSocket(token || "");
+    const socket = getSocket(token);
     const bookingId = selectedBooking.id;
     socket.emit("booking:subscribe", bookingId);
 
@@ -305,6 +305,13 @@ export function PartnerCashierPage() {
   const pendingDeltaRef = useRef<Record<string, number>>({});
   const debounceTimerRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const flushQueueRef = useRef<Record<string, Promise<void>>>({});
+
+  useEffect(() => {
+    return () => {
+      if (socketRefreshTimerRef.current) clearTimeout(socketRefreshTimerRef.current);
+      Object.values(debounceTimerRef.current).forEach((timer) => clearTimeout(timer));
+    };
+  }, []);
 
   const hasPendingWork = (serviceId: string) => Boolean(pendingDeltaRef.current[serviceId]) || serviceId in pendingQtyTargetRef.current;
   const hasAnyPendingWork = () =>

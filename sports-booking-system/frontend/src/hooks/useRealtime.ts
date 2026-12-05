@@ -14,13 +14,20 @@ export function useRealtime() {
     }
 
     const socket = getSocket(token);
+    let hasConnectedOnce = socket.connected;
+
     const invalidateBookings = () => {
       void queryClient.invalidateQueries({ queryKey: ["my-bookings"] });
       void queryClient.invalidateQueries({ queryKey: ["booking"] });
     };
-    const invalidateAvailability = () => {
-      void queryClient.invalidateQueries({ queryKey: ["court-availability"] });
-      void queryClient.invalidateQueries({ queryKey: ["courts"] });
+    const invalidateAvailability = (payload?: { courtId?: string }) => {
+      if (payload?.courtId) {
+        void queryClient.invalidateQueries({ queryKey: ["court-availability", payload.courtId] });
+        void queryClient.invalidateQueries({ queryKey: ["weekly-schedule", payload.courtId] });
+      } else {
+        void queryClient.invalidateQueries({ queryKey: ["court-availability"] });
+        void queryClient.invalidateQueries({ queryKey: ["weekly-schedule"] });
+      }
     };
     const invalidateNotifications = () => {
       void queryClient.invalidateQueries({ queryKey: ["my-notifications"] });
@@ -30,6 +37,14 @@ export function useRealtime() {
       void queryClient.invalidateQueries({ queryKey: ["public-blog"] });
       void queryClient.invalidateQueries({ queryKey: ["my-blogs"] });
       void queryClient.invalidateQueries({ queryKey: ["partner-blogs"] });
+    };
+    const handleConnect = () => {
+      // Skip duplicate fetches on initial mount; only resync after an actual reconnect.
+      if (hasConnectedOnce) {
+        invalidateNotifications();
+        invalidateBlogs();
+      }
+      hasConnectedOnce = true;
     };
     const invalidateWalletData = () => {
       void queryClient.invalidateQueries({ queryKey: ["partner-wallet"] });
@@ -48,10 +63,7 @@ export function useRealtime() {
     socket.on("court:availability-updated", invalidateAvailability);
     socket.on("notification:new", invalidateNotifications);
     socket.on("blog:updated", invalidateBlogs);
-    socket.on("connect", invalidateBlogs);
-    if (socket.connected) invalidateBlogs();
-    socket.on("connect", invalidateNotifications);
-    if (socket.connected) invalidateNotifications();
+    socket.on("connect", handleConnect);
     socket.on("settlement:updated", invalidateWalletData);
     socket.on("wallet:updated", invalidateWalletData);
     socket.on("withdrawal:created", invalidateWalletData);
@@ -64,8 +76,7 @@ export function useRealtime() {
       socket.off("court:availability-updated", invalidateAvailability);
       socket.off("notification:new", invalidateNotifications);
       socket.off("blog:updated", invalidateBlogs);
-      socket.off("connect", invalidateBlogs);
-      socket.off("connect", invalidateNotifications);
+      socket.off("connect", handleConnect);
       socket.off("settlement:updated", invalidateWalletData);
       socket.off("wallet:updated", invalidateWalletData);
       socket.off("withdrawal:created", invalidateWalletData);

@@ -37,15 +37,19 @@ export function ModeratedReviewCard({ review, showEmail = false, showPartner = f
             <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${hidden ? "bg-slate-200 text-slate-700" : "bg-emerald-100 text-emerald-800"}`}>
               {hidden ? "Đã ẩn" : "Đang hiển thị"}
             </span>
-            <Link to={`/courts/${review.court.id}`} className="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-800 hover:underline">
-              {review.court.name}
-            </Link>
-            {showPartner && review.court.partner && <span className="text-xs font-semibold text-slate-500">{review.court.partner.businessName}</span>}
+            {review.court ? (
+              <Link to={`/courts/${review.court.id}`} className="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-800 hover:underline">
+                {review.court.name}
+              </Link>
+            ) : (
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">Sân đã xóa</span>
+            )}
+            {showPartner && review.court?.partner && <span className="text-xs font-semibold text-slate-500">{review.court.partner.businessName}</span>}
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <p className="font-bold">{review.user.fullName}</p>
-            {showEmail && review.user.email && <span className="text-sm text-slate-500">{review.user.email}</span>}
+            <p className="font-bold">{review.user?.fullName || "Người dùng"}</p>
+            {showEmail && review.user?.email && <span className="text-sm text-slate-500">{review.user.email}</span>}
             <StarRating rating={review.rating} />
             {review.verified ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700">
@@ -68,7 +72,7 @@ export function ModeratedReviewCard({ review, showEmail = false, showPartner = f
 
           {replySlot ??
             (review.reply && (
-              <ReviewReplyBlock content={review.reply.content} repliedAt={review.reply.repliedAt} businessName={review.court.partner?.businessName} />
+              <ReviewReplyBlock content={review.reply.content} repliedAt={review.reply.repliedAt} businessName={review.court?.partner?.businessName} />
             ))}
 
           {hidden && review.moderation?.action === "HIDDEN" && (

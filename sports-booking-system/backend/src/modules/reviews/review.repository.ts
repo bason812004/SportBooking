@@ -143,6 +143,25 @@ export const reviewRepository = {
     return map;
   },
 
+  async ratingSummaryByCourts(courtIds: string[]) {
+    if (!courtIds.length) return new Map<string, { averageRating: number; reviewCount: number }>();
+    const grouped = await prisma.review.groupBy({
+      by: ["courtId"],
+      where: { courtId: { in: courtIds }, displayStatus: "VISIBLE" },
+      _avg: { rating: true },
+      _count: { _all: true }
+    });
+    return new Map(
+      grouped.map((row) => [
+        row.courtId,
+        {
+          averageRating: Number((row._avg.rating ?? 0).toFixed(1)),
+          reviewCount: row._count._all
+        }
+      ])
+    );
+  },
+
   async latestByUserCourt(userId: string, courtId: string) {
     return prisma.$queryRawUnsafe<Array<{ id: string }>>(
       `

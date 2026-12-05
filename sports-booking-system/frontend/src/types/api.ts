@@ -112,20 +112,28 @@ export type Court = {
 
 export type BookingService = {
   id: string;
-  serviceId: string;
+  serviceId?: string | null;
+  courtServiceId?: string | null;
   quantity: number;
   price: string;
   unitPrice?: number | string;
   totalPrice?: number | string;
   status?: string;
-  service: {
+  service?: {
     id: string;
     name: string;
     description?: string | null;
     price: string;
     imageUrl?: string | null;
     unit?: string;
-  };
+  } | null;
+  courtService?: {
+    id: string;
+    name: string;
+    description?: string | null;
+    price: string | number;
+  } | null;
+  name?: string;
 };
 
 export type BookingVoucherInfo = {

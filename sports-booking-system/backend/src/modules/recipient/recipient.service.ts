@@ -608,15 +608,19 @@ export const recipientService = {
     const standaloneIds = pageKeys.filter((key) => !isOrderKey.get(key));
 
     const [orderBookingsRaw, standaloneBookingsRaw] = await Promise.all([
-      prisma.booking.findMany({
-        where: { courtId, bookingOrderId: { in: orderIds } },
-        orderBy: [{ bookingDate: "asc" }, { startTime: "asc" }],
-        include: bookingInclude
-      }),
-      prisma.booking.findMany({
-        where: { courtId, id: { in: standaloneIds } },
-        include: bookingInclude
-      })
+      orderIds.length
+        ? prisma.booking.findMany({
+            where: { courtId, bookingOrderId: { in: orderIds } },
+            orderBy: [{ bookingDate: "asc" }, { startTime: "asc" }],
+            include: bookingInclude
+          })
+        : Promise.resolve([]),
+      standaloneIds.length
+        ? prisma.booking.findMany({
+            where: { courtId, id: { in: standaloneIds } },
+            include: bookingInclude
+          })
+        : Promise.resolve([])
     ]);
     const orderBookings = orderBookingsRaw.map((booking) => normalizeBookingServices(withBookingBill(booking)));
     const standaloneBookings = standaloneBookingsRaw.map((booking) => normalizeBookingServices(withBookingBill(booking)));
@@ -872,16 +876,12 @@ export const recipientService = {
 
   async surfaceAvailability(userId: string, courtSurfaceId: string, date: string) {
     const courtId = await getManagedCourtId(userId);
-    const surface = await prisma.courtSurface.findFirst({ where: { id: courtSurfaceId, courtId } });
-    if (!surface) throw new NotFoundError("Không tìm thấy sân con thuộc quyền quản lý của bạn");
-
-    const court = await prisma.court.findUnique({
-      where: { id: courtId },
-      select: { openingTime: true, closingTime: true, prices: true }
-    });
-    if (!court) throw new NotFoundError("Không tìm thấy cơ sở được giao quản lý");
-
-    const [bookings, blocks] = await Promise.all([
+    const [surface, court, bookings, blocks, pricing] = await Promise.all([
+      prisma.courtSurface.findFirst({ where: { id: courtSurfaceId, courtId } }),
+      prisma.court.findUnique({
+        where: { id: courtId },
+        select: { openingTime: true, closingTime: true, prices: true }
+      }),
       prisma.booking.findMany({
         where: {
           courtId,
@@ -906,15 +906,17 @@ export const recipientService = {
           status: "ACTIVE"
         },
         select: { id: true, startTime: true, endTime: true, reason: true }
-      })
+      }),
+      dynamicPricingService.prefetch(courtId).catch(() => null)
     ]);
+    if (!surface) throw new NotFoundError("Không tìm thấy sân con thuộc quyền quản lý của bạn");
+    if (!court) throw new NotFoundError("Không tìm thấy cơ sở được giao quản lý");
 
-    const opening = ceilToFullHour(timeToMinutes(dbTime(court.openingTime)));
-    const closing = floorToFullHour(timeToMinutes(dbTime(court.closingTime)));
+    const opening = ceilToFullHour(timeToMinutes(dbTime(surface.openingTime ?? court.openingTime)));
+    const closing = floorToFullHour(timeToMinutes(dbTime(surface.closingTime ?? court.closingTime)));
 
     // Same per-hour price (base + dynamic rules) the walk-in booking will charge, so "Tạm tính" matches the QR.
     // Without an approved court or a price table booking fails with its own message; keep the plain table price.
-    const pricing = await dynamicPricingService.prefetch(courtId).catch(() => null);
     const priceFor = (slot: { startTime: string; endTime: string }) => {
       if (pricing) {
         try {
@@ -1116,19 +1118,53 @@ export const recipientService = {
     const booking = await prisma.booking.findFirst({ where: { id: bookingId, courtId } });
     if (!booking) throw new NotFoundError("Không tìm thấy đơn đặt sân thuộc quyền quản lý của bạn");
 
-    const surfaces = await prisma.courtSurface.findMany({
-      where: { courtId, status: CourtActiveStatus.ACTIVE, ...(booking.courtSurfaceId ? { id: { not: booking.courtSurfaceId } } : {}) },
-      orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
-      select: { id: true, name: true }
-    });
+    const [court, surfaces, dayBookings, dayBlocks] = await Promise.all([
+      prisma.court.findUnique({ where: { id: courtId }, select: { closingTime: true } }),
+      prisma.courtSurface.findMany({
+        where: { courtId, status: CourtActiveStatus.ACTIVE, ...(booking.courtSurfaceId ? { id: { not: booking.courtSurfaceId } } : {}) },
+        orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+        select: { id: true, name: true, closingTime: true }
+      }),
+      prisma.booking.findMany({
+        where: {
+          courtId,
+          bookingDate: booking.bookingDate,
+          bookingStatus: { in: activeOperationStatuses },
+          id: { not: booking.id }
+        },
+        select: { courtSurfaceId: true, startTime: true, endTime: true }
+      }),
+      prisma.courtAvailabilityBlock.findMany({
+        where: { courtId, blockDate: booking.bookingDate, status: "ACTIVE" },
+        select: { courtSurfaceId: true, startTime: true, endTime: true }
+      })
+    ]);
 
-    const available = [];
+    const newEndMinutes = timeToMinutes(dbTime(booking.endTime)) + minutes;
+    const newEndDate = timeToDate(minutesToTime(newEndMinutes));
+    const window = extensionWindow(booking, newEndDate, true);
+    const courtClosingMinutes = timeToMinutes(dbTime(court?.closingTime ?? timeToDate("23:00")));
+
+    const available: Array<{ id: string; name: string }> = [];
     for (const surface of surfaces) {
-      const { end, fits } = await extendedEnd(courtId, surface.id, booking, minutes);
-      if (!fits) continue;
-      const window = extensionWindow(booking, timeToDate(minutesToTime(end)), true);
-      const taken = await slotTakenBy(prisma, { courtId, courtSurfaceId: surface.id, date: booking.bookingDate, ...window, excludeBookingId: booking.id });
-      if (!taken) available.push(surface);
+      const closingMinutes = surface.closingTime ? timeToMinutes(dbTime(surface.closingTime)) : courtClosingMinutes;
+      if (newEndMinutes > closingMinutes) continue;
+
+      const blockedByBooking = dayBookings.some(
+        (b) =>
+          (b.courtSurfaceId === null || b.courtSurfaceId === surface.id) &&
+          b.startTime < window.endTime &&
+          b.endTime > window.startTime
+      );
+      if (blockedByBooking) continue;
+
+      const blockedByMaintenance = dayBlocks.some(
+        (bl) =>
+          (bl.courtSurfaceId === null || bl.courtSurfaceId === surface.id) &&
+          bl.startTime < window.endTime &&
+          bl.endTime > window.startTime
+      );
+      if (!blockedByMaintenance) available.push({ id: surface.id, name: surface.name });
     }
     return available;
   },

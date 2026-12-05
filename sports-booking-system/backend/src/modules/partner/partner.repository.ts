@@ -64,8 +64,14 @@ function shortUserId() {
   return `u${randomPart}${Date.now().toString(36).slice(-8)}`.slice(0, 20);
 }
 
-async function attachCourtDeposit<T extends { id: string }>(court: T | null) {
+async function attachCourtDeposit<T extends { id: string; deposit_percent?: unknown }>(court: T | null) {
   if (!court) return court;
+  if ("deposit_percent" in court) {
+    return {
+      ...court,
+      depositPercent: court.deposit_percent == null ? null : Number(court.deposit_percent)
+    };
+  }
   await ensureCourtDepositColumn();
   const [row] = await prisma.$queryRaw<Array<{ depositPercent: number | null }>>`
     select deposit_percent::float as "depositPercent"
@@ -76,9 +82,15 @@ async function attachCourtDeposit<T extends { id: string }>(court: T | null) {
   return { ...court, depositPercent: row?.depositPercent ?? null };
 }
 
-async function attachCourtDeposits<T extends { id: string }>(courts: T[]) {
-  await ensureCourtDepositColumn();
+async function attachCourtDeposits<T extends { id: string; deposit_percent?: unknown }>(courts: T[]) {
   if (!courts.length) return courts;
+  if (courts.every((court) => "deposit_percent" in court)) {
+    return courts.map((court) => ({
+      ...court,
+      depositPercent: court.deposit_percent == null ? null : Number(court.deposit_percent)
+    }));
+  }
+  await ensureCourtDepositColumn();
   const rows = await prisma.$queryRaw<Array<{ id: string; depositPercent: number | null }>>`
     select id, deposit_percent::float as "depositPercent"
     from courts
@@ -89,6 +101,9 @@ async function attachCourtDeposits<T extends { id: string }>(courts: T[]) {
 }
 
 async function ensureCourtSurfaces<T extends { id: string; courtCount: number; surfaces: Array<{ code: string; sortOrder: number }> }>(court: T): Promise<T> {
+  // Fast path: surfaces already match courtCount (99.9% of calls) — skip the FOR UPDATE transaction.
+  if (court.surfaces.length >= court.courtCount) return court;
+
   // Serialize legacy auto-fill with explicit add/delete operations. Re-read the
   // count after locking so a stale detail request cannot recreate a deleted row.
   return prisma.$transaction(async (tx) => {

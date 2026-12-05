@@ -135,13 +135,15 @@ export function TeamGroupChatPage() {
       );
     };
 
+    const handleMemberJoined = () => {
+      refreshPost();
+      refreshMembers();
+    };
+
     socket.on("team-post:message:new", handleNewMessage);
     socket.on("team-post:reaction:new", handleNewReaction);
     socket.on("team-post:reaction:removed", handleRemoveReaction);
-    socket.on("team-post:member-joined", () => {
-      refreshPost();
-      refreshMembers();
-    });
+    socket.on("team-post:member-joined", handleMemberJoined);
     socket.on("team-post:member-left", refreshMembers);
     socket.on("team-post:member-removed", refreshMembers);
     socket.on("team-post:admin-transferred", refreshMembers);
@@ -151,7 +153,7 @@ export function TeamGroupChatPage() {
       socket.off("team-post:message:new", handleNewMessage);
       socket.off("team-post:reaction:new", handleNewReaction);
       socket.off("team-post:reaction:removed", handleRemoveReaction);
-      socket.off("team-post:member-joined", refreshPost);
+      socket.off("team-post:member-joined", handleMemberJoined);
       socket.off("team-post:member-left", refreshMembers);
       socket.off("team-post:member-removed", refreshMembers);
       socket.off("team-post:admin-transferred", refreshMembers);

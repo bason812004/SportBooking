@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { contentApi } from "../api/contentApi";
 
-const realtimeQuery = { staleTime: 60000, gcTime: 300000, refetchInterval: 60000, refetchOnWindowFocus: false };
+const realtimeQuery = { staleTime: 60_000, gcTime: 300_000, refetchOnWindowFocus: false };
 
 const BLOG_PAGE_SIZE = 12;
 
@@ -15,7 +15,7 @@ export function useBlogFeed(search = "", sort: "newest" | "oldest" | "views" = "
     queryFn: ({ pageParam }) => contentApi.blogs({ search, sort, page: pageParam, limit: BLOG_PAGE_SIZE }),
     initialPageParam: 1,
     getNextPageParam: (last, pages) => (last.length === BLOG_PAGE_SIZE ? pages.length + 1 : undefined),
-    refetchOnWindowFocus: true
+    staleTime: 60_000
   });
 }
 
@@ -25,9 +25,9 @@ export function useVouchers() {
 
 export function useBlogs(search = "") {
   return useQuery({
-    queryKey: ["public-blogs", search], queryFn: () => contentApi.blogs({ search }),
-    ...realtimeQuery, staleTime: 0, refetchOnMount: "always", refetchOnWindowFocus: true,
-    refetchOnReconnect: true, refetchInterval: 30000
+    queryKey: ["public-blogs", search],
+    queryFn: () => contentApi.blogs({ search }),
+    ...realtimeQuery
   });
 }
 

@@ -1,15 +1,16 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import { PublicLayout } from "../components/layout/PublicLayout";
-import { DashboardLayout } from "../components/layout/DashboardLayout";
-import { RoleLayout } from "../components/layout/RoleLayout";
 import { ProtectedRoute } from "./ProtectedRoute";
 import { LoadingState } from "../components/common/States";
-import { HomePage } from "../pages/public/HomePage";
-import { CourtsPage } from "../pages/public/CourtsPage";
-import { CourtDetailPage } from "../pages/public/CourtDetailPage";
-import { LoginPage } from "../pages/auth/LoginPage";
-import { RegisterPage } from "../pages/auth/RegisterPage";
+
+const DashboardLayout = lazy(() => import("../components/layout/DashboardLayout").then((m) => ({ default: m.DashboardLayout })));
+const RoleLayout = lazy(() => import("../components/layout/RoleLayout").then((m) => ({ default: m.RoleLayout })));
+const HomePage = lazy(() => import("../pages/public/HomePage").then((m) => ({ default: m.HomePage })));
+const CourtsPage = lazy(() => import("../pages/public/CourtsPage").then((m) => ({ default: m.CourtsPage })));
+const CourtDetailPage = lazy(() => import("../pages/public/CourtDetailPage").then((m) => ({ default: m.CourtDetailPage })));
+const LoginPage = lazy(() => import("../pages/auth/LoginPage").then((m) => ({ default: m.LoginPage })));
+const RegisterPage = lazy(() => import("../pages/auth/RegisterPage").then((m) => ({ default: m.RegisterPage })));
 
 const PartnersLandingPage = lazy(() => import("../pages/public/PartnersLandingPage").then((m) => ({ default: m.PartnersLandingPage })));
 const VouchersPage = lazy(() => import("../pages/public/VouchersPage").then((m) => ({ default: m.VouchersPage })));

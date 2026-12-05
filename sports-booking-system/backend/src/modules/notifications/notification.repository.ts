@@ -5,9 +5,9 @@ export const notificationRepository = {
   create(data: Prisma.NotificationUncheckedCreateInput) {
     return prisma.notification.create({ data });
   },
-  listByUser(userId: string, page: number, limit: number, unreadOnly = false) {
+  async listByUser(userId: string, page: number, limit: number, unreadOnly = false) {
     const where: Prisma.NotificationWhereInput = { userId, isRead: unreadOnly ? false : undefined };
-    return prisma.$transaction([
+    const [items, total, unreadCount] = await Promise.all([
       prisma.notification.findMany({
         where,
         orderBy: { createdAt: "desc" },
@@ -15,8 +15,9 @@ export const notificationRepository = {
         take: limit
       }),
       prisma.notification.count({ where }),
-      prisma.notification.count({ where: { userId, isRead: false } })
+      unreadOnly ? Promise.resolve(-1) : prisma.notification.count({ where: { userId, isRead: false } })
     ]);
+    return [items, total, unreadOnly ? total : unreadCount] as const;
   },
   /** Reading again keeps the first read time; count is 0 only when the notification is not the user's. */
   async markRead(id: string, userId: string) {

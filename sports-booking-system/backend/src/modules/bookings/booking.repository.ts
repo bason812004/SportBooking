@@ -101,7 +101,7 @@ export const bookingRepository = {
       include: {
         court: { include: { images: { orderBy: { sortOrder: "asc" } }, category: true, partner: true } },
         bookingSlots: { include: { court_surfaces: true }, orderBy: { startTime: "asc" } },
-        bookingServices: { include: { service: true } },
+        bookingServices: { include: { service: true, courtService: true } },
         bookingVoucher: { include: { voucher: { include: { partner: true, court: true } } } },
         payments: { orderBy: { createdAt: "desc" } },
         bookingOrder: {
@@ -109,7 +109,7 @@ export const bookingRepository = {
             bookings: {
               include: {
                 bookingSlots: { include: { court_surfaces: true }, orderBy: { startTime: "asc" } },
-                bookingServices: { include: { service: true } }
+                bookingServices: { include: { service: true, courtService: true } }
               },
               orderBy: { bookingDate: "asc" }
             },
@@ -156,7 +156,7 @@ export const bookingRepository = {
 
   listByUser(userId: string, page: number, limit: number, statuses: BookingStatus[] = []) {
     const where: Prisma.BookingWhereInput = { userId, ...(statuses.length ? { bookingStatus: { in: statuses } } : {}) };
-    return prisma.$transaction([
+    return Promise.all([
       prisma.booking.findMany({
         where,
         select: {
@@ -182,7 +182,7 @@ export const bookingRepository = {
               category: { select: { name: true } }
             }
           },
-          bookingServices: { include: { service: true } },
+          bookingServices: { include: { service: true, courtService: true } },
           bookingVoucher: { include: { voucher: { select: { code: true } } } },
           payments: { orderBy: { createdAt: "desc" }, take: 1 },
           bookingOrder: { select: { payment: true } }

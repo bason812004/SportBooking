@@ -3,18 +3,18 @@ import { useCourts } from "../../../features/courts/hooks/useCourts";
 import { Reveal, SectionShell } from "./homeUtils";
 
 export function ReviewSection() {
-  const courts = useCourts({ limit: 8 });
+  const courts = useCourts({ limit: 24 });
   const reviews =
     courts.data?.items
       .flatMap((court) =>
         (court.reviews ?? []).map((review) => ({
           id: review.id,
-          name: review.user.fullName,
+          name: review.user?.fullName || "Người chơi",
           court: court.name,
           rating: review.rating,
           text: review.comment || "Người dùng chưa để lại nội dung.",
-          avatar: review.user.avatarUrl,
-          image: court.images[0]?.imageUrl
+          avatar: review.user?.avatarUrl,
+          image: court.images?.[0]?.imageUrl
         }))
       )
       .slice(0, 3) ?? [];

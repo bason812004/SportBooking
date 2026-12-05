@@ -35,8 +35,10 @@ export function QuickCashierModal({ isOpen, onClose, bookingId, onServicesChange
       setDetail(bDetail);
       setCategories(cats || []);
 
-      const courtId = bDetail.booking.court.id;
-      let svcs: ServiceItem[] = await serviceApi.getCourtServices(courtId, selectedCategory).catch(() => []);
+      const courtId = bDetail.booking?.court?.id;
+      let svcs: ServiceItem[] = courtId
+        ? await serviceApi.getCourtServices(courtId, selectedCategory).catch(() => [])
+        : [];
       if (!svcs || svcs.length === 0) {
         // Partner-wide fallback repeats each product once per court; sell one tile per product.
         svcs = dedupeServicesByName(await serviceApi.getPartnerServices({ categoryId: selectedCategory }).catch(() => []));
@@ -203,7 +205,7 @@ export function QuickCashierModal({ isOpen, onClose, bookingId, onServicesChange
                   detail.activeServices?.map((item) => (
                     <div key={item.id} className="flex items-center justify-between rounded-xl bg-white p-2 border border-slate-200 text-xs">
                       <div>
-                        <p className="font-bold text-slate-900">{item.service?.name}</p>
+                        <p className="font-bold text-slate-900">{item.service?.name || "Dịch vụ"}</p>
                         <p className="text-[10px] text-slate-500">{formatMoney(item.unitPrice)} x {item.quantity}</p>
                       </div>
                       <div className="flex items-center gap-1">

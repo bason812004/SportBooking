@@ -13,8 +13,8 @@ const FALLBACK_IMAGES = [
 ];
 
 export function MapSection() {
-  const courts = useCourts({ limit: 3, sortBy: "createdAt", sortOrder: "desc" });
-  const items = courts.data?.items ?? [];
+  const courts = useCourts({ limit: 24 });
+  const items = (courts.data?.items ?? []).slice(0, 3);
 
   return (
     <SectionShell eyebrow="Bản đồ sân thể thao" title="Khám phá sân theo bản đồ" description="Google Map embed giúp người dùng hình dung vị trí, sau đó xem nhanh giá và đặt sân từ marker.">
@@ -39,9 +39,10 @@ export function MapSection() {
               <Reveal key={court.id} delay={index * 0.06}>
                 <Link to={`/courts/${court.id}`} className="grid grid-cols-[96px_1fr] gap-4 rounded-3xl border border-slate-200 bg-white p-3 shadow-sm transition hover:border-[#0f766e] hover:shadow-xl">
                   <img
-                    src={court.images[0]?.imageUrl || FALLBACK_IMAGES[index % FALLBACK_IMAGES.length]}
+                    src={court.images?.[0]?.imageUrl || FALLBACK_IMAGES[index % FALLBACK_IMAGES.length]}
                     alt={court.name}
                     loading="lazy"
+                    decoding="async"
                     className="h-24 rounded-2xl object-cover"
                   />
                   <div>

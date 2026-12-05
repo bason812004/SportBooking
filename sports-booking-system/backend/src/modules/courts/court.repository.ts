@@ -132,6 +132,7 @@ export const courtRepository = {
       sortByVal === "price_asc" ||
       sortByVal === "price_desc" ||
       sortByVal === "rating" ||
+      sortByVal === "averageRating" ||
       hasRadiusFilter;
 
     if (isCustomSort) {
@@ -143,7 +144,7 @@ export const courtRepository = {
       return { items: candidates, total: candidates.length };
     }
 
-    const [items, total] = await prisma.$transaction([
+    const [items, total] = await Promise.all([
       prisma.court.findMany({
         where,
         include: courtInclude,

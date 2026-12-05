@@ -3,8 +3,6 @@ import type { NextFunction, Request, Response } from "express";
 import { AppError } from "../shared/errors/AppError.js";
 
 export function errorMiddleware(error: Error, _req: Request, res: Response, _next: NextFunction) {
-  console.error("DEBUG ERROR INTERCEPTED:", error);
-
   if (error instanceof AppError) {
     return res.status(error.statusCode).json({
       success: false,
@@ -30,20 +28,27 @@ export function errorMiddleware(error: Error, _req: Request, res: Response, _nex
   }
 
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    const status = error.code === "P2002" ? 409 : 400;
+    console.error(`[PrismaError ${error.code}]`, error.message);
+    const status = error.code === "P2002" ? 409 : error.code === "P2025" ? 404 : 400;
+    const message =
+      error.code === "P2002"
+        ? "Dữ liệu đã tồn tại, vui lòng kiểm tra lại"
+        : error.code === "P2025"
+          ? "Không tìm thấy bản ghi yêu cầu"
+          : "Yêu cầu dữ liệu không hợp lệ, vui lòng kiểm tra lại";
     return res.status(status).json({
       success: false,
-      message: `Loi truy van co so du lieu: ${error.message} (Code: ${error.code})`,
-      errors: { meta: error.meta as any },
+      message,
+      errors: {},
       error: {
         code: error.code,
-        message: error.message,
+        message,
         fieldErrors: {}
       }
     });
   }
 
-  console.error(error);
+  console.error("[UnhandledError]", error);
   return res.status(500).json({
     success: false,
     message: "He thong dang gap loi, vui long thu lai sau",

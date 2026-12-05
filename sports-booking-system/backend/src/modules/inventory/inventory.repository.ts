@@ -402,7 +402,7 @@ export const inventoryRepository = {
     await ensureServiceTables();
     const hasOwnServices = await hasOwnServicesCached(partnerId);
     const params: unknown[] = [];
-    const conditions = ["s.track_inventory = true", "COALESCE(si.quantity, 50) <= COALESCE(si.minimum_stock, 5)"];
+    const conditions = ["s.track_inventory = true", "COALESCE(si.quantity, 0) <= COALESCE(si.minimum_stock, 5)"];
     if (hasOwnServices) {
       params.push(partnerId);
       conditions.push(`s.partner_id = $${params.length}`);
@@ -415,12 +415,12 @@ export const inventoryRepository = {
       .$queryRawUnsafe<any[]>(
         `
         SELECT s.id as "serviceId", s.name as "serviceName", s.unit,
-          COALESCE(si.quantity, 50) as quantity,
+          COALESCE(si.quantity, 0) as quantity,
           COALESCE(si.minimum_stock, 5) as "minimumStock"
         FROM services s
         LEFT JOIN service_inventories si ON si.service_id = s.id
         WHERE ${conditions.join(" AND ")}
-        ORDER BY (COALESCE(si.quantity, 50) = 0) DESC, COALESCE(si.quantity, 50) ASC
+        ORDER BY (COALESCE(si.quantity, 0) = 0) DESC, COALESCE(si.quantity, 0) ASC
         LIMIT ${Math.max(1, Math.min(50, limit))};
         `,
         ...params

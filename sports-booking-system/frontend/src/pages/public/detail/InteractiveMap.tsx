@@ -1,13 +1,22 @@
 import { ExternalLink, LocateFixed, MapPin } from "lucide-react";
-import { useUserLocation } from "../../../features/courts/hooks/useUserLocation";
+import type { UserLocation } from "../../../features/courts/hooks/useUserLocation";
 import { DetailSection } from "./detailUtils";
 
-export function InteractiveMap({ address, latitude, longitude }: { address: string; latitude?: number; longitude?: number }) {
-  const userLocation = useUserLocation({ autoRequest: true });
+export function InteractiveMap({
+  address,
+  latitude,
+  longitude,
+  userLocation
+}: {
+  address: string;
+  latitude?: number;
+  longitude?: number;
+  userLocation?: UserLocation | null;
+}) {
   const courtQuery = latitude && longitude ? `${latitude},${longitude}` : address || "sân thể thao Hồ Chí Minh";
   const encodedCourtQuery = encodeURIComponent(courtQuery);
-  const directionUrl = userLocation.location
-    ? `https://www.google.com/maps/dir/?api=1&origin=${userLocation.location.latitude},${userLocation.location.longitude}&destination=${encodedCourtQuery}`
+  const directionUrl = userLocation
+    ? `https://www.google.com/maps/dir/?api=1&origin=${userLocation.latitude},${userLocation.longitude}&destination=${encodedCourtQuery}`
     : `https://www.google.com/maps/search/?api=1&query=${encodedCourtQuery}`;
 
   return (
@@ -16,7 +25,7 @@ export function InteractiveMap({ address, latitude, longitude }: { address: stri
         <iframe title="Bản đồ sân" loading="lazy" className="h-80 w-full" src={`https://www.google.com/maps?q=${encodedCourtQuery}&output=embed`} />
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        {userLocation.location && (
+        {userLocation && (
           <span className="inline-flex min-h-12 items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 font-black text-emerald-800">
             <LocateFixed className="h-5 w-5" />
             Đã lấy vị trí của bạn

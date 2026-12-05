@@ -81,24 +81,28 @@ export function useUserLocation(options: UseUserLocationOptions = {}) {
       const prev = prevLocationRef.current;
       const isSignificantChange = !prev || getDistanceDelta(prev, newLoc) > MOVEMENT_THRESHOLD;
 
+      if (!isSignificantChange) {
+        return;
+      }
+
+      const rounded: UserLocation = {
+        ...newLoc,
+        latitude: Number(newLoc.latitude.toFixed(4)),
+        longitude: Number(newLoc.longitude.toFixed(4))
+      };
+
       if (process.env.NODE_ENV !== "production") {
         console.log("[LOCATION]", {
           previous: prev ? { lat: prev.latitude, lng: prev.longitude } : null,
-          current: { lat: newLoc.latitude, lng: newLoc.longitude },
-          accuracy: `${Math.round(newLoc.accuracy)}m`,
-          isSignificantChange
+          current: { lat: rounded.latitude, lng: rounded.longitude },
+          accuracy: `${Math.round(rounded.accuracy)}m`
         });
       }
 
-      prevLocationRef.current = newLoc;
-      setLocation(newLoc);
-      saveFallbackCache(newLoc);
-
-      if (isSignificantChange) {
-        queryClient.invalidateQueries({ queryKey: ["courts"] });
-        queryClient.invalidateQueries({ queryKey: ["nearby-courts"] });
-        queryClient.invalidateQueries({ queryKey: ["court"] });
-      }
+      prevLocationRef.current = rounded;
+      setLocation(rounded);
+      saveFallbackCache(rounded);
+      queryClient.invalidateQueries({ queryKey: ["nearby-courts"] });
     },
     [queryClient]
   );

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { X } from "lucide-react";
 import { useCourts, useSportTypes } from "../../features/courts/hooks/useCourts";
@@ -31,7 +31,8 @@ export function CourtsPage() {
   const [radiusKm, setRadiusKm] = useState<number | undefined>(undefined);
   const [sortBy, setSortBy] = useState("newest");
   const sportTypes = useSportTypes();
-  const userLocation = useUserLocation({ autoRequest: true, enableRealtimeWatch: true });
+  const userLocation = useUserLocation({ autoRequest: true, enableRealtimeWatch: false });
+  const isFirstFilterRun = useRef(true);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedKeyword(keyword), 350);
@@ -50,6 +51,10 @@ export function CourtsPage() {
   }, [queryString]);
 
   useEffect(() => {
+    if (isFirstFilterRun.current) {
+      isFirstFilterRun.current = false;
+      return;
+    }
     setPage(1);
   }, [debouncedKeyword, district, sportType, minPrice, maxPrice, radiusKm, sortBy, userLocation.location?.latitude, userLocation.location?.longitude]);
 
@@ -88,8 +93,8 @@ export function CourtsPage() {
       badge: "",
       status: "Xem chi tiết để chọn lịch sân thật",
       occupancy: 0,
-      image: court.images[0]?.imageUrl,
-      gallery: court.images.slice(1, 3).map((item) => item.imageUrl),
+      image: court.images?.[0]?.imageUrl,
+      gallery: (court.images ?? []).slice(1, 3).map((item) => item.imageUrl),
       slots: [],
       amenities: court.amenities?.map((item) => item.name) ?? [],
       lat: court.latitude,

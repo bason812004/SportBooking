@@ -65,7 +65,8 @@ export function TournamentsPage() {
         ) : (
           <div className="mt-8 grid gap-5 lg:grid-cols-2">
             {tournaments.data.map((tournament, index) => {
-              const percent = Math.round((tournament.currentParticipants / tournament.maxParticipants) * 100);
+              const percent = tournament.maxParticipants > 0 ? Math.round((tournament.currentParticipants / tournament.maxParticipants) * 100) : 0;
+              const coverImage = tournament.coverImageUrl ?? tournament.court?.imageUrl ?? null;
               return (
                 <motion.article
                   key={tournament.id}
@@ -76,9 +77,9 @@ export function TournamentsPage() {
                 >
                   <div className="grid md:grid-cols-[220px_1fr]">
                     <div className="h-56 bg-emerald-100 md:h-full">
-                      {(tournament.coverImageUrl ?? tournament.court.imageUrl) ? (
+                      {coverImage ? (
                         <img
-                          src={tournament.coverImageUrl ?? tournament.court.imageUrl ?? ""}
+                          src={coverImage}
                           alt={tournament.title}
                           className="h-full w-full object-cover"
                           loading="lazy"
@@ -107,7 +108,7 @@ export function TournamentsPage() {
                         </p>
                         <p className="flex items-center gap-2">
                           <MapPin className="h-4 w-4 text-emerald-700" />
-                          {courtArea(tournament.court)}
+                          {tournament.court ? courtArea(tournament.court) : "Đang cập nhật"}
                         </p>
                         <p className="flex items-center gap-2">
                           <UsersRound className="h-4 w-4 text-emerald-700" />

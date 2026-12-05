@@ -5,9 +5,9 @@ import { Reveal, SectionShell } from "./homeUtils";
 import { courtArea } from "../../../lib/format";
 
 export function LiveBookingFeedSection() {
-  const courts = useCourts({ limit: 5, sortBy: "createdAt", sortOrder: "desc" });
+  const courts = useCourts({ limit: 24 });
   const feeds = useMemo(() => {
-    return (courts.data?.items ?? []).map((court) => {
+    return (courts.data?.items ?? []).slice(0, 5).map((court, idx) => {
       const actions = [
         `Sân "${court.name}" vừa có lượt đặt mới`,
         `${court.name} — ${courtArea(court)} đang được xem`,
@@ -15,7 +15,7 @@ export function LiveBookingFeedSection() {
         `${court.name} vừa cập nhật lịch trống mới`,
         `${court.partner?.businessName ?? "Một chủ sân"} vừa nhận booking`
       ];
-      return actions[Math.floor(Math.random() * actions.length)];
+      return actions[idx % actions.length];
     });
   }, [courts.data?.items]);
 
@@ -30,7 +30,7 @@ export function LiveBookingFeedSection() {
   const rows = [...feeds, ...feeds];
 
   return (
-    <SectionShell eyebrow="Live booking feed" title="Có người đang đặt sân ngay lúc này" description="Tín hiệu xã hội kiểu Booking.com giúp hệ thống có cảm giác sống, lớn và đáng tin cậy." className="bg-[#07111f] text-white">
+    <SectionShell eyebrow="Live booking feed" title="Live booking feed" className="bg-[#07111f] text-white">
       <Reveal>
         <div className="overflow-hidden rounded-[2rem] border border-white/10 bg-white/5 p-3">
           {rows.length === 0 ? (

@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { Clock3, MapPin, MessageCircle } from "lucide-react";
 import { useTeamPosts } from "../../../features/content/hooks/useContent";
 import { Reveal, SectionShell } from "./homeUtils";
@@ -40,12 +41,12 @@ export function FindTeammateSection() {
               </span>
               <h3 className="mt-5 text-2xl font-black">{post.title}</h3>
               <p className="mt-5 flex items-center gap-2 text-sm text-slate-500"><MapPin className="h-4 w-4" /> {post.address}</p>
-              <p className="mt-2 flex items-center gap-2 text-sm text-slate-500"><Clock3 className="h-4 w-4" /> {post.startTime.slice(0, 5)} - {post.endTime.slice(0, 5)}</p>
+              <p className="mt-2 flex items-center gap-2 text-sm text-slate-500"><Clock3 className="h-4 w-4" /> {(post.startTime || "").slice(0, 5)} - {(post.endTime || "").slice(0, 5)}</p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">{post.currentPlayers}/{post.maxPlayers} người</span>
                 <span className="rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-600">Thiếu {post.missingPlayers}</span>
               </div>
-              <button className="mt-6 w-full rounded-2xl bg-[#0b1220] px-4 py-3 font-black text-white">Tham gia nhóm</button>
+              <Link to={`/teammates/${post.id}`} className="mt-6 block w-full rounded-2xl bg-[#0b1220] px-4 py-3 text-center font-black text-white transition hover:bg-emerald-700">Tham gia nhóm</Link>
             </article>
           </Reveal>
         ))}

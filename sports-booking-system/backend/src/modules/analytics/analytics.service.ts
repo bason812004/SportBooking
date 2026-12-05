@@ -52,7 +52,7 @@ export const analyticsService = {
 
   async partnerVouchers(userId: string) {
     const partnerId = await partnerIdForUser(userId);
-    const [claimed, used, total] = await prisma.$transaction([
+    const [claimed, used, total] = await Promise.all([
       prisma.userVoucher.count({ where: { voucher: { partnerId } } }),
       prisma.userVoucher.count({ where: { voucher: { partnerId }, status: "USED" } }),
       prisma.voucher.count({ where: { partnerId } })
@@ -62,7 +62,7 @@ export const analyticsService = {
 
   async partnerTournaments(userId: string) {
     const partnerId = await partnerIdForUser(userId);
-    const [total, registrations] = await prisma.$transaction([
+    const [total, registrations] = await Promise.all([
       prisma.tournament.count({ where: { partnerId } }),
       prisma.tournamentRegistration.count({ where: { tournament: { partnerId } } })
     ]);

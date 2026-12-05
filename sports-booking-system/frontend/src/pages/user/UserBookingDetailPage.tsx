@@ -70,8 +70,8 @@ export function UserBookingDetailPage() {
 
   // 3. Realtime Socket Sync
   useEffect(() => {
-    if (!id) return;
-    const socket = getSocket(token || "");
+    if (!id || !token) return;
+    const socket = getSocket(token);
     socket.emit("booking:subscribe", id);
 
     const handleUpdate = () => {
@@ -164,7 +164,7 @@ export function UserBookingDetailPage() {
 
   const data = booking.data;
   const court = data.court;
-  const firstImage = court.images?.[0]?.imageUrl;
+  const firstImage = court?.images?.[0]?.imageUrl;
   const voucher = data.bookingVoucher?.voucher;
 
   // Prefer services from live bill query if available
@@ -174,7 +174,7 @@ export function UserBookingDetailPage() {
     : (data.bookingServices ?? []).map((bs) => ({
         id: bs.id,
         serviceId: bs.serviceId,
-        name: bs.service?.name || "Dịch vụ",
+        name: bs.service?.name || bs.courtService?.name || bs.name || "Dịch vụ",
         category: (bs.service as any)?.category,
         imageUrl: (bs.service as any)?.imageUrl || null,
         unit: (bs.service as any)?.unit || "cái",
@@ -226,7 +226,24 @@ export function UserBookingDetailPage() {
 
         {/* Payment Status Alert Banner */}
         <div className="mt-4">
-          {paymentStatus === "PAID" ? (
+          {isCancelled ? (
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-100 p-4 shadow-sm">
+              <div className="flex items-center gap-3">
+                <div className="grid h-10 w-10 flex-shrink-0 place-items-center rounded-xl bg-slate-500 text-white">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="font-black text-slate-900">Đơn đặt sân đã bị hủy</h3>
+                  <p className="text-xs text-slate-600">
+                    {data.cancelReason ? `Lý do: ${data.cancelReason}` : "Đơn này đã hủy và không còn hiệu lực thanh toán."}
+                  </p>
+                </div>
+              </div>
+              <span className="rounded-full bg-slate-200 px-3.5 py-1 text-xs font-black text-slate-700">
+                Đã hủy
+              </span>
+            </div>
+          ) : paymentStatus === "PAID" ? (
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 p-4 shadow-sm">
               <div className="flex items-center gap-3">
                 <div className="grid h-10 w-10 flex-shrink-0 place-items-center rounded-xl bg-emerald-600 text-white">
@@ -318,14 +335,14 @@ export function UserBookingDetailPage() {
         {/* Header banner */}
         <header className="mt-4 overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm">
           <div className="relative h-52 bg-slate-900">
-            {firstImage && <img src={firstImage} alt={court.name} className="h-full w-full object-cover opacity-75" />}
+            {firstImage && <img src={firstImage} alt={court?.name || "Sân thể thao"} className="h-full w-full object-cover opacity-75" />}
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/30 to-transparent" />
             <div className="absolute bottom-0 left-0 right-0 p-5">
               <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-200">Chi tiết đặt sân & Dịch vụ</p>
               <div className="mt-2 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
                 <div>
                   <h1 className="text-3xl font-black text-white">#{data.bookingCode}</h1>
-                  <p className="mt-1 text-sm text-slate-200">{court.name}</p>
+                  <p className="mt-1 text-sm text-slate-200">{court?.name || "Sân thể thao"}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <span className={clsx("rounded-full px-3 py-1 text-xs font-black", statusBadgeClass("BOOKING", data.bookingStatus))}>

@@ -270,6 +270,8 @@ export const voucherRepository = {
     return prisma.$queryRaw<VoucherRow[]>(Prisma.sql`
       select
         v.id,
+        v.partner_id as "partnerId",
+        v.court_id as "courtId",
         v.code,
         v.title,
         v.description,

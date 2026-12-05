@@ -1,6 +1,11 @@
-import { Link, useParams } from "react-router-dom";
+import { type FormEvent, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, MapPin, Trophy, UsersRound, WalletCards } from "lucide-react";
+import { toast } from "sonner";
 import { EmptyState, ErrorState, LoadingState } from "../../components/common/States";
+import { useAuth } from "../../features/auth/hooks/useAuth";
+import { contentApi } from "../../features/content/api/contentApi";
 import { useTournament } from "../../features/content/hooks/useContent";
 import { courtArea } from "../../lib/format";
 
@@ -9,14 +14,62 @@ const dateFormat = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-
 
 export function TournamentDetailPage() {
   const { slug } = useParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { isAuthenticated, user } = useAuth();
   const tournament = useTournament(slug);
+  const [showRegisterForm, setShowRegisterForm] = useState(false);
+  const [teamName, setTeamName] = useState("");
+  const [contactPhone, setContactPhone] = useState(user?.phone ?? "");
+  const [note, setNote] = useState("");
+
+  const registerMutation = useMutation({
+    mutationFn: (id: string) =>
+      contentApi.registerTournament(id, {
+        teamName: teamName.trim() || undefined,
+        contactPhone: contactPhone.trim(),
+        note: note.trim() || undefined
+      }),
+    onSuccess: async () => {
+      toast.success("Đăng ký tham gia giải đấu thành công!");
+      setShowRegisterForm(false);
+      await queryClient.invalidateQueries({ queryKey: ["public-tournament", slug] });
+      await queryClient.invalidateQueries({ queryKey: ["public-tournaments"] });
+    },
+    onError: (err: Error) => toast.error(err.message || "Không thể đăng ký giải đấu")
+  });
 
   if (tournament.isLoading) return <div className="px-4 py-16"><LoadingState /></div>;
   if (tournament.isError) return <div className="px-4 py-16"><ErrorState message={tournament.error.message} /></div>;
   if (!tournament.data) return <div className="px-4 py-16"><EmptyState title="Không tìm thấy giải đấu." /></div>;
 
   const item = tournament.data;
-  const percent = Math.round((item.currentParticipants / item.maxParticipants) * 100);
+  const percent = item.maxParticipants > 0 ? Math.round((item.currentParticipants / item.maxParticipants) * 100) : 0;
+  const coverUrl = item.coverImageUrl ?? item.court?.imageUrl ?? null;
+  const isFull = item.maxParticipants > 0 && item.currentParticipants >= item.maxParticipants;
+
+  function handleRegisterClick() {
+    if (!isAuthenticated) {
+      toast.info("Vui lòng đăng nhập tài khoản người chơi để đăng ký giải đấu.");
+      navigate("/login");
+      return;
+    }
+    if (user?.role !== "USER") {
+      toast.error("Chỉ tài khoản người chơi (USER) mới có thể đăng ký tham gia giải đấu.");
+      return;
+    }
+    setContactPhone((prev) => prev || user?.phone || "");
+    setShowRegisterForm((open) => !open);
+  }
+
+  function handleSubmitRegistration(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (contactPhone.trim().length < 6) {
+      toast.error("Vui lòng nhập số điện thoại liên hệ hợp lệ.");
+      return;
+    }
+    registerMutation.mutate(item.id);
+  }
 
   return (
     <section className="bg-[#f4f7f2] px-4 py-10 text-slate-950">
@@ -25,8 +78,8 @@ export function TournamentDetailPage() {
         <div className="overflow-hidden rounded-3xl bg-white shadow-xl shadow-emerald-100 ring-1 ring-emerald-100">
           <div className="grid lg:grid-cols-[1.1fr_0.9fr]">
             <div className="min-h-80 bg-emerald-100">
-              {item.coverImageUrl ?? item.court.imageUrl ? (
-                <img src={item.coverImageUrl ?? item.court.imageUrl ?? ""} alt={item.title} className="h-full w-full object-cover" />
+              {coverUrl ? (
+                <img src={coverUrl} alt={item.title} decoding="async" className="h-full w-full object-cover" />
               ) : (
                 <div className="grid h-full place-items-center text-emerald-700"><Trophy className="h-16 w-16" /></div>
               )}
@@ -38,9 +91,54 @@ export function TournamentDetailPage() {
               </div>
               <h1 className="mt-5 text-4xl font-black leading-tight md:text-5xl">{item.title}</h1>
               <p className="mt-4 leading-7 text-slate-600">{item.description}</p>
-              <button className="mt-6 rounded-xl bg-emerald-700 px-6 py-3 text-sm font-black text-white transition hover:bg-emerald-800">
-                Đăng ký tham gia
+              <button
+                type="button"
+                disabled={isFull}
+                onClick={handleRegisterClick}
+                className="mt-6 rounded-xl bg-emerald-700 px-6 py-3 text-sm font-black text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-300"
+              >
+                {isFull ? "Đã đủ số lượng đăng ký" : "Đăng ký tham gia"}
               </button>
+
+              {showRegisterForm && !isFull && (
+                <form onSubmit={handleSubmitRegistration} className="mt-5 space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4">
+                  <input
+                    value={teamName}
+                    onChange={(e) => setTeamName(e.target.value)}
+                    placeholder="Tên đội / VĐV (tuỳ chọn)"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500"
+                  />
+                  <input
+                    required
+                    value={contactPhone}
+                    onChange={(e) => setContactPhone(e.target.value)}
+                    placeholder="Số điện thoại liên hệ *"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500"
+                  />
+                  <input
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="Ghi chú thêm (tuỳ chọn)"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500"
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      disabled={registerMutation.isPending}
+                      className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-black text-white hover:bg-emerald-800 disabled:opacity-50"
+                    >
+                      {registerMutation.isPending ? "Đang gửi..." : "Xác nhận đăng ký"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowRegisterForm(false)}
+                      className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-600"
+                    >
+                      Huỷ
+                    </button>
+                  </div>
+                </form>
+              )}
             </div>
           </div>
         </div>
@@ -56,10 +154,10 @@ export function TournamentDetailPage() {
           <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-emerald-100">
             <h2 className="text-2xl font-black">Thông tin giải đấu</h2>
             <div className="mt-5 grid gap-4 text-sm leading-6 text-slate-600 md:grid-cols-2">
-              <p><span className="font-black text-slate-900">Địa điểm: </span>{courtArea(item.court)}</p>
-              <p><span className="font-black text-slate-900">Sân tổ chức: </span>{item.court.name}</p>
+              <p><span className="font-black text-slate-900">Địa điểm: </span>{courtArea(item.court) || "Đang cập nhật"}</p>
+              <p><span className="font-black text-slate-900">Sân tổ chức: </span>{item.court?.name || "Đang cập nhật"}</p>
               <p><span className="font-black text-slate-900">Giải thưởng: </span>{item.prizeDescription || "Đang cập nhật"}</p>
-              <p><span className="font-black text-slate-900">Đơn vị tổ chức: </span>{item.partner.businessName}</p>
+              <p><span className="font-black text-slate-900">Đơn vị tổ chức: </span>{item.partner?.businessName || "Đang cập nhật"}</p>
             </div>
             <div className="mt-6">
               <div className="mb-2 flex justify-between text-xs font-semibold text-slate-500">

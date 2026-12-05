@@ -13,8 +13,11 @@ const aiReasons = [
 ];
 
 export function AIRecommendationSection() {
-  const courts = useCourts({ limit: 1, sortBy: "averageRating", sortOrder: "desc" });
-  const recommended = courts.data?.items?.[0];
+  const courts = useCourts({ limit: 24 });
+  const items = courts.data?.items ?? [];
+  const recommended = items.length
+    ? [...items].sort((a, b) => (b.averageRating ?? 0) - (a.averageRating ?? 0) || (b.reviewCount ?? 0) - (a.reviewCount ?? 0))[0]
+    : undefined;
 
   const image = recommended?.images?.[0]?.imageUrl || FALLBACK_IMAGE;
   const name = recommended?.name ?? "Sân gợi ý";

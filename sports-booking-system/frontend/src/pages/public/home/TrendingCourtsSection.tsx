@@ -11,7 +11,7 @@ const FALLBACK_IMAGES = [
 ];
 
 export function TrendingCourtsSection() {
-  const courts = useCourts({ limit: 6 });
+  const courts = useCourts({ limit: 24 });
 
   if (courts.isLoading) {
     return (
@@ -39,7 +39,7 @@ export function TrendingCourtsSection() {
     price: `${Number(court.minPrice ?? 150000).toLocaleString("vi-VN")}đ/giờ`,
     rating: court.averageRating ?? 4.7,
     bookings: court.reviewCount ? court.reviewCount * 32 : 980 + index * 310,
-    image: court.images[0]?.imageUrl || FALLBACK_IMAGES[index % FALLBACK_IMAGES.length],
+    image: court.images?.[0]?.imageUrl || FALLBACK_IMAGES[index % FALLBACK_IMAGES.length],
     badge: "HOT",
     fillRate: `${88 - index * 4}%`
   }));

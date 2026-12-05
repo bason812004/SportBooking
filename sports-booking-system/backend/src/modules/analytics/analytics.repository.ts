@@ -36,7 +36,7 @@ export const analyticsRepository = {
   },
 
   partnerOverview(partnerId: string) {
-    return prisma.$transaction([
+    return Promise.all([
       prisma.booking.count({ where: { court: { partnerId } } }),
       prisma.booking.aggregate({ where: { court: { partnerId }, paymentStatus: "PAID" }, _sum: { totalPrice: true } }),
       prisma.booking.count({ where: { court: { partnerId }, bookingStatus: "CANCELLED" } }),
@@ -46,7 +46,7 @@ export const analyticsRepository = {
   },
 
   adminOverview() {
-    return prisma.$transaction([
+    return Promise.all([
       prisma.user.count(),
       prisma.partnerProfile.count(),
       prisma.court.count(),

@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Banknote,
   BarChart3,
@@ -101,6 +101,7 @@ const menus = {
 export function DashboardLayout() {
   const { user, logout } = useAuth();
   const { t } = useLanguage();
+  const navigate = useNavigate();
   const isAdmin = user?.role === "ADMIN";
   const isRecipient = user?.role === "RECIPIENT";
   const items: MenuItem[] = isAdmin
@@ -160,7 +161,7 @@ export function DashboardLayout() {
 
         <div className="shrink-0 border-t border-[#c8d8c3] bg-[#eaf3e7] p-4">
           {!isAdmin && !isRecipient && (
-            <Button className="mb-3 h-12 w-full rounded-lg bg-[#24c866] text-base text-[#05270e] hover:bg-[#16a34a]" title={t("Thêm sân mới")} onClick={() => window.location.assign("/partner/courts/create")}>
+            <Button className="mb-3 h-12 w-full rounded-lg bg-[#24c866] text-base text-[#05270e] hover:bg-[#16a34a]" title={t("Thêm sân mới")} onClick={() => navigate("/partner/courts/create")}>
               <Plus className="h-5 w-5 shrink-0" />
               <span className="hidden truncate group-hover:inline">{t("Thêm sân mới")}</span>
             </Button>

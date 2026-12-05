@@ -19,7 +19,11 @@ export function AdminDashboardPage() {
     mutationFn: adminApi.approveCourt,
     onSuccess: async () => {
       toast.success("Đã duyệt sân");
-      await qc.invalidateQueries({ queryKey: ["admin-dashboard"] });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["admin-dashboard"] }),
+        qc.invalidateQueries({ queryKey: ["admin-pending-courts"] }),
+        qc.invalidateQueries({ queryKey: ["admin-courts"] })
+      ]);
     },
     onError: (e) => toast.error(e.message)
   });

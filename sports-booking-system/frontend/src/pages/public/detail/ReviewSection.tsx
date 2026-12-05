@@ -175,15 +175,15 @@ export function ReviewSection({ courtId, reviews = [] }: { courtId: string; revi
           {sortedReviews.map((review) => (
             <article key={review.id} className="rounded-[1.5rem] border border-slate-200 p-4">
               <div className="flex items-center gap-3">
-                {review.user.avatarUrl ? (
-                  <img src={review.user.avatarUrl} alt={review.user.fullName} loading="lazy" className="h-12 w-12 rounded-full object-cover" />
+                {review.user?.avatarUrl ? (
+                  <img src={review.user.avatarUrl} alt={review.user.fullName || "Người chơi"} loading="lazy" className="h-12 w-12 rounded-full object-cover" />
                 ) : (
                   <span className="grid h-12 w-12 place-items-center rounded-full bg-teal-50 font-black text-teal-700">
-                    {review.user.fullName.slice(0, 1)}
+                    {(review.user?.fullName || "?").slice(0, 1)}
                   </span>
                 )}
                 <div>
-                  <p className="font-bold text-slate-800">{review.user.fullName}</p>
+                  <p className="font-bold text-slate-800">{review.user?.fullName || "Người chơi"}</p>
                   <p className="text-xs text-slate-500 mt-0.5">
                     {new Date(review.updatedAt ?? review.createdAt).toLocaleDateString(locale)}
                     {review.isEdited && <span className="ml-2 text-slate-400 font-normal italic">(đã chỉnh sửa)</span>}

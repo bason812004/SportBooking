@@ -161,7 +161,7 @@ export function BlogPage() {
                     <div className="flex items-center justify-between border-t border-stone-100 pt-4 text-xs font-semibold text-slate-500">
                       <span className="flex min-w-0 items-center gap-1.5">
                         <UserRound className="h-4 w-4 shrink-0" />
-                        <span className="truncate">{post.author.fullName}</span>
+                        <span className="truncate">{post.author?.fullName || "Tác giả"}</span>
                       </span>
                       <span className="flex items-center gap-1.5">
                         <CalendarDays className="h-4 w-4" />

@@ -22,43 +22,32 @@ import {
   weeklyScheduleRepository
 } from "./weeklySchedule.repository.js";
 import { voucherRepository, type VoucherRow } from "../vouchers/voucher.repository.js";
+import { voucherService } from "../vouchers/voucher.service.js";
 import { evaluateVoucherEligibility } from "../vouchers/voucher.eligibility.js";
 import { resolveSlotDemand, type DemandHistoryBundle } from "../demand-prediction/demandPrediction.features.js";
+import { MemoryTtlCache } from "../../shared/utils/memoryCache.js";
 
 // ---------------------------------------------------------------------------
-// Short-lived response cache.
+// Short-lived response cache with in-flight request coalescing.
 //
-// The frontend prefetches the previous, current and next weeks in parallel as
-// soon as the calendar mounts. Concurrently fetching the same `(court, week)`
-// from multiple tabs (or double-tap navigation) previously caused the pool to
-// saturate. A tiny in-memory cache collapses those duplicate queries behind a
-// 30-second TTL. Bookings/blocks must stay fresh, so the TTL deliberately
-// stays short — the realtime channel will invalidate everything below.
+// Collapses concurrent duplicate `(court, week, surface)` queries into a single
+// Supabase round-trip and keeps responses warm for 30 seconds until invalidated.
 // ---------------------------------------------------------------------------
-const responseCache = new Map<string, { expiresAt: number; data: WeeklyScheduleResponse }>();
+const scheduleCache = new MemoryTtlCache<WeeklyScheduleResponse>(250);
 const RESPONSE_TTL_MS = 30_000;
 
 function cacheKey(courtId: string, weekStart: string, surfaceId?: string) {
   return `${courtId}__${weekStart}__${surfaceId || "ALL"}`;
 }
 
-function readCache(key: string) {
-  const entry = responseCache.get(key);
-  if (!entry) return null;
-  if (entry.expiresAt < Date.now()) {
-    responseCache.delete(key);
-    return null;
-  }
-  return entry.data;
-}
-
-function writeCache(key: string, data: WeeklyScheduleResponse) {
-  if (responseCache.size > 200) responseCache.clear();
-  responseCache.set(key, { data, expiresAt: Date.now() + RESPONSE_TTL_MS });
-}
-
 export function invalidateWeeklyScheduleCache(courtId?: string, weekStart?: string) {
-  responseCache.clear();
+  if (courtId && weekStart) {
+    scheduleCache.invalidatePrefix(`${courtId}__${weekStart}__`);
+  } else if (courtId) {
+    scheduleCache.invalidatePrefix(`${courtId}__`);
+  } else {
+    scheduleCache.clear();
+  }
 }
 
 
@@ -94,7 +83,13 @@ function hasActivePayment(
   bookingStatus: string,
   paymentMap: Map<string, { expiresAt: Date | null; status: string }[]>
 ): boolean {
-  if (bookingStatus === "CONFIRMED" || bookingStatus === "COMPLETED") {
+  if (
+    bookingStatus === "CONFIRMED" ||
+    bookingStatus === "DEPOSIT_PAID" ||
+    bookingStatus === "IN_PROGRESS" ||
+    bookingStatus === "CHECKOUT_PENDING" ||
+    bookingStatus === "COMPLETED"
+  ) {
     return true;
   }
   if (bookingStatus === "PENDING" || bookingStatus === "PENDING_PAYMENT") {
@@ -347,41 +342,54 @@ export const weeklyScheduleService = {
     const baseDate = weekStart ?? new Date().toISOString().slice(0, 10);
     const monday = startOfWeek(baseDate);
     const key = cacheKey(courtId, monday, surfaceId);
-    const cached = readCache(key);
-    if (cached) return cached;
 
-    const court = await weeklyScheduleRepository.court(courtId);
-    if (!court) throw new NotFoundError("Sân không tồn tại hoặc chưa được duyệt");
-    const sunday = addDays(monday, 6);
-    const slotShape = weeklyScheduleRepository.buildSlots(court, monday, sunday);
+    return scheduleCache.getOrSet(key, RESPONSE_TTL_MS, async () => {
+      const court = await weeklyScheduleRepository.court(courtId);
+      if (!court) throw new NotFoundError("Sân không tồn tại hoặc chưa được duyệt");
+      const sunday = addDays(monday, 6);
+      const slotShape = weeklyScheduleRepository.buildSlots(court, monday, sunday);
 
-    const currentSurfaceId = surfaceId || (court.surfaces?.[0]?.id ?? null);
-    const currentSurfaceName = court.surfaces?.find((s: any) => s.id === currentSurfaceId)?.name || court.name;
+      const currentSurfaceId = surfaceId || (court.surfaces?.[0]?.id ?? null);
+      const currentSurfaceName = court.surfaces?.find((s: any) => s.id === currentSurfaceId)?.name || court.name;
 
-    for (const slot of slotShape.slots) {
-      (slot as any).courtSurfaceId = currentSurfaceId;
-      (slot as any).courtSurfaceName = currentSurfaceName;
-    }
+      for (const slot of slotShape.slots) {
+        (slot as any).courtSurfaceId = currentSurfaceId;
+        (slot as any).courtSurfaceName = currentSurfaceName;
+      }
 
-    const [blocks, bookings, bookingSlots, pricingBundle, demandBundle] = await Promise.all([
-      weeklyScheduleRepository.availabilityBlocks(courtId, monday, sunday, surfaceId),
-      weeklyScheduleRepository.bookings(courtId, monday, sunday, surfaceId),
-      weeklyScheduleRepository.bookingSlots(courtId, monday, sunday, surfaceId),
-      loadPricingBundle(courtId, court, monday, sunday, slotShape.openMins, slotShape.closeMins),
-      loadDemandBundle(courtId, monday, sunday, slotShape.slots)
-    ]);
+      const [blocks, bookings, bookingSlots, pricingBundle, demandBundle, activeVouchers] = await Promise.all([
+        weeklyScheduleRepository.availabilityBlocks(courtId, monday, sunday, surfaceId),
+        weeklyScheduleRepository.bookings(courtId, monday, sunday, surfaceId),
+        weeklyScheduleRepository.bookingSlots(courtId, monday, sunday, surfaceId),
+        loadPricingBundle(courtId, court, monday, sunday, slotShape.openMins, slotShape.closeMins),
+        loadDemandBundle(courtId, monday, sunday, slotShape.slots),
+        voucherService.list().catch(() => voucherRepository.listActive().catch(() => [] as VoucherRow[]))
+      ]);
 
-    // Batch-fetch payments for all pending bookings in ONE query.
-    // This eliminates N+1: previously each pending booking triggered a nested SELECT.
-    const pendingBookingIds = [
-      ...bookings
-        .filter((b) => b && (b.bookingStatus === "PENDING" || b.bookingStatus === "PENDING_PAYMENT"))
-        .map((b) => b.id),
-      ...bookingSlots
-        .filter((bs) => bs?.booking && (bs.booking.bookingStatus === "PENDING" || bs.booking.bookingStatus === "PENDING_PAYMENT"))
-        .map((bs) => bs.bookingId)
-    ].filter((id): id is string => Boolean(id));
-    const paymentMap = await fetchPendingPayments([...new Set(pendingBookingIds)]);
+      // Seed payment map from payments already loaded with bookings, then only fetch missing slot-booking payments.
+      const paymentMap = new Map<string, { expiresAt: Date | null; status: string }[]>();
+      for (const b of bookings) {
+        if (!b || (b.bookingStatus !== "PENDING" && b.bookingStatus !== "PENDING_PAYMENT")) continue;
+        const rawPayments = (b as { payments?: Array<{ expiresAt: Date | null; status: string }> }).payments;
+        if (Array.isArray(rawPayments)) {
+          paymentMap.set(
+            b.id,
+            rawPayments.filter((p) => p.status === "PENDING" || p.status === "UNPAID")
+          );
+        }
+      }
+      const missingPendingIds = [
+        ...bookings
+          .filter((b) => b && (b.bookingStatus === "PENDING" || b.bookingStatus === "PENDING_PAYMENT") && !paymentMap.has(b.id))
+          .map((b) => b.id),
+        ...bookingSlots
+          .filter((bs) => bs?.booking && (bs.booking.bookingStatus === "PENDING" || bs.booking.bookingStatus === "PENDING_PAYMENT") && !paymentMap.has(bs.bookingId))
+          .map((bs) => bs.bookingId)
+      ].filter((id): id is string => Boolean(id));
+      if (missingPendingIds.length > 0) {
+        const fetched = await fetchPendingPayments([...new Set(missingPendingIds)]);
+        for (const [id, list] of fetched) paymentMap.set(id, list);
+      }
 
     function applyToMatchingSlots(
       dateKey: string,
@@ -548,71 +556,73 @@ export const weeklyScheduleService = {
         userFullName: null
       }));
 
-    // Resolve active vouchers for the week, filtered by court eligibility.
-    const availableVouchers: WeeklyVoucherEntry[] = [];
-    try {
-      const rows = await voucherRepository.listActive();
-      const candidateDays = days;
-      for (const row of rows) {
-        // Court-restricted voucher not for this court -> skip; a partner's voucher only shows on that partner's courts.
-        if (row.courtId && row.courtId !== courtId) continue;
-        if (row.partner && row.partner.id !== court.partnerId) continue;
+      // Resolve active vouchers for the week, filtered by court eligibility.
+      const availableVouchers: WeeklyVoucherEntry[] = [];
+      try {
+        const rows = activeVouchers as VoucherRow[];
+        const candidateDays = days;
+        for (const row of rows) {
+          // Court-restricted voucher not for this court -> skip; a partner's voucher only shows on that partner's courts.
+          const voucherCourtId = row.courtId ?? row.court?.id ?? null;
+          if (voucherCourtId && voucherCourtId !== courtId) continue;
+          const voucherPartnerId = (row as { partnerId?: string | null }).partnerId ?? row.partner?.id ?? null;
+          if (voucherPartnerId && voucherPartnerId !== court.partnerId) continue;
 
-        let applicableSomewhere = false;
-        let bestSlot: WeeklySlotRow | null = null;
-        for (const day of candidateDays) {
-          for (const slot of day.slots) {
-            if (slot.status !== "AVAILABLE") continue;
-            const result = evaluateVoucherEligibility(row, {
-              bookingDate: slot.date,
-              startTime: slot.startTime,
-              endTime: slot.endTime,
-              courtId,
-              subtotal: slot.finalPrice
-            });
-            if (result.eligible) {
-              applicableSomewhere = true;
-              if (!bestSlot) bestSlot = slot;
-              break;
+          let applicableSomewhere = false;
+          let bestSlot: WeeklySlotRow | null = null;
+          for (const day of candidateDays) {
+            for (const slot of day.slots) {
+              if (slot.status !== "AVAILABLE") continue;
+              const result = evaluateVoucherEligibility(row, {
+                bookingDate: slot.date,
+                startTime: slot.startTime,
+                endTime: slot.endTime,
+                courtId,
+                subtotal: slot.finalPrice
+              });
+              if (result.eligible) {
+                applicableSomewhere = true;
+                if (!bestSlot) bestSlot = slot;
+                break;
+              }
             }
+            if (bestSlot) break;
           }
-          if (bestSlot) break;
+          if (applicableSomewhere || !row.applicableDays) {
+            availableVouchers.push(buildVoucherEntry(row));
+          }
         }
-        if (applicableSomewhere || !row.applicableDays) {
-          availableVouchers.push(buildVoucherEntry(row));
-        }
+        availableVouchers.sort((a, b) => a.endDate.localeCompare(b.endDate));
+      } catch {
+        // If the vouchers module fails to load we still return schedule.
       }
-      availableVouchers.sort((a, b) => a.endDate.localeCompare(b.endDate));
-    } catch {
-      // If the vouchers module fails to load we still return schedule.
-    }
 
-    const response: WeeklyScheduleResponse = {
-      court: {
-        id: court.id,
-        name: court.name,
-        address: court.address ?? null,
-        district: court.district ?? null,
-        city: court.city ?? null,
+      const response: WeeklyScheduleResponse = {
+        court: {
+          id: court.id,
+          name: court.name,
+          address: court.address ?? null,
+          district: court.district ?? null,
+          city: court.city ?? null,
+          openingTime: court.openingTime ? toIsoTime(court.openingTime) : WEEKLY_DEFAULT_OPEN,
+          closingTime: court.closingTime ? toIsoTime(court.closingTime) : WEEKLY_DEFAULT_CLOSE,
+          minPrice: Number(court.minPrice ?? 0),
+          imageUrl: court.images?.[0]?.imageUrl ?? null,
+          category: court.category?.name ?? null
+        },
+        weekStart: monday,
+        weekEnd: sunday,
+        slotMinutes: WEEKLY_SLOT_MINUTES,
         openingTime: court.openingTime ? toIsoTime(court.openingTime) : WEEKLY_DEFAULT_OPEN,
         closingTime: court.closingTime ? toIsoTime(court.closingTime) : WEEKLY_DEFAULT_CLOSE,
-        minPrice: Number(court.minPrice ?? 0),
-        imageUrl: court.images?.[0]?.imageUrl ?? null,
-        category: court.category?.name ?? null
-      },
-      weekStart: monday,
-      weekEnd: sunday,
-      slotMinutes: WEEKLY_SLOT_MINUTES,
-      openingTime: court.openingTime ? toIsoTime(court.openingTime) : WEEKLY_DEFAULT_OPEN,
-      closingTime: court.closingTime ? toIsoTime(court.closingTime) : WEEKLY_DEFAULT_CLOSE,
-      days,
-      dynamicPricing,
-      bookings: bookingEntries,
-      maintenance,
-      availableVouchers
-    };
+        days,
+        dynamicPricing,
+        bookings: bookingEntries,
+        maintenance,
+        availableVouchers
+      };
 
-    writeCache(key, response);
-    return response;
+      return response;
+    });
   }
 };

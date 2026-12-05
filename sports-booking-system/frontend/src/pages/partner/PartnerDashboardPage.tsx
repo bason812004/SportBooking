@@ -8,7 +8,7 @@ import { EmptyState, LoadingState, ErrorState } from "../../components/common/St
 import { PageHero } from "../../components/common/PageHero";
 import { StatCard } from "../../components/common/StatCard";
 import { StatusBadge } from "../../components/common/StatusBadge";
-import { formatDate } from "../../lib/format";
+import { formatDate, timeText } from "../../lib/format";
 import { bookingStatusTones } from "../../lib/statusTones";
 import { Button } from "../../components/ui/Button";
 import { Table, THead, TBody, Tr, Th, Td } from "../../components/common/Table";
@@ -59,7 +59,11 @@ export function PartnerDashboardPage() {
           value={`${data.revenue.toLocaleString("vi-VN")} đ`}
           icon={WalletCards}
           iconBg="bg-emerald-100 text-emerald-700"
-          footnote={data.revenueGrowth === null ? "Chưa có kỳ trước" : `↑ ${data.revenueGrowth.toFixed(1)}% so với tháng trước`}
+          footnote={
+            data.revenueGrowth === null
+              ? "Chưa có kỳ trước"
+              : `${data.revenueGrowth >= 0 ? "↑" : "↓"} ${Math.abs(data.revenueGrowth).toFixed(1)}% so với tháng trước`
+          }
         />
         <StatCard label="Đơn chờ xác nhận" value={data.pendingBookings} icon={ClipboardList} iconBg="bg-amber-100 text-amber-700" to="/partner/bookings?status=PENDING" />
       </div>
@@ -88,7 +92,7 @@ export function PartnerDashboardPage() {
               <div key={c.id} className="rounded-xl bg-slate-50 p-3">
                 <b>{c.name}</b>
                 <p className="text-sm text-slate-600">
-                  {c.bookings[0] ? `${c.bookings[0].bookingStatus} · ${c.bookings[0].startTime.slice(11, 16)}-${c.bookings[0].endTime.slice(11, 16)}` : "Không có lịch sắp tới"}
+                  {c.bookings[0] ? `${c.bookings[0].bookingStatus} · ${timeText(c.bookings[0].startTime)}-${timeText(c.bookings[0].endTime)}` : "Không có lịch sắp tới"}
                 </p>
               </div>
             ))}

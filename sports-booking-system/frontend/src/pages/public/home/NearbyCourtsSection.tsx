@@ -14,15 +14,21 @@ const FALLBACK_IMAGES = [
 ];
 
 export function NearbyCourtsSection() {
-  const userLocation = useUserLocation({ autoRequest: true, enableRealtimeWatch: true });
-  const courts = useCourts({
-    limit: 6,
-    latitude: userLocation.location?.latitude,
-    longitude: userLocation.location?.longitude,
-    radiusKm: userLocation.location ? 10 : undefined,
-    sortBy: userLocation.location ? "distance" : undefined,
-    sortOrder: "asc"
-  });
+  const userLocation = useUserLocation({ autoRequest: true, enableRealtimeWatch: false });
+  const hasLoc = Boolean(userLocation.location);
+  const baseCourts = useCourts({ limit: 24 }, { enabled: !hasLoc });
+  const nearbyCourts = useCourts(
+    {
+      limit: 6,
+      latitude: userLocation.location?.latitude,
+      longitude: userLocation.location?.longitude,
+      radiusKm: 10,
+      sortBy: "distance",
+      sortOrder: "asc"
+    },
+    { enabled: hasLoc }
+  );
+  const courts = hasLoc ? nearbyCourts : baseCourts;
 
   const description = userLocation.location
     ? "Đang ưu tiên sân gần vị trí của bạn."
@@ -46,7 +52,7 @@ export function NearbyCourtsSection() {
         price: `${Number(court.minPrice ?? 120000).toLocaleString("vi-VN")}đ/giờ`,
         rating: court.averageRating ?? 4.8,
         bookings: court.reviewCount ? court.reviewCount * 32 : 700 + index * 120,
-        image: court.images[0]?.imageUrl || FALLBACK_IMAGES[index % FALLBACK_IMAGES.length]
+        image: court.images?.[0]?.imageUrl || FALLBACK_IMAGES[index % FALLBACK_IMAGES.length]
       }))
     : null;
 

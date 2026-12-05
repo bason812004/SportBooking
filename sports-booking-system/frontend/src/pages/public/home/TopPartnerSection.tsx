@@ -12,7 +12,7 @@ type PartnerSummary = {
 };
 
 export function TopPartnerSection() {
-  const courts = useCourts({ limit: 100 });
+  const courts = useCourts({ limit: 24 });
   const partners = useMemo(() => {
     const grouped = new Map<string, PartnerSummary>();
 

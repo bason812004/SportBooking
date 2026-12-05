@@ -58,7 +58,7 @@ export const operationsQuerySchema = z.object({
 export const bookingExtendSchema = z.object({
   body: z.object({
     minutes: z.number().int().positive().max(240),
-    targetSurfaceId: z.string().uuid().optional()
+    targetSurfaceId: z.string().trim().min(1).max(40).optional()
   })
 });
 

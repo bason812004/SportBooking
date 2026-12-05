@@ -16,6 +16,8 @@ import { activationProblem, normalizeVoucherTerms, runningVoucherChanges, type V
 import { recordAdminAction, verifyAuditChain } from "./admin.audit.js";
 import { adminBookingChanges, type AdminBookingUpdate } from "./admin.bookingUpdate.js";
 import { courtReviewChecks, partnerProfileChecks } from "./admin.courtReview.js";
+import { categoryService } from "../categories/category.service.js";
+import { invalidateCourtsCache } from "../courts/court.service.js";
 import { adminRepository, type AdminVoucherTerms, type CampaignAudience } from "./admin.repository.js";
 
 function billTotalsById(rows: Awaited<ReturnType<typeof adminRepository.bookingBillRows>>) {
@@ -451,6 +453,7 @@ export const adminService = {
     });
     forgetAccountStatus(id);
     realtimeService.disconnectUser(id);
+    if (target.role === "PARTNER") invalidateCourtsCache();
     return result;
   },
 
@@ -462,6 +465,7 @@ export const adminService = {
       return unlocked;
     });
     forgetAccountStatus(id);
+    invalidateCourtsCache();
     return result;
   },
 
@@ -775,6 +779,7 @@ export const adminService = {
     if (input.activeStatus && input.activeStatus !== current.activeStatus) {
       await notifyCourtLock(result.partnerId, result, input.activeStatus === "INACTIVE" ? input.lockReason : undefined);
     }
+    invalidateCourtsCache(id);
     return result;
   },
 
@@ -836,6 +841,7 @@ export const adminService = {
       return true;
     });
     if (!decided) throw await courtDecisionError(id);
+    invalidateCourtsCache(id);
     return { id, approvalStatus: "APPROVED" as const };
   },
   async rejectCourt(actorId: string, id: string, reason: string) {
@@ -846,6 +852,7 @@ export const adminService = {
       return true;
     });
     if (!decided) throw await courtDecisionError(id);
+    invalidateCourtsCache(id);
     return { id, approvalStatus: "REJECTED" as const, rejectionReason: reason };
   },
 
@@ -853,11 +860,14 @@ export const adminService = {
   async createCategory(actorId: string, input: any) {
     const slug = input.slug ?? categorySlug(input.name);
     await assertCategoryAvailable(input.name, slug);
-    return adminRepository.transaction(async (tx) => {
+    const created = await adminRepository.transaction(async (tx) => {
       const result = await adminRepository.createCategory({ ...input, slug }, tx);
       await recordAdminAction(actorId, "CATEGORY_CREATED", "CATEGORY", result.id, { name: result.name }, tx);
       return result;
     });
+    categoryService.clearCache();
+    invalidateCourtsCache();
+    return created;
   },
   async updateCategory(actorId: string, id: string, input: any) {
     const current = await adminRepository.categoryById(id);
@@ -866,19 +876,25 @@ export const adminService = {
     const renamed = input.name !== undefined && input.name !== current.name;
     const slug = input.slug ?? (renamed ? categorySlug(input.name) : undefined);
     if (renamed || slug) await assertCategoryAvailable(input.name ?? current.name, slug ?? current.slug, id);
-    return adminRepository.transaction(async (tx) => {
+    const updated = await adminRepository.transaction(async (tx) => {
       const result = await adminRepository.updateCategory(id, { ...input, slug }, tx);
       await recordAdminAction(actorId, "CATEGORY_UPDATED", "CATEGORY", id, input, tx);
       return result;
     });
+    categoryService.clearCache();
+    invalidateCourtsCache();
+    return updated;
   },
   async deleteCategory(actorId: string, id: string) {
     if (!(await adminRepository.categoryById(id))) throw new NotFoundError("Khong tim thay danh muc");
-    return adminRepository.transaction(async (tx) => {
+    const deleted = await adminRepository.transaction(async (tx) => {
       const result = await adminRepository.deleteCategory(id, tx);
       await recordAdminAction(actorId, "CATEGORY_DISABLED", "CATEGORY", id, undefined, tx);
       return result;
     });
+    categoryService.clearCache();
+    invalidateCourtsCache();
+    return deleted;
   },
 
   async reviews(query: any) {

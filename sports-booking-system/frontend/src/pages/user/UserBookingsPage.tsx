@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, ChevronRight, Clock3, CreditCard, MapPin, Receipt, RotateCcw, Search, SlidersHorizontal, Ticket } from "lucide-react";
 import clsx from "clsx";
@@ -23,6 +23,7 @@ const BOOKING_FILTERS = ["ALL", "PENDING", "PENDING_PAYMENT", "CONFIRMED", "COMP
 const PAYMENT_FILTERS = ["ALL", "UNPAID", "PENDING", "PAID", "REFUNDED", "PARTIALLY_REFUNDED"];
 
 export function UserBookingsPage() {
+  const navigate = useNavigate();
   const bookings = useQuery({ queryKey: ["my-bookings"], queryFn: bookingApi.listMine });
   const [keyword, setKeyword] = useState("");
   const [bookingStatus, setBookingStatus] = useState("ALL");
@@ -37,9 +38,9 @@ export function UserBookingsPage() {
       .filter((booking) => {
         if (!term) return true;
         return (
-          booking.bookingCode.toLowerCase().includes(term) ||
-          booking.court.name.toLowerCase().includes(term) ||
-          courtAddress(booking.court).toLowerCase().includes(term)
+          Boolean(booking.bookingCode?.toLowerCase().includes(term)) ||
+          Boolean(booking.court?.name?.toLowerCase().includes(term)) ||
+          Boolean(courtAddress(booking.court)?.toLowerCase().includes(term))
         );
       })
       .sort((a, b) => {
@@ -96,7 +97,7 @@ export function UserBookingsPage() {
               title="Bạn chưa có lịch đặt sân nào"
               description="Tìm một sân phù hợp và đặt lịch để đơn của bạn xuất hiện tại đây."
               actionLabel="Khám phá sân"
-              onAction={() => (window.location.href = "/courts")}
+              onAction={() => navigate("/courts")}
             />
           </div>
         ) : (
@@ -122,19 +123,21 @@ function SelectFilter({ value, onChange, options, labelFor }: { value: string; o
 }
 
 function BookingCard({ booking }: { booking: Booking }) {
-  const courtImage = booking.court.images?.[0]?.imageUrl;
+  const courtName = booking.court?.name || "Sân thể thao";
+  const courtImage = booking.court?.images?.[0]?.imageUrl;
   const voucher = booking.bookingVoucher?.voucher;
   const services = booking.bookingServices ?? [];
-  const serviceTotal = services.reduce((sum, line) => sum + Number(line.price) * line.quantity, 0);
+  const serviceTotal = services.reduce((sum, line) => sum + Number(line.price || 0) * (line.quantity || 1), 0);
   const address = courtAddress(booking.court) || "Chưa cập nhật địa chỉ";
-  const canPay = !["PAID", "REFUNDED"].includes(booking.paymentStatus);
+  const isClosedBooking = ["CANCELLED", "NO_SHOW", "EXPIRED", "REJECTED"].includes(booking.bookingStatus);
+  const canPay = !isClosedBooking && !["PAID", "REFUNDED"].includes(booking.paymentStatus);
   const paymentId = booking.payments?.[0]?.id;
 
   return (
     <li className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-emerald-300 hover:shadow-md">
       <div className="grid gap-4 p-4 lg:grid-cols-[180px_1fr_auto]">
         <div className="h-40 overflow-hidden rounded-xl bg-slate-100 lg:h-full">
-          {courtImage ? <img src={courtImage} alt={booking.court.name} className="h-full w-full object-cover" /> : <div className="grid h-full w-full place-items-center text-emerald-700"><MapPin className="h-7 w-7" /></div>}
+          {courtImage ? <img src={courtImage} alt={courtName} className="h-full w-full object-cover" /> : <div className="grid h-full w-full place-items-center text-emerald-700"><MapPin className="h-7 w-7" /></div>}
         </div>
 
         <div className="min-w-0">
@@ -144,8 +147,8 @@ function BookingCard({ booking }: { booking: Booking }) {
             <span className={clsx("rounded-full px-2.5 py-1 text-xs font-black", statusBadgeClass("PAYMENT", booking.paymentStatus))}>{paymentStatusLabel(booking.paymentStatus)}</span>
           </div>
 
-          <h2 className="mt-3 text-xl font-black text-slate-950">{booking.court.name}</h2>
-          <p className="mt-1 text-sm text-slate-500">{booking.court.category?.name ?? "Sân thể thao"} · {address}</p>
+          <h2 className="mt-3 text-xl font-black text-slate-950">{courtName}</h2>
+          <p className="mt-1 text-sm text-slate-500">{booking.court?.category?.name ?? "Sân thể thao"} · {address}</p>
 
           <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
             <Info icon={CalendarDays} label="Ngày đặt" value={formatDate(booking.bookingDate)} />
@@ -181,7 +184,13 @@ function BookingCard({ booking }: { booking: Booking }) {
             )}
             {services.length > 0 && (
               <div className="rounded-xl bg-slate-50 px-3 py-2 text-slate-700">
-                <span className="font-bold">Dịch vụ:</span> {services.map((line) => `${line.service.name} x${line.quantity}`).join(", ")}
+                <span className="font-bold">Dịch vụ:</span>{" "}
+                {services
+                  .map(
+                    (line) =>
+                      `${line.service?.name || line.courtService?.name || line.name || "Dịch vụ"} x${line.quantity}`
+                  )
+                  .join(", ")}
               </div>
             )}
           </div>
@@ -209,10 +218,12 @@ function BookingCard({ booking }: { booking: Booking }) {
                 Thanh toán
               </Link>
             )}
-            <Link to={`/booking/${booking.court.id}`} className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-black text-slate-700 transition hover:border-emerald-300 hover:text-emerald-700">
-              <RotateCcw className="h-4 w-4" />
-              Đặt lại sân
-            </Link>
+            {booking.court?.id && (
+              <Link to={`/booking/${booking.court.id}`} className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-black text-slate-700 transition hover:border-emerald-300 hover:text-emerald-700">
+                <RotateCcw className="h-4 w-4" />
+                Đặt lại sân
+              </Link>
+            )}
           </div>
         </aside>
       </div>

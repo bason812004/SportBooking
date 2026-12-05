@@ -337,7 +337,7 @@ export const notificationCampaignCreateSchema = z.object({
     content: z.string().trim().min(3, "Nội dung có ít nhất 3 ký tự").max(4000, "Nội dung tối đa 4000 ký tự"),
     type: z.enum(CAMPAIGN_TYPES),
     ...campaignAudience,
-    metadata: z.record(z.unknown()).optional()
+    metadata: z.record(z.string(), z.unknown()).optional()
   }).superRefine(requireAudienceTarget)
 });
 

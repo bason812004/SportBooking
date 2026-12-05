@@ -355,6 +355,8 @@ export const bookingService = {
       throw new ConflictError(`Khung giờ ngày ${result.conflictDate} đã có người đặt.`, "BOOKING_CONFLICT");
     }
 
+    notifyCourtAvailabilityUpdated(input.courtId);
+
     return {
       orderId: result.orderId,
       bookingId: result.bookings![0].id,
@@ -458,12 +460,16 @@ export const bookingService = {
     const minCancelAt = new Date(startAt.getTime() - 2 * 60 * 60 * 1000);
     if (new Date() > minCancelAt) throw new ValidationError("Chi duoc huy truoc gio bat dau it nhat 2 gio");
 
-    const result = await bookingRepository.cancel(bookingId, {
+    const result = await bookingRepository.cancel(booking.id, {
       cancelReason,
       refundAmount: 0,
       platformRetainedAmount: 0,
       paymentStatus: "CANCELLED"
     });
+
+    notifyCourtAvailabilityUpdated(booking.courtId);
+    realtimeService.toBooking(booking.id, realtimeEvents.bookingCancelled, { bookingId: booking.id });
+    realtimeService.toCourt(booking.courtId, realtimeEvents.bookingCancelled, { bookingId: booking.id, courtId: booking.courtId });
 
     if (result.settlement) {
       const partnerId = result.settlement.partnerId;
@@ -541,7 +547,7 @@ export const bookingService = {
         const timeStr = booking.endTime instanceof Date
           ? booking.endTime.toISOString().slice(11, 16)
           : String(booking.endTime).slice(0, 5);
-        const endDateTime = new Date(`${dateStr}T${timeStr}:00`);
+        const endDateTime = new Date(`${dateStr}T${timeStr}:00+07:00`);
         if (!isNaN(endDateTime.getTime()) && new Date() > endDateTime) {
           isOverdue = true;
         }
@@ -606,9 +612,7 @@ export const bookingService = {
       throw new ValidationError("Không thể thêm dịch vụ vào đơn đã hủy hoặc vắng mặt");
     }
 
-    const result = await cashierService.addServiceToBooking(booking.id, input, userId, { id: userId, role: role ?? "USER" });
-    await checkoutRepository.getOrCreateCheckout(booking.id);
-    return result;
+    return cashierService.addServiceToBooking(booking.id, input, userId, { id: userId, role: role ?? "USER" });
   },
 
   async updateBookingServiceQuantity(
@@ -624,9 +628,7 @@ export const bookingService = {
       throw new ValidationError("Không thể cập nhật dịch vụ của đơn đã hủy hoặc vắng mặt");
     }
 
-    const result = await cashierService.updateBookingServiceQuantity(booking.id, serviceId, quantity, { id: userId, role: role ?? "USER" });
-    await checkoutRepository.getOrCreateCheckout(booking.id);
-    return result;
+    return cashierService.updateBookingServiceQuantity(booking.id, serviceId, quantity, { id: userId, role: role ?? "USER" });
   },
 
   async removeBookingService(
@@ -641,9 +643,7 @@ export const bookingService = {
       throw new ValidationError("Không thể xóa dịch vụ của đơn đã hủy hoặc vắng mặt");
     }
 
-    const result = await cashierService.removeBookingService(booking.id, serviceId, { id: userId, role: role ?? "USER" });
-    await checkoutRepository.getOrCreateCheckout(booking.id);
-    return result;
+    return cashierService.removeBookingService(booking.id, serviceId, { id: userId, role: role ?? "USER" });
   },
 
   async checkoutBooking(userId: string, bookingId: string, role?: string) {

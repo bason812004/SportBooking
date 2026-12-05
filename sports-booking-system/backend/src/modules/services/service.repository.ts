@@ -263,7 +263,7 @@ export const serviceRepository = {
         orderBy: { createdAt: "desc" }
       });
 
-      if (!Array.isArray(services) || services.length === 0) {
+      if ((!Array.isArray(services) || services.length === 0) && !validSearch && !validCategoryId) {
         const rawSvcs: any = await prisma.$queryRawUnsafe(`
           SELECT 
             s.id,

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import { CalendarCheck, FileText, Gift, LogOut, Menu, MessageCircle, Search, ShieldCheck, User, UsersRound, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { APP_NAME } from "../../lib/constants";
@@ -9,7 +9,16 @@ import { NotificationBell } from "./NotificationBell";
 export function SiteHeader() {
   const { t } = useTranslation("header");
   const { isAuthenticated, user, logout } = useAuth();
+  const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [searchKeyword, setSearchKeyword] = useState("");
+
+  function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = searchKeyword.trim();
+    setMobileOpen(false);
+    navigate(trimmed ? `/courts?keyword=${encodeURIComponent(trimmed)}` : "/courts");
+  }
 
   const navItems = useMemo(
     () => [
@@ -40,10 +49,16 @@ export function SiteHeader() {
           </nav>
         </div>
 
-        <form className="mx-auto hidden w-full max-w-lg items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 py-2 focus-within:ring-2 focus-within:ring-teal-500 md:flex">
+        <form onSubmit={handleSearchSubmit} className="mx-auto hidden w-full max-w-lg items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 py-2 focus-within:ring-2 focus-within:ring-teal-500 md:flex">
           <Search className="h-4 w-4 text-slate-500" aria-hidden="true" />
           <label className="sr-only" htmlFor="site-search">{t("search.label")}</label>
-          <input id="site-search" className="w-full bg-transparent text-sm font-semibold outline-none" placeholder={t("search.placeholder")} />
+          <input
+            id="site-search"
+            value={searchKeyword}
+            onChange={(e) => setSearchKeyword(e.target.value)}
+            className="w-full bg-transparent text-sm font-semibold outline-none"
+            placeholder={t("search.placeholder")}
+          />
         </form>
 
         <div className="hidden items-center justify-end gap-2 lg:flex">
@@ -68,9 +83,14 @@ export function SiteHeader() {
 
       {mobileOpen && (
         <div className="border-t border-slate-200 bg-white px-4 py-5 lg:hidden">
-          <form className="mb-4 flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+          <form onSubmit={handleSearchSubmit} className="mb-4 flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
             <Search className="h-4 w-4 text-slate-500" aria-hidden="true" />
-            <input className="w-full bg-transparent text-sm font-semibold outline-none" placeholder={t("search.placeholder")} />
+            <input
+              value={searchKeyword}
+              onChange={(e) => setSearchKeyword(e.target.value)}
+              className="w-full bg-transparent text-sm font-semibold outline-none"
+              placeholder={t("search.placeholder")}
+            />
           </form>
           <div className="grid gap-2">
             {navItems.map((item) => (
@@ -81,10 +101,14 @@ export function SiteHeader() {
             <NavLink onClick={() => setMobileOpen(false)} className={({ isActive }) => mobileNavClass(isActive)} to={user?.role === "PARTNER" ? "/partner/dashboard" : "/partner"}>
               {t("partnerArea.title")}
             </NavLink>
-            <NavLink onClick={() => setMobileOpen(false)} className={({ isActive }) => mobileNavClass(isActive)} to={isAuthenticated ? "/user/profile" : "/login"}>
+            <NavLink
+              onClick={() => setMobileOpen(false)}
+              className={({ isActive }) => mobileNavClass(isActive)}
+              to={!isAuthenticated ? "/login" : user?.role === "USER" ? "/user/profile" : `/${user?.role?.toLowerCase()}/dashboard`}
+            >
               {t("user.account")}
             </NavLink>
-            {isAuthenticated && (
+            {isAuthenticated && user?.role === "USER" && (
               <NavLink onClick={() => setMobileOpen(false)} className={({ isActive }) => mobileNavClass(isActive)} to="/user/team-groups">
                 {t("user.joinedGroups")}
               </NavLink>
@@ -119,15 +143,18 @@ function UserMenu({ role, onLogout }: { role?: string; onLogout: () => void }) {
   const closeTimer = useRef<number | null>(null);
   const profilePath = role === "USER" ? "/user/profile" : `/${role?.toLowerCase()}/dashboard`;
   const items = [
-    { label: t("user.profile"), to: profilePath, icon: User },
-    { label: t("user.bookingHistory"), to: "/user/bookings", icon: CalendarCheck },
-    { label: t("user.myVouchers"), to: "/user/vouchers", icon: Gift },
-    { label: t("user.joinedGroups"), to: "/user/team-groups", icon: MessageCircle },
-    { label: t("user.myTeammatePosts"), to: "/user/teammates", icon: UsersRound },
-    // Only users and partners write blog posts, each from their own area; staff and admins have none.
-    ...(role === "USER" || role === "PARTNER"
-      ? [{ label: t("user.myPosts"), to: role === "PARTNER" ? "/partner/blogs" : "/user/blogs", icon: FileText }]
-      : [])
+    { label: role === "USER" ? t("user.profile") : t("Bảng điều khiển"), to: profilePath, icon: User },
+    ...(role === "USER"
+      ? [
+          { label: t("user.bookingHistory"), to: "/user/bookings", icon: CalendarCheck },
+          { label: t("user.myVouchers"), to: "/user/vouchers", icon: Gift },
+          { label: t("user.joinedGroups"), to: "/user/team-groups", icon: MessageCircle },
+          { label: t("user.myTeammatePosts"), to: "/user/teammates", icon: UsersRound },
+          { label: t("user.myPosts"), to: "/user/blogs", icon: FileText }
+        ]
+      : role === "PARTNER"
+        ? [{ label: t("user.myPosts"), to: "/partner/blogs", icon: FileText }]
+        : [])
   ];
 
   useEffect(() => {

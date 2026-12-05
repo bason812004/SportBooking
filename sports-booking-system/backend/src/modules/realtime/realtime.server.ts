@@ -9,9 +9,29 @@ import { canWatchBooking, type SocketUser } from "./realtime.access.js";
 import { registerRealtimeServer, registerWeeklyScheduleCacheInvalidator } from "./realtime.service.js";
 
 export function initRealtime(httpServer: HttpServer) {
+  const allowedOrigins = new Set([
+    env.FRONTEND_URL,
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:8081",
+    "http://127.0.0.1:8081",
+    "http://localhost:19006",
+    "http://127.0.0.1:19006"
+  ]);
+
   const io = new Server(httpServer, {
     cors: {
-      origin: [env.FRONTEND_URL, "http://localhost:5173", "http://127.0.0.1:5173"],
+      origin(origin, callback) {
+        if (
+          !origin ||
+          allowedOrigins.has(origin) ||
+          process.env.NODE_ENV !== "production" ||
+          /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/.test(origin)
+        ) {
+          return callback(null, true);
+        }
+        return callback(new Error(`Origin ${origin} is not allowed by Socket.IO CORS`));
+      },
       credentials: true
     }
   });
@@ -32,15 +52,10 @@ export function initRealtime(httpServer: HttpServer) {
     }
   });
 
-  io.on("connection", async (socket) => {
+  io.on("connection", (socket) => {
     const user = socket.data.user as SocketUser;
     socket.join(`user:${user.id}`);
     if (user.role === "ADMIN") socket.join("admin");
-
-    if (user.role === "PARTNER") {
-      const partner = await prisma.partnerProfile.findUnique({ where: { userId: user.id }, select: { id: true } });
-      if (partner) socket.join(`partner:${partner.id}`);
-    }
 
     socket.on("court:subscribe", (courtId: string) => {
       if (courtId) socket.join(`court:${courtId}`);
@@ -97,6 +112,17 @@ export function initRealtime(httpServer: HttpServer) {
       socket.leave(`team-post:${postId}`);
       socket.emit("team-post:unsubscribed", { postId });
     });
+
+    if (user.role === "PARTNER") {
+      void prisma.partnerProfile
+        .findUnique({ where: { userId: user.id }, select: { id: true } })
+        .then((partner) => {
+          if (partner) socket.join(`partner:${partner.id}`);
+        })
+        .catch((err) => {
+          console.warn("[Realtime] Failed to join partner room:", err instanceof Error ? err.message : err);
+        });
+    }
   });
 
   registerRealtimeServer(io);
