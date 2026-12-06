@@ -132,6 +132,21 @@ function timeToMinutes(value: string) {
   return (h ?? 0) * 60 + (m ?? 0);
 }
 
+/** Every status a booking list can hold, in the order a booking goes through them (the status filters). */
+export const BOOKING_STATUS_VALUES = [
+  "PENDING_PAYMENT",
+  "PENDING",
+  "CONFIRMED",
+  "DEPOSIT_PAID",
+  "IN_PROGRESS",
+  "CHECKOUT_PENDING",
+  "COMPLETED",
+  "CANCELLED",
+  "NO_SHOW",
+  "REJECTED",
+  "EXPIRED"
+];
+
 export const BOOKING_STATUS_LABELS: Record<string, { label: string; tone: string }> = {
   PENDING: { label: "Chờ xác nhận", tone: "bg-amber-100 text-amber-800" },
   PENDING_PAYMENT: { label: "Chờ thanh toán", tone: "bg-amber-100 text-amber-800" },

@@ -8,6 +8,8 @@ export const cashierController = {
   async getActiveBookings(req: Request, res: Response) {
     const scope = await cashierService.scopeFor(req.user!.id, req.user!.role);
     if (!scope.partnerId && !scope.all) throw new ForbiddenError("Không có quyền truy cập dữ liệu thu ngân");
+    // A receptionist works one court; one with no court assigned would otherwise see every court of the partner.
+    if (req.user!.role === "RECIPIENT" && !scope.courtId) throw new ForbiddenError("Tài khoản lễ tân chưa được gán cụm sân");
     const queryCourtId = req.query.courtId as string | undefined;
     const courtId = scope.courtId || queryCourtId;
     const search = req.query.search as string | undefined;

@@ -1,8 +1,9 @@
 import { prisma } from "../../config/db.js";
-import { timeToDate, toDbDate } from "../../shared/utils/time.js";
+import { partnerAccountActive } from "../../shared/utils/publicCourt.js";
+import { timeToDate } from "../../shared/utils/time.js";
 export const demandPredictionRepository = {
     court(courtId) {
-        return prisma.court.findFirst({ where: { id: courtId, approvalStatus: "APPROVED", activeStatus: "ACTIVE" }, include: { category: true } });
+        return prisma.court.findFirst({ where: { id: courtId, approvalStatus: "APPROVED", activeStatus: "ACTIVE", ...partnerAccountActive }, include: { category: true } });
     },
     partnerProfile(userId) {
         return prisma.partnerProfile.findUnique({ where: { userId } });
@@ -95,22 +96,6 @@ export const demandPredictionRepository = {
         group by start_time, end_time
       ) grouped_slots
     `;
-    },
-    savePrediction(data) {
-        return prisma.demandPrediction.create({
-            data: {
-                courtId: data.courtId,
-                predictionDate: toDbDate(data.predictionDate),
-                startTime: timeToDate(data.startTime),
-                endTime: timeToDate(data.endTime),
-                predictedDemandScore: data.predictedDemandScore,
-                predictedOccupancyRate: data.predictedOccupancyRate,
-                confidenceScore: data.confidenceScore,
-                predictionLevel: data.predictionLevel,
-                status: data.status,
-                modelVersion: data.modelVersion
-            }
-        });
     },
     partnerPeakHours(partnerId) {
         return prisma.$queryRaw `

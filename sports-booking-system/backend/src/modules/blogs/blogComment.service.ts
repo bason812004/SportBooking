@@ -3,14 +3,14 @@ import { blogCommentRepository } from "./blogComment.repository.js";
 
 async function requirePublishedPost(slug: string) {
   const [post] = await blogCommentRepository.publishedPostBySlug(slug);
-  if (!post) throw new NotFoundError("Khong tim thay bai viet");
+  if (!post) throw new NotFoundError("Không tìm thấy bài viết");
   return post;
 }
 
 /** The comment must belong to the post in the URL, so a post author cannot reach comments elsewhere. */
 async function requireCommentOf(postId: string, commentId: string) {
   const [comment] = await blogCommentRepository.findById(commentId);
-  if (!comment || comment.postId !== postId) throw new NotFoundError("Khong tim thay binh luan");
+  if (!comment || comment.postId !== postId) throw new NotFoundError("Không tìm thấy bình luận");
   return comment;
 }
 
@@ -24,7 +24,7 @@ export const blogCommentService = {
     const post = await requirePublishedPost(slug);
     if (!post.allowComments) throw new ValidationError("Bai viet da tat binh luan");
     const [comment] = await blogCommentRepository.create(post.id, userId, content);
-    if (!comment) throw new NotFoundError("Khong the tao binh luan");
+    if (!comment) throw new NotFoundError("Không thể tạo bình luận");
     return comment;
   },
 
@@ -38,7 +38,7 @@ export const blogCommentService = {
     }
 
     const [updated] = await blogCommentRepository.update(commentId, content);
-    if (!updated) throw new NotFoundError("Khong the cap nhat binh luan");
+    if (!updated) throw new NotFoundError("Không thể cập nhật bình luận");
     return updated;
   },
 

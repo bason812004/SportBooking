@@ -15,10 +15,12 @@ import {
 } from "../../features/bookings/components/BookingCalendar/utils";
 import { LoadingState, ErrorState, EmptyState } from "../../components/common/States";
 import { Button } from "../../components/ui/Button";
+import { Input } from "../../components/ui/Input";
 import { DatePicker } from "../../components/ui/DatePicker";
 import { DayPickerCalendar } from "../../components/ui/DayPickerCalendar";
 import { Select } from "../../components/ui/Select";
 import { useClickOutside } from "../../hooks/useClickOutside";
+import { useDebounce } from "../../hooks/useDebounce";
 import { ConfirmModal } from "../../components/common/ConfirmModal";
 import { ReasonModal } from "../../components/common/ReasonModal";
 import { SortableTh } from "../../components/common/SortableTh";
@@ -29,7 +31,7 @@ import { canCorrectAutoNoShow, OverdueBookingsPanel } from "../../features/booki
 import { useUrlSort } from "../../hooks/useUrlSort";
 import { BookingBillSummary } from "../../components/booking/BookingBillSummary";
 import { BookingCalendarGrid } from "../../components/booking/BookingCalendarGrid";
-import { formatCurrency } from "../../lib/format";
+import { BOOKING_STATUS_VALUES, bookingStatusBadge, formatCurrency } from "../../lib/format";
 import { WalkInBookingForm } from "../../features/recipient/components/WalkInBookingForm";
 import { canRentEquipment, RentEquipmentModal } from "../../features/recipient/components/RentEquipmentModal";
 import { useBalanceDueRedirect } from "../../features/cashier/hooks/useBalanceDueRedirect";
@@ -80,14 +82,6 @@ function endOfMonth(date: Date) {
   return new Date(date.getFullYear(), date.getMonth() + 1, 0);
 }
 
-const bookingStatusMeta: Record<string, { label: string; className: string }> = {
-  PENDING: { label: "Chờ xác nhận", className: "bg-amber-100 text-amber-700" },
-  CONFIRMED: { label: "Đã xác nhận", className: "bg-blue-100 text-blue-700" },
-  COMPLETED: { label: "Hoàn thành", className: "bg-emerald-100 text-emerald-700" },
-  CANCELLED: { label: "Đã huỷ", className: "bg-rose-100 text-rose-700" },
-  NO_SHOW: { label: "Không đến", className: "bg-rose-100 text-rose-700" }
-};
-
 const paymentStatusMeta: Record<string, { label: string; className: string }> = {
   UNPAID: { label: "Chưa thanh toán", className: "bg-slate-100 text-slate-600" },
   PENDING: { label: "Chờ thanh toán", className: "bg-amber-100 text-amber-700" },
@@ -109,6 +103,8 @@ export function RecipientBookingsPage() {
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState(() => searchParams.get("status") ?? "");
   const [servingOnly, setServingOnly] = useState(false);
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search.trim(), 400);
   const [cashierBookingId, setCashierBookingId] = useState<string | null>(null);
   const [rangeMode, setRangeMode] = useState<RangeMode>("day");
   const [periodAnchor, setPeriodAnchor] = useState(() => new Date());
@@ -195,25 +191,25 @@ export function RecipientBookingsPage() {
     sortBy(field);
   };
 
+  // Search and "Sân đang phục vụ" are answered by the server, over every page, as on the partner's list.
   const bookings = useQuery({
-    queryKey: ["recipient-bookings", page, status, range, sortField, sortOrder],
+    queryKey: ["recipient-bookings", page, status, servingOnly, debouncedSearch, servingOnly ? null : range, sortField, sortOrder],
     queryFn: () =>
-      recipientApi.bookings({ page, limit: 10, status, fromDate: range.fromDate, toDate: range.toDate, sortBy: sortField ?? undefined, sortOrder }),
+      recipientApi.bookings({
+        page,
+        limit: 10,
+        status,
+        serving: servingOnly ? "true" : undefined,
+        search: debouncedSearch || undefined,
+        // What is played now, whatever period the list was showing.
+        fromDate: servingOnly ? undefined : range.fromDate,
+        toDate: servingOnly ? undefined : range.toDate,
+        sortBy: sortField ?? undefined,
+        sortOrder
+      }),
     placeholderData: keepPreviousData,
     enabled: viewMode === "table"
   });
-
-  const displayGroups = useMemo(() => {
-    const rawGroups = bookings.data?.items ?? [];
-    if (!servingOnly) return rawGroups;
-    return rawGroups.filter((group) => {
-      const primary = group.bookings[0];
-      if (!primary) return false;
-      if (!["CONFIRMED", "IN_PROGRESS", "DEPOSIT_PAID", "CHECKOUT_PENDING", "PENDING"].includes(primary.bookingStatus)) return false;
-      const startsAt = new Date(`${primary.bookingDate.slice(0, 10)}T${primary.startTime.slice(11, 16)}:00`);
-      return new Date() >= startsAt;
-    });
-  }, [bookings.data?.items, servingOnly]);
 
   const calendarQuery = useQuery({
     queryKey: ["recipient-calendar", calendarDate],
@@ -340,12 +336,8 @@ export function RecipientBookingsPage() {
         <Td>
           {allSameStatus ? (
             <>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                  bookingStatusMeta[primary.bookingStatus]?.className ?? "bg-slate-100 text-slate-600"
-                }`}
-              >
-                {bookingStatusMeta[primary.bookingStatus]?.label ?? primary.bookingStatus}
+              <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${bookingStatusBadge(primary.bookingStatus).tone}`}>
+                {bookingStatusBadge(primary.bookingStatus).label}
               </span>
               {primary.autoFinishedAt && <span className="mt-1 block text-[11px] font-semibold text-slate-500">Hệ thống tự kết thúc</span>}
             </>
@@ -442,11 +434,20 @@ export function RecipientBookingsPage() {
               }}
               options={[
                 { value: "", label: "Tất cả trạng thái" },
-                ...["PENDING", "CONFIRMED", "COMPLETED", "CANCELLED", "NO_SHOW"].map((val) => ({
+                ...BOOKING_STATUS_VALUES.map((val) => ({
                   value: val,
-                  label: bookingStatusMeta[val]?.label ?? val
+                  label: bookingStatusBadge(val).label
                 }))
               ]}
+            />
+            <Input
+              label="Tìm kiếm"
+              value={search}
+              onChange={(e) => {
+                setPage(1);
+                setSearch(e.target.value);
+              }}
+              placeholder="Mã đơn, tên khách hoặc SĐT"
             />
             <button
               type="button"
@@ -478,6 +479,12 @@ export function RecipientBookingsPage() {
               ))}
             </div>
           </div>
+
+          {servingOnly ? (
+            <p className="mt-3 text-xs font-semibold text-emerald-700">
+              Đang xem các đơn khách đang chơi lúc này, không theo khoảng ngày đã chọn.
+            </p>
+          ) : null}
 
           {rangeMode === "custom" ? (
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -590,7 +597,7 @@ export function RecipientBookingsPage() {
                   <Th></Th>
                 </tr>
               </THead>
-              <TBody>{displayGroups.map((group) => renderBookingRow(group))}</TBody>
+              <TBody>{(bookings.data?.items ?? []).map((group) => renderBookingRow(group))}</TBody>
             </Table>
 
             {bookings.data && bookings.data.meta.totalPages > 1 && (
@@ -660,12 +667,8 @@ export function RecipientBookingsPage() {
                 </p>
               ) : null}
             </div>
-            <span
-              className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                bookingStatusMeta[calendarDetail.bookingStatus]?.className ?? "bg-slate-100 text-slate-600"
-              }`}
-            >
-              {bookingStatusMeta[calendarDetail.bookingStatus]?.label ?? calendarDetail.bookingStatus}
+            <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${bookingStatusBadge(calendarDetail.bookingStatus).tone}`}>
+              {bookingStatusBadge(calendarDetail.bookingStatus).label}
             </span>
           </div>
 
@@ -737,7 +740,7 @@ export function RecipientBookingsPage() {
 
           <div className="max-h-[60vh] space-y-2 overflow-y-auto pr-1">
             {orderDetail.bookings.map((booking) => {
-              const statusMeta = bookingStatusMeta[booking.bookingStatus] ?? { label: booking.bookingStatus, className: "bg-slate-100 text-slate-600" };
+              const statusMeta = bookingStatusBadge(booking.bookingStatus);
               const paymentMeta = paymentStatusMeta[booking.paymentStatus] ?? { label: booking.paymentStatus, className: "bg-slate-100 text-slate-600" };
               return (
                 <div key={booking.id} className="rounded-xl border border-slate-200 p-3 transition hover:border-emerald-200 hover:bg-emerald-50/30">
@@ -746,7 +749,7 @@ export function RecipientBookingsPage() {
                       <LayoutGrid className="h-4 w-4 shrink-0 text-slate-400" />
                       {booking.courtSurface ? `${booking.courtSurface.name} (${booking.courtSurface.code})` : "Chưa gán sân"}
                     </div>
-                    <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${statusMeta.className}`}>{statusMeta.label}</span>
+                    <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${statusMeta.tone}`}>{statusMeta.label}</span>
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
                     <span className="flex items-center gap-1">

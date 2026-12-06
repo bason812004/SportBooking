@@ -11,6 +11,7 @@ import { courtImageRepository } from "../court-images/courtImage.repository.js";
 import { describeBooking, notifyCourtChange } from "../bookings/bookingNotices.js";
 import { partnerRepository } from "../partner/partner.repository.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { announceCourtAvailability } from "../realtime/courtAvailability.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
 import { realtimeService } from "../realtime/realtime.service.js";
 import { reportRepository } from "../business-report/report.repository.js";
@@ -725,7 +726,7 @@ export const adminService = {
     }
     // A cancelled booking frees its slot: open booking pages reload the court's availability.
     if (input.bookingStatus === "CANCELLED") {
-      realtimeService.toCourt(current.court.id, realtimeEvents.courtAvailabilityUpdated, { courtId: current.court.id });
+      announceCourtAvailability(current.court.id);
     }
     await notifyAdminBookingChange(current, {
       bookingStatus: input.bookingStatus,

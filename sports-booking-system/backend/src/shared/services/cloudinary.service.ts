@@ -61,7 +61,7 @@ async function uploadStream(
   buffer: Buffer
 ): Promise<UploadApiResponse> {
   if (!isCloudinaryConfigured) {
-    throw new ValidationError("Chua cau hinh Cloudinary");
+    throw new ValidationError("Chưa cấu hình Cloudinary");
   }
 
   let lastError: unknown;
@@ -93,7 +93,7 @@ export const cloudinaryService = {
       throw new ValidationError("Chi chap nhan anh JPEG, PNG hoac WebP");
     }
     if (file.size > MAX_IMAGE_SIZE) {
-      throw new ValidationError("Anh toi da 5MB");
+      throw new ValidationError("Ảnh tối đa 5MB");
     }
     let result: UploadApiResponse;
     try {
@@ -109,7 +109,7 @@ export const cloudinaryService = {
       );
     } catch (error) {
       console.error("Cloudinary upload failed", error);
-      throw new ValidationError(withCause("Khong the tai anh len Cloudinary", error));
+      throw new ValidationError(withCause("Không thể tải ảnh lên Cloudinary", error));
     }
 
     return {
@@ -127,7 +127,7 @@ export const cloudinaryService = {
       throw new ValidationError("Chi chap nhan anh JPEG, PNG hoac WebP");
     }
     if (file.size > MAX_IMAGE_SIZE) {
-      throw new ValidationError("Anh toi da 5MB");
+      throw new ValidationError("Ảnh tối đa 5MB");
     }
     let result: UploadApiResponse;
     try {
@@ -143,7 +143,7 @@ export const cloudinaryService = {
       );
     } catch (error) {
       console.error("Cloudinary service image upload failed", error);
-      throw new ValidationError(withCause("Khong the tai anh san pham len Cloudinary", error));
+      throw new ValidationError(withCause("Không thể tải ảnh sản phẩm lên Cloudinary", error));
     }
 
     return {
@@ -161,7 +161,7 @@ export const cloudinaryService = {
       throw new ValidationError("Chi chap nhan anh JPEG, PNG hoac WebP");
     }
     if (file.size > MAX_IMAGE_SIZE) {
-      throw new ValidationError("Anh toi da 5MB");
+      throw new ValidationError("Ảnh tối đa 5MB");
     }
     let result: UploadApiResponse;
     try {
@@ -177,7 +177,7 @@ export const cloudinaryService = {
       );
     } catch (error) {
       console.error("Cloudinary blog cover upload failed", error);
-      throw new ValidationError(withCause("Khong the tai anh bia len Cloudinary", error));
+      throw new ValidationError(withCause("Không thể tải ảnh bìa lên Cloudinary", error));
     }
 
     return {
@@ -227,7 +227,7 @@ export const cloudinaryService = {
       throw new ValidationError("Chi chap nhan anh JPEG, PNG hoac WebP");
     }
     if (file.size > MAX_IMAGE_SIZE) {
-      throw new ValidationError("Anh toi da 5MB");
+      throw new ValidationError("Ảnh tối đa 5MB");
     }
     let result: UploadApiResponse;
     try {
@@ -244,7 +244,7 @@ export const cloudinaryService = {
       );
     } catch (error) {
       console.error("Cloudinary avatar upload failed", error);
-      throw new ValidationError(withCause("Khong the tai avatar len Cloudinary", error));
+      throw new ValidationError(withCause("Không thể tải ảnh đại diện lên Cloudinary", error));
     }
     return {
       imageUrl: result.secure_url,
@@ -261,7 +261,7 @@ export const cloudinaryService = {
       throw new ValidationError("Chi chap nhan anh JPEG, PNG hoac WebP");
     }
     if (file.size > MAX_IMAGE_SIZE) {
-      throw new ValidationError("Anh toi da 5MB");
+      throw new ValidationError("Ảnh tối đa 5MB");
     }
     let result: UploadApiResponse;
     try {
@@ -277,7 +277,7 @@ export const cloudinaryService = {
       );
     } catch (error) {
       console.error("Cloudinary chat image upload failed", error);
-      throw new ValidationError(withCause("Khong the tai anh chat len Cloudinary", error));
+      throw new ValidationError(withCause("Không thể tải ảnh chat lên Cloudinary", error));
     }
     return {
       imageUrl: result.secure_url,
@@ -294,7 +294,7 @@ export const cloudinaryService = {
       throw new ValidationError("Chi chap nhan video MP4, WebM hoac MOV");
     }
     if (file.size > MAX_VIDEO_SIZE) {
-      throw new ValidationError("Video toi da 25MB");
+      throw new ValidationError("Video tối đa 25MB");
     }
     let result: UploadApiResponse;
     try {
@@ -311,7 +311,7 @@ export const cloudinaryService = {
       );
     } catch (error) {
       console.error("Cloudinary chat video upload failed", error);
-      throw new ValidationError(withCause("Khong the tai video chat len Cloudinary", error));
+      throw new ValidationError(withCause("Không thể tải video chat lên Cloudinary", error));
     }
     const thumbnailUrl = Array.isArray((result as unknown as { eager?: Array<{ secure_url?: string }> }).eager)
       ? (result as unknown as { eager?: Array<{ secure_url?: string }> }).eager?.[0]?.secure_url

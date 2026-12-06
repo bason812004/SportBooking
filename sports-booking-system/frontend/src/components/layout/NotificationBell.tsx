@@ -52,6 +52,11 @@ export function resolveNotificationRoute(item: NotificationItem, role?: Role): s
     case "TOURNAMENT_APPROVED":
     case "TOURNAMENT_REJECTED":
       return role === "PARTNER" ? "/partner/tournaments" : null;
+    // For the player: the organiser cancelled the tournament or decided on their registration.
+    case "TOURNAMENT_CANCELLED":
+    case "TOURNAMENT_REGISTRATION_APPROVED":
+    case "TOURNAMENT_REGISTRATION_REJECTED":
+      return role === "USER" ? "/tournaments" : null;
     // The partner profile review outcome; the settings page shows the reason and lets them resubmit.
     case "PARTNER_APPROVED":
     case "PARTNER_REJECTED":

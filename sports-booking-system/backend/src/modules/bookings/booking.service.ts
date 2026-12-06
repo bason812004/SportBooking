@@ -29,6 +29,7 @@ import { dynamicPricingService } from "../dynamic-pricing/dynamicPricing.service
 import type { CreateBookingInput } from "./booking.types.js";
 import { realtimeService } from "../realtime/realtime.service.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
+import { announceCourtAvailability } from "../realtime/courtAvailability.js";
 import { invalidateWeeklyScheduleCache } from "../weekly-schedule/weeklySchedule.service.js";
 import { cashierService } from "../cashier/cashier.service.js";
 import { cashierRepository } from "../cashier/cashier.repository.js";
@@ -48,10 +49,7 @@ function assertSlotsNotStarted(slots: Array<{ date: string; startTime: string }>
 
 function notifyCourtAvailabilityUpdated(courtId: string) {
   invalidateWeeklyScheduleCache(courtId);
-  realtimeService.toCourt(courtId, "court:availability:updated", { courtId });
-  realtimeService.toPublic("court:availability:updated", { courtId });
-  realtimeService.toCourt(courtId, "court:availability-updated", { courtId });
-  realtimeService.toPublic("court:availability-updated", { courtId });
+  announceCourtAvailability(courtId);
   realtimeService.toCourt(courtId, "inventory:updated", { courtId });
   realtimeService.toPublic("inventory:updated", { courtId });
 }

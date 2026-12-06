@@ -21,8 +21,9 @@ import { Overlay } from "../../../components/common/Overlay";
 import { BookingServiceSelector } from "../../services/components/BookingServiceSelector";
 import type { ServiceItem } from "../../services/api/serviceApi";
 import { formatYmd } from "../../bookings/components/BookingCalendar/utils";
+import { courtDayAvailabilityQuery } from "../hooks/courtDayAvailability";
 import { useDebounce } from "../../../hooks/useDebounce";
-import { formatCurrency } from "../../../lib/format";
+import { bookingStatusBadge, formatCurrency } from "../../../lib/format";
 import { CalendarDays, Clock, LayoutGrid, PhoneCall, PlusCircle, History, ShoppingBag, User, Wallet, X } from "lucide-react";
 
 const paymentDoneStatuses = ["PAID", "FAILED", "EXPIRED", "CANCELLED"];
@@ -175,46 +176,34 @@ function useWalkInBooking({ courtSurfaceId, courtId, bookingDate, initialSlot, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isToday, repeatWeekly]);
 
+  // The day's grid of every sub-court in one request (the counter timeline reads the same query); the form takes its
+  // sub-court's. It does not wait for a sub-court to be chosen, so on the counter page it loads alongside their list.
   const surfaceAvailability = useQuery({
-    queryKey: ["recipient-surface-availability", courtSurfaceId, effectiveDate],
-    queryFn: () => recipientApi.surfaceAvailability(courtSurfaceId, effectiveDate),
-    enabled: Boolean(courtSurfaceId)
+    ...courtDayAvailabilityQuery(effectiveDate),
+    select: (day) => day.surfaces.find((surface) => surface.courtSurfaceId === courtSurfaceId) ?? null
   });
 
   const bookedRanges = useMemo(() => mergeBookedRanges(surfaceAvailability.data?.slots ?? []), [surfaceAvailability.data?.slots]);
   const slotClusters = useMemo(() => clusterSlots(walkInSlots, effectiveDate, courtSurfaceId), [walkInSlots, effectiveDate, courtSurfaceId]);
 
-  // Slots picked via StaffScheduleGrid can span multiple dates AND multiple
-  // surfaces (switching "sân" tiles without clearing the selection) — fetch
-  // price data per (courtSurfaceId, date) pair actually selected, not just
-  // the currently active courtSurfaceId/effectiveDate, so a slot picked on a
-  // different sân never borrows another sân's price.
-  const selectedSurfaceDates = useMemo(() => {
-    const map = new Map<string, { courtSurfaceId: string; date: string }>();
-    for (const slot of walkInSlots) {
-      const surface = slot.courtSurfaceId ?? courtSurfaceId;
-      const date = slot.date ?? effectiveDate;
-      map.set(`${surface}|${date}`, { courtSurfaceId: surface, date });
-    }
-    return Array.from(map.values());
-  }, [walkInSlots, courtSurfaceId, effectiveDate]);
-  const priceQueries = useQueries({
-    queries: selectedSurfaceDates.map(({ courtSurfaceId: surface, date }) => ({
-      queryKey: ["recipient-surface-availability", surface, date],
-      queryFn: () => recipientApi.surfaceAvailability(surface, date),
-      enabled: Boolean(surface)
-    }))
-  });
+  // Picked slots can span several dates AND several sub-courts (switching sub-courts without clearing the
+  // selection): each is priced from its own day's grid and its own sub-court's row there, never another's. Those
+  // are the day queries the timeline already holds, so pricing asks for nothing more.
+  const selectedDates = useMemo(
+    () => Array.from(new Set(walkInSlots.map((slot) => slot.date ?? effectiveDate))).sort(),
+    [walkInSlots, effectiveDate]
+  );
+  const priceQueries = useQueries({ queries: selectedDates.map((date) => courtDayAvailabilityQuery(date)) });
   const priceByKey = useMemo(() => {
     const map = new Map<string, number>();
     priceQueries.forEach((query, index) => {
-      const { courtSurfaceId: surface, date } = selectedSurfaceDates[index];
-      for (const slot of query.data?.slots ?? []) {
-        map.set(slotPriceKey(surface, date, slot.startTime, slot.endTime), slot.price);
+      const date = selectedDates[index];
+      for (const surface of query.data?.surfaces ?? []) {
+        for (const slot of surface.slots) map.set(slotPriceKey(surface.courtSurfaceId, date, slot.startTime, slot.endTime), slot.price);
       }
     });
     return map;
-  }, [priceQueries, selectedSurfaceDates]);
+  }, [priceQueries, selectedDates]);
 
   // Grouped sân → ngày → khung giờ, để nhân viên luôn thấy rõ khung giờ nào
   // thuộc sân nào khi lựa chọn trải trên nhiều sân khác nhau.
@@ -229,30 +218,15 @@ function useWalkInBooking({ courtSurfaceId, courtId, bookingDate, initialSlot, o
       byDate.set(date, list);
       bySurface.set(surface, byDate);
     }
-    // Back-to-back slots read as one range (06:00 – 07:00 + 07:00 – 08:00 → 06:00 – 08:00, prices added), the way
-    // they are booked (`clusterSlots`). `parts` keeps the slots, so removing the range removes each of them.
-    type PickedRange = { startTime: string; endTime: string; price: number; parts: Array<{ startTime: string; endTime: string }> };
-    const mergeRanges = (list: { startTime: string; endTime: string; price: number }[]) =>
-      [...list]
-        .sort((a, b) => a.startTime.localeCompare(b.startTime))
-        .reduce<PickedRange[]>((ranges, slot) => {
-          const last = ranges[ranges.length - 1];
-          if (last && last.endTime === slot.startTime) {
-            last.endTime = slot.endTime;
-            last.price += slot.price;
-            last.parts.push({ startTime: slot.startTime, endTime: slot.endTime });
-          } else {
-            ranges.push({ ...slot, parts: [{ startTime: slot.startTime, endTime: slot.endTime }] });
-          }
-          return ranges;
-        }, []);
+    // Each picked slot stays on its own (06:00 – 07:00 and 07:00 – 08:00 are two), with its own remove button;
+    // booking still joins back-to-back slots into one booking (`clusterSlots`).
     return Array.from(bySurface.entries())
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([surfaceId, byDate]) => {
         const days = Array.from(byDate.entries())
           .sort(([a], [b]) => a.localeCompare(b))
           .map(([date, list]) => {
-            const slots = mergeRanges(list);
+            const slots = [...list].sort((a, b) => a.startTime.localeCompare(b.startTime));
             return { date, slots, daySubtotal: slots.reduce((sum, s) => sum + s.price, 0) };
           });
         return {
@@ -266,6 +240,20 @@ function useWalkInBooking({ courtSurfaceId, courtId, bookingDate, initialSlot, o
   const walkInSubtotal = useMemo(
     () => selectedSlotsBySurface.reduce((sum, surface) => sum + surface.surfaceSubtotal, 0),
     [selectedSlotsBySurface]
+  );
+  /** Unpicks one slot (one hour on one sub-court and day) and keeps the rest of the selection. */
+  const removeWalkInSlot = useCallback(
+    (target: { courtSurfaceId: string; date: string; startTime: string; endTime: string }) =>
+      setWalkInSlots((current) =>
+        current.filter(
+          (slot) =>
+            (slot.courtSurfaceId ?? courtSurfaceId) !== target.courtSurfaceId ||
+            (slot.date ?? effectiveDate) !== target.date ||
+            slot.startTime !== target.startTime ||
+            slot.endTime !== target.endTime
+        )
+      ),
+    [courtSurfaceId, effectiveDate]
   );
 
   const debouncedPhone = useDebounce(walkInForm.customerPhone.trim(), 350);
@@ -541,6 +529,7 @@ function useWalkInBooking({ courtSurfaceId, courtId, bookingDate, initialSlot, o
     setWalkInForm,
     walkInSlots,
     setWalkInSlots,
+    removeWalkInSlot,
     slotClusters,
     selectedSlotsBySurface,
     walkInSubtotal,
@@ -588,6 +577,27 @@ function useWalkInBooking({ courtSurfaceId, courtId, bookingDate, initialSlot, o
 }
 
 type WalkInBooking = ReturnType<typeof useWalkInBooking>;
+
+/** One picked slot as a chip (the customer booking page's look), with its own remove button, always showing. */
+function SelectedSlotChip({ label, price, onRemove }: { label: string; price?: number; onRemove: () => void }) {
+  return (
+    <span
+      title={price == null ? label : `${label} · ${formatCurrency(price)}`}
+      className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-xs font-black text-slate-800 ring-1 ring-slate-200"
+    >
+      {label}
+      <button
+        type="button"
+        onClick={onRemove}
+        title={`Bỏ chọn ${label}`}
+        aria-label={`Bỏ chọn ${label}`}
+        className="ml-0.5 rounded-full bg-rose-100 p-0.5 text-rose-500 transition hover:bg-rose-200 hover:text-rose-700"
+      >
+        <X className="h-3 w-3" />
+      </button>
+    </span>
+  );
+}
 
 function WalkInPaymentPanel({ walkIn }: { walkIn: WalkInBooking }) {
   const { activeWalkInPayment, setActiveWalkInPayment, walkInPaymentStatus, confirmWalkInPayment, syncWalkInPayment } = walkIn;
@@ -690,7 +700,9 @@ export function WalkInScheduleField({ walkIn, columnsClassName }: { walkIn: Walk
     surfaceAvailability,
     walkInSlots,
     setWalkInSlots,
+    removeWalkInSlot,
     slotClusters,
+    selectedSlotsBySurface,
     customStart,
     setCustomStart,
     customMinutes,
@@ -786,36 +798,24 @@ export function WalkInScheduleField({ walkIn, columnsClassName }: { walkIn: Walk
           </div>
           {slotClusters.length > 0 ? (
             <div className="mt-2 space-y-1.5">
-              <div className="flex flex-wrap gap-1.5">
-                {slotClusters.map((cluster) => {
-                  const clusterDate = cluster.date ?? effectiveDate;
-                  const clusterSurfaceId = cluster.courtSurfaceId ?? courtSurfaceId;
-                  const clusterSurfaceName = surfaceNames?.[clusterSurfaceId];
-                  return (
-                    <span key={`${clusterSurfaceId}-${clusterDate}-${cluster.startTime}-${cluster.endTime}`} className="flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700">
-                      {hasMultipleSurfaces && clusterSurfaceName ? `${clusterSurfaceName} · ` : ""}
-                      {hasMultipleDates ? `${shortDate(clusterDate)} · ` : ""}
-                      {cluster.startTime} - {cluster.endTime}
-                      <button
-                        type="button"
-                        className="text-rose-500 hover:text-rose-700"
-                        onClick={() =>
-                          setWalkInSlots((current) =>
-                            current.filter(
-                              (slot) =>
-                                (slot.courtSurfaceId ?? courtSurfaceId) !== clusterSurfaceId ||
-                                (slot.date ?? effectiveDate) !== clusterDate ||
-                                slot.startTime < cluster.startTime ||
-                                slot.startTime >= cluster.endTime
-                            )
-                          )
-                        }
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </span>
-                  );
-                })}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {/* One chip per picked hour, the sub-court and day in front when the selection spans several. */}
+                {selectedSlotsBySurface.flatMap((surface) =>
+                  surface.days.flatMap((day) =>
+                    day.slots.map((slot) => {
+                      const surfaceName = hasMultipleSurfaces ? surfaceNames?.[surface.courtSurfaceId] : undefined;
+                      const prefix = `${surfaceName ? `${surfaceName} · ` : ""}${hasMultipleDates ? `${shortDate(day.date)} · ` : ""}`;
+                      return (
+                        <SelectedSlotChip
+                          key={`${surface.courtSurfaceId}-${day.date}-${slot.startTime}-${slot.endTime}`}
+                          label={`${prefix}${slot.startTime}–${slot.endTime}`}
+                          price={slot.price}
+                          onRemove={() => removeWalkInSlot({ courtSurfaceId: surface.courtSurfaceId, date: day.date, startTime: slot.startTime, endTime: slot.endTime })}
+                        />
+                      );
+                    })
+                  )
+                )}
                 <button type="button" onClick={() => setWalkInSlots([])} className="rounded-lg px-2.5 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50">
                   Bỏ chọn tất cả
                 </button>
@@ -827,15 +827,6 @@ export function WalkInScheduleField({ walkIn, columnsClassName }: { walkIn: Walk
     </div>
   );
 }
-
-const customerHistoryStatusMeta: Record<string, { label: string; className: string }> = {
-  PENDING: { label: "Chờ xác nhận", className: "bg-amber-100 text-amber-700" },
-  PENDING_PAYMENT: { label: "Chờ thanh toán", className: "bg-amber-100 text-amber-700" },
-  CONFIRMED: { label: "Đã xác nhận", className: "bg-blue-100 text-blue-700" },
-  COMPLETED: { label: "Hoàn thành", className: "bg-emerald-100 text-emerald-700" },
-  CANCELLED: { label: "Đã huỷ", className: "bg-rose-100 text-rose-700" },
-  NO_SHOW: { label: "Không đến", className: "bg-rose-100 text-rose-700" }
-};
 
 function CustomerHistoryOverlay({ walkIn }: { walkIn: WalkInBooking }) {
   const { selectedHistoryCustomerId, setSelectedHistoryCustomerId, customerHistory } = walkIn;
@@ -883,7 +874,7 @@ function CustomerHistoryOverlay({ walkIn }: { walkIn: WalkInBooking }) {
 
           <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
             {bookings.map((booking) => {
-              const statusMeta = customerHistoryStatusMeta[booking.bookingStatus] ?? { label: booking.bookingStatus, className: "bg-slate-100 text-slate-600" };
+              const statusMeta = bookingStatusBadge(booking.bookingStatus);
               return (
                 <div key={booking.id} className="rounded-xl border border-slate-200 p-3 transition hover:border-emerald-200 hover:bg-emerald-50/30">
                   <div className="flex items-start justify-between gap-2">
@@ -891,7 +882,7 @@ function CustomerHistoryOverlay({ walkIn }: { walkIn: WalkInBooking }) {
                       <CalendarDays className="h-4 w-4 shrink-0 text-slate-400" />
                       {new Date(booking.bookingDate).toLocaleDateString("vi-VN")}
                     </div>
-                    <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${statusMeta.className}`}>{statusMeta.label}</span>
+                    <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${statusMeta.tone}`}>{statusMeta.label}</span>
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
                     <span className="flex items-center gap-1">
@@ -925,8 +916,6 @@ export function WalkInDetailsFields({ walkIn, fill = false }: { walkIn: WalkInBo
   const { t } = useTranslation("booking");
   const {
     activeWalkInPayment,
-    effectiveDate,
-    courtSurfaceId,
     depositPercent,
     walkInForm,
     setWalkInForm,
@@ -942,6 +931,7 @@ export function WalkInDetailsFields({ walkIn, fill = false }: { walkIn: WalkInBo
     updateServiceQuantity,
     servicesSubtotal,
     setWalkInSlots,
+    removeWalkInSlot,
     repeatWeekly,
     setRepeatWeekly,
     occurrences,
@@ -998,35 +988,17 @@ export function WalkInDetailsFields({ walkIn, fill = false }: { walkIn: WalkInBo
                           <span>{weekdayDate(day.date)}</span>
                           <span>{formatCurrency(day.daySubtotal)}</span>
                         </div>
-                        {day.slots.map((slot) => (
-                          <div key={`${surface.courtSurfaceId}-${day.date}-${slot.startTime}`} className="flex items-center justify-between gap-2 pl-2 font-semibold text-slate-600">
-                            <span>
-                              {slot.startTime} – {slot.endTime}
-                            </span>
-                            <span className="flex shrink-0 items-center gap-1.5">
-                              {formatCurrency(slot.price)}
-                              <button
-                                type="button"
-                                className="text-rose-500 hover:text-rose-700"
-                                title={`Bỏ chọn ${slot.startTime} – ${slot.endTime}`}
-                                aria-label={`Bỏ chọn ${slot.startTime} – ${slot.endTime}`}
-                                onClick={() =>
-                                  // The whole range: every slot it was merged from.
-                                  setWalkInSlots((current) =>
-                                    current.filter(
-                                      (s) =>
-                                        (s.courtSurfaceId ?? courtSurfaceId) !== surface.courtSurfaceId ||
-                                        (s.date ?? effectiveDate) !== day.date ||
-                                        !slot.parts.some((part) => part.startTime === s.startTime && part.endTime === s.endTime)
-                                    )
-                                  )
-                                }
-                              >
-                                <X className="h-2.5 w-2.5" />
-                              </button>
-                            </span>
-                          </div>
-                        ))}
+                        {/* Each picked hour on its own, removable one by one (the day's total is on the line above). */}
+                        <div className="flex flex-wrap gap-1.5">
+                          {day.slots.map((slot) => (
+                            <SelectedSlotChip
+                              key={`${surface.courtSurfaceId}-${day.date}-${slot.startTime}-${slot.endTime}`}
+                              label={`${slot.startTime}–${slot.endTime}`}
+                              price={slot.price}
+                              onRemove={() => removeWalkInSlot({ courtSurfaceId: surface.courtSurfaceId, date: day.date, startTime: slot.startTime, endTime: slot.endTime })}
+                            />
+                          ))}
+                        </div>
                       </li>
                     ))}
                   </ul>

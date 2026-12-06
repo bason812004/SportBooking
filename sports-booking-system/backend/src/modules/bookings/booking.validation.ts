@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { MAX_REPEAT_WEEKS, MIN_REPEAT_WEEKS } from "./booking.recurrence.js";
 
-const fullHourTime = z.string().regex(/^(?:[01]\d|2[0-3]):00$/, "Gio dat san phai la gio chan, vi du 06:00");
+const fullHourTime = z.string().regex(/^(?:[01]\d|2[0-3]):00$/, "Giờ đặt sân phải là giờ chẵn, ví dụ 06:00");
 
 export const createBookingSchema = z.object({
   body: z.object({

@@ -7,6 +7,7 @@ import { dynamicPricingService } from "../dynamic-pricing/dynamicPricing.service
 import { realtimeService } from "../realtime/realtime.service.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
 import { voucherRepository } from "./voucher.repository.js";
+import { activationProblem, normalizeVoucherTerms, runningVoucherChanges } from "./voucher.terms.js";
 import { evaluateVoucherEligibility, translateReason } from "./voucher.eligibility.js";
 let activeVouchersCache = null;
 let activeVouchersCacheTime = 0;
@@ -27,24 +28,24 @@ export const voucherService = {
     async detail(id) {
         const [voucher] = await voucherRepository.findActiveById(id);
         if (!voucher)
-            throw new NotFoundError("Khong tim thay voucher");
+            throw new NotFoundError("Không tìm thấy voucher");
         return voucher;
     },
     async trackClick(id) {
         const clicked = await voucherRepository.incrementClickCount(id);
         if (!clicked || clicked.length === 0)
-            throw new NotFoundError("Khong tim thay voucher");
+            throw new NotFoundError("Không tìm thấy voucher");
         return clicked[0];
     },
     async claim(userId, voucherId) {
         const voucher = await voucherRepository.findActiveVoucher(voucherId);
         if (!voucher)
-            throw new NotFoundError("Khong tim thay voucher kha dung");
+            throw new NotFoundError("Không tìm thấy voucher khả dụng");
         if (voucher.usageLimit != null && voucher.usedCount >= voucher.usageLimit) {
-            throw new ValidationError("Voucher da het luot su dung", { voucher: ["usage_limit"] });
+            throw new ValidationError("Voucher đã hết lượt sử dụng", { voucher: ["usage_limit"] });
         }
         if (await voucherRepository.userVoucher(userId, voucherId)) {
-            throw new ConflictError("Ban da nhan voucher nay", "VOUCHER_ALREADY_CLAIMED");
+            throw new ConflictError("Bạn đã nhận voucher này", "VOUCHER_ALREADY_CLAIMED");
         }
         const claimed = await voucherRepository.claim(userId, voucherId);
         void trackEvent({
@@ -170,7 +171,7 @@ export const voucherService = {
             courtId: input.courtId
         });
         if (!voucher)
-            throw new NotFoundError("Voucher khong hop le");
+            throw new NotFoundError("Voucher không hợp lệ");
         const eligibility = await this.checkOne(voucher, {
             bookingDate: input.bookingDate ?? new Date().toISOString().slice(0, 10),
             startTime: input.startTime ?? "00:00",
@@ -180,6 +181,9 @@ export const voucherService = {
         });
         if (!eligibility.eligible) {
             throw new ValidationError(eligibility.message, { eligibility: [eligibility.code] });
+        }
+        if (input.userId && (await voucherRepository.userHasLiveUse(input.userId, voucher.id))) {
+            throw new ValidationError(translateReason("VOUCHER_ALREADY_USED"), { eligibility: ["VOUCHER_ALREADY_USED"] });
         }
         const discount = calculateVoucherDiscount({
             subtotal: input.subtotal,
@@ -208,7 +212,43 @@ export const voucherService = {
     },
     async checkOne(voucher, ctx) {
         const systemHolidays = (await voucherRepository.isHoliday(ctx.bookingDate)).map(() => ctx.bookingDate);
-        return evaluateVoucherEligibility(voucher, { ...ctx, systemHolidays });
+        // Rows carry the owner and court as objects; the scope check needs their ids and the booked court's partner.
+        const row = voucher;
+        const scoped = {
+            ...voucher,
+            partnerId: row.partnerId !== undefined ? row.partnerId : row.partner?.id ?? null,
+            courtId: row.courtId ?? row.court?.id ?? null
+        };
+        const courtPartnerId = ctx.courtPartnerId !== undefined ? ctx.courtPartnerId : await voucherRepository.courtPartnerId(ctx.courtId);
+        return evaluateVoucherEligibility(scoped, { ...ctx, courtPartnerId, systemHolidays });
+    },
+    /**
+     * The authoritative voucher check for a booking quote (checkout and chatbot go through it): status, dates,
+     * usage, court/partner scope, day/time/holiday conditions for every booked slot, and one use per customer.
+     */
+    async evaluateForQuote(input) {
+        const voucher = await voucherRepository.findForEligibility({ voucherId: input.voucherId, code: input.code });
+        if (!voucher)
+            return { eligible: false, code: "VOUCHER_NOT_FOUND", message: translateReason("VOUCHER_NOT_FOUND") };
+        const courtPartnerId = await voucherRepository.courtPartnerId(input.courtId);
+        let discountAmount = 0;
+        for (const slot of input.slots) {
+            const result = await this.checkOne(voucher, {
+                bookingDate: slot.date,
+                startTime: slot.startTime,
+                endTime: slot.endTime,
+                courtId: input.courtId,
+                courtPartnerId,
+                subtotal: input.subtotal
+            });
+            if (!result.eligible)
+                return { eligible: false, code: result.code, message: result.message };
+            discountAmount = result.discountAmount;
+        }
+        if (input.userId && (await voucherRepository.userHasLiveUse(input.userId, voucher.id))) {
+            return { eligible: false, code: "VOUCHER_ALREADY_USED", message: translateReason("VOUCHER_ALREADY_USED") };
+        }
+        return { eligible: true, voucherId: voucher.id, discountAmount };
     },
     /**
      * Live eligibility check for an entire voucher pool against a chosen
@@ -217,15 +257,21 @@ export const voucherService = {
      */
     async checkEligibilityForBooking(input) {
         const vouchers = await voucherRepository.listActive();
+        const courtPartnerId = await voucherRepository.courtPartnerId(input.courtId);
+        const usedByUser = input.userId ? await voucherRepository.liveVoucherIdsForUser(input.userId) : new Set();
         const result = [];
         for (const v of vouchers) {
-            const eligibility = await this.checkOne(v, {
+            const checked = await this.checkOne(v, {
                 courtId: input.courtId,
+                courtPartnerId,
                 bookingDate: input.bookingDate,
                 startTime: input.startTime,
                 endTime: input.endTime,
                 subtotal: input.subtotal
             });
+            const eligibility = checked.eligible && usedByUser.has(v.id)
+                ? { eligible: false, code: "VOUCHER_ALREADY_USED", message: translateReason("VOUCHER_ALREADY_USED", input.lang ?? "vi") }
+                : checked;
             result.push({
                 voucher: this.serializeForEligibility(v),
                 eligible: eligibility.eligible,
@@ -323,7 +369,7 @@ export const voucherService = {
      */
     async validate(input) {
         if (!input.code && !input.voucherId) {
-            throw new ValidationError("Vui long cung cap ma voucher hoac id voucher");
+            throw new ValidationError("Vui lòng cung cấp mã voucher hoặc id voucher");
         }
         const [voucher] = await voucherRepository.findUsableFull({
             voucherId: input.voucherId,
@@ -331,13 +377,13 @@ export const voucherService = {
             courtId: input.courtId
         });
         if (!voucher)
-            throw new NotFoundError("Ma voucher khong hop le hoac da het han");
+            throw new NotFoundError("Mã voucher không hợp lệ hoặc đã hết hạn");
         if (input.startTime >= input.endTime) {
-            throw new ValidationError("Khung gio khong hop le");
+            throw new ValidationError("Khung giờ không hợp lệ");
         }
         const court = await courtRepository.findPublicById(input.courtId);
         if (!court)
-            throw new NotFoundError("San khong ton tai hoac chua duoc duyet");
+            throw new NotFoundError("Sân không tồn tại hoặc chưa được duyệt");
         const dynamicPrice = await dynamicPricingService.calculate(input.courtId, {
             date: input.bookingDate,
             startTime: input.startTime,
@@ -353,9 +399,9 @@ export const voucherService = {
             for (const line of input.services ?? []) {
                 const service = serviceMap.get(line.serviceId);
                 if (!service)
-                    throw new ValidationError(`Dich vu ${line.serviceId} khong ton tai`);
+                    throw new ValidationError(`Dịch vụ ${line.serviceId} không tồn tại`);
                 if (service.status !== "ACTIVE")
-                    throw new ValidationError(`Dich vu ${service.name} khong kha dung`);
+                    throw new ValidationError(`Dịch vụ ${service.name} không khả dụng`);
                 servicesTotal += Number(service.price) * line.quantity;
             }
         }
@@ -370,11 +416,14 @@ export const voucherService = {
         if (!eligibility.eligible) {
             throw new ValidationError(eligibility.message, { eligibility: [eligibility.code] });
         }
+        if (input.userId && (await voucherRepository.userHasLiveUse(input.userId, voucher.id))) {
+            throw new ValidationError(translateReason("VOUCHER_ALREADY_USED"), { eligibility: ["VOUCHER_ALREADY_USED"] });
+        }
         const discountAmount = eligibility.discountAmount;
         const finalTotal = eligibility.finalAmount;
         const message = voucher.discountType === "PERCENTAGE"
-            ? `Giam ${voucher.discountValue}% (toi da ${voucher.maxDiscountAmount ? Number(voucher.maxDiscountAmount).toLocaleString("vi-VN") + " VND" : "khong gioi han"})`
-            : `Giam ${Number(voucher.discountValue).toLocaleString("vi-VN")} VND`;
+            ? `Giảm ${voucher.discountValue}% (tối đa ${voucher.maxDiscountAmount ? Number(voucher.maxDiscountAmount).toLocaleString("vi-VN") + " VND" : "không giới hạn"})`
+            : `Giảm ${Number(voucher.discountValue).toLocaleString("vi-VN")} VND`;
         await trackEvent({
             userId: input.userId,
             partnerId: voucher.partner?.id ?? null,
@@ -401,35 +450,45 @@ export const voucherService = {
     async detailForPartner(partnerId, id) {
         const [voucher] = await voucherRepository.findForPartner(id, partnerId);
         if (!voucher)
-            throw new NotFoundError("Khong tim thay voucher cua ban");
+            throw new NotFoundError("Không tìm thấy voucher của bạn");
         return voucher;
     },
     async createForPartner(partnerId, input) {
-        const normalized = await validatePartnerVoucher(partnerId, input);
-        const created = await voucherRepository.createForPartner(partnerId, normalized);
+        const terms = await partnerVoucherTerms(partnerId, input);
+        const created = await withVoucherCodeGuard(() => voucherRepository.createForPartner(partnerId, terms));
         return this.detailForPartner(partnerId, created.id);
     },
+    /** A draft can change entirely; an activated voucher only its wording, end date and usage limit. */
     async updateForPartner(partnerId, id, input) {
         const current = await this.detailForPartner(partnerId, id);
-        if (current.status !== "DRAFT") {
-            throw new ValidationError("Chi co the sua voucher dang nhap");
+        if (current.status === "DRAFT") {
+            const terms = await partnerVoucherTerms(partnerId, requireFullTerms(input), id);
+            if (!(await withVoucherCodeGuard(() => voucherRepository.updateForPartner(id, partnerId, terms)))) {
+                throw new ConflictError("Voucher vừa được kích hoạt, hãy tải lại trang");
+            }
         }
-        const normalized = await validatePartnerVoucher(partnerId, input, id);
-        await voucherRepository.updateForPartner(id, partnerId, normalized);
+        else {
+            const changes = runningVoucherChanges(current, input);
+            if (Object.keys(changes).length && !(await voucherRepository.updateRunning(id, changes, partnerId))) {
+                throw new ConflictError("Voucher không còn sửa được, hãy tải lại trang");
+            }
+            this.invalidateListCache();
+        }
         return this.detailForPartner(partnerId, id);
     },
     async activateForPartner(partnerId, id) {
         const voucher = await this.detailForPartner(partnerId, id);
-        if (!["DRAFT", "DISABLED"].includes(voucher.status)) {
-            throw new ValidationError("Voucher khong the kich hoat");
+        if (voucher.lockedByAdmin) {
+            throw new ForbiddenError("Voucher đang bị quản trị viên tạm ngưng. Hãy liên hệ quản trị viên để được kích hoạt lại");
         }
-        if (new Date(voucher.endDate) <= new Date()) {
-            throw new ValidationError("Voucher da het han");
+        const problem = activationProblem(voucher);
+        if (problem)
+            throw new ValidationError(problem);
+        // Moves only from the status just checked, so an admin's disable made meanwhile is not overridden.
+        if (!(await voucherRepository.setStatus(id, partnerId, [voucher.status], "ACTIVE"))) {
+            throw new ConflictError("Trạng thái voucher vừa thay đổi, hãy tải lại trang");
         }
-        if (voucher.usageLimit !== null && voucher.usedCount >= voucher.usageLimit) {
-            throw new ValidationError("Voucher da het luot su dung");
-        }
-        await voucherRepository.setStatus(id, partnerId, ["DRAFT", "DISABLED"], "ACTIVE");
+        this.invalidateListCache();
         const activated = await this.detailForPartner(partnerId, id);
         const [publicVoucher] = await voucherRepository.findActiveById(id);
         realtimeService.toPublic(realtimeEvents.voucherNew, publicVoucher ?? activated);
@@ -438,8 +497,11 @@ export const voucherService = {
     async disableForPartner(partnerId, id) {
         const voucher = await this.detailForPartner(partnerId, id);
         if (voucher.status !== "ACTIVE")
-            throw new ValidationError("Voucher khong dang hoat dong");
-        await voucherRepository.setStatus(id, partnerId, ["ACTIVE"], "DISABLED");
+            throw new ValidationError("Voucher không đang hoạt động");
+        if (!(await voucherRepository.setStatus(id, partnerId, ["ACTIVE"], "DISABLED"))) {
+            throw new ConflictError("Trạng thái voucher vừa thay đổi, hãy tải lại trang");
+        }
+        this.invalidateListCache();
         realtimeService.toPublic(realtimeEvents.voucherNew, { id, status: "DISABLED" });
         return this.detailForPartner(partnerId, id);
     },
@@ -447,73 +509,79 @@ export const voucherService = {
         await this.detailForPartner(partnerId, id);
         const deleted = await voucherRepository.deleteDraft(id, partnerId);
         if (!deleted)
-            throw new ValidationError("Chi co the xoa voucher nhap chua duoc su dung");
+            throw new ValidationError("Chỉ có thể xóa voucher nháp chưa được sử dụng");
         return { id };
     },
     async listPartner(userId) {
         const profile = await voucherRepository.partnerProfile(userId);
         if (!profile)
-            throw new ForbiddenError("Tai khoan doi tac chua co ho so");
+            throw new ForbiddenError("Tài khoản đối tác chưa có hồ sơ");
         return this.listForPartner(profile.id);
+    },
+    async detailPartner(userId, id) {
+        const profile = await voucherRepository.partnerProfile(userId);
+        if (!profile)
+            throw new ForbiddenError("Tài khoản đối tác chưa có hồ sơ");
+        return this.detailForPartner(profile.id, id);
     },
     async createPartner(userId, input) {
         const profile = await voucherRepository.partnerProfile(userId);
         if (!profile)
-            throw new ForbiddenError("Tai khoan doi tac chua co ho so");
+            throw new ForbiddenError("Tài khoản đối tác chưa có hồ sơ");
         return this.createForPartner(profile.id, input);
     },
     async updatePartner(userId, id, input) {
         const profile = await voucherRepository.partnerProfile(userId);
         if (!profile)
-            throw new ForbiddenError("Tai khoan doi tac chua co ho so");
+            throw new ForbiddenError("Tài khoản đối tác chưa có hồ sơ");
         return this.updateForPartner(profile.id, id, input);
     },
     async deletePartner(userId, id) {
         const profile = await voucherRepository.partnerProfile(userId);
         if (!profile)
-            throw new ForbiddenError("Tai khoan doi tac chua co ho so");
+            throw new ForbiddenError("Tài khoản đối tác chưa có hồ sơ");
         return this.deleteForPartner(profile.id, id);
     },
     async setPartnerStatus(userId, id, status) {
         const profile = await voucherRepository.partnerProfile(userId);
         if (!profile)
-            throw new ForbiddenError("Tai khoan doi tac chua co ho so");
+            throw new ForbiddenError("Tài khoản đối tác chưa có hồ sơ");
         return status === "ACTIVE" ? this.activateForPartner(profile.id, id) : this.disableForPartner(profile.id, id);
     }
 };
-async function validatePartnerVoucher(partnerId, input, excludeId) {
-    const code = input.code.trim().toUpperCase();
-    const startDate = new Date(input.startDate);
-    const endDate = new Date(input.endDate);
-    if (startDate >= endDate)
-        throw new ValidationError("Ngay bat dau phai truoc ngay ket thuc");
-    if (input.discountType === "PERCENTAGE" && input.discountValue > 100) {
-        throw new ValidationError("Voucher phan tram khong duoc vuot qua 100%");
-    }
-    if (input.courtId && !(await voucherRepository.courtBelongsToPartner(input.courtId, partnerId))) {
-        throw new ValidationError("San ap dung khong thuoc doi tac");
-    }
+const REQUIRED_TERMS = ["code", "title", "discountType", "discountValue", "startDate", "endDate"];
+/** Editing a draft replaces all its terms, so the update must carry every required field. */
+export function requireFullTerms(input) {
+    const missing = REQUIRED_TERMS.filter((field) => input[field] === undefined);
+    if (missing.length)
+        throw new ValidationError(`Thiếu thông tin voucher: ${missing.join(", ")}`);
+    return input;
+}
+/** Throws when the code is taken by any other voucher (codes are unique across admin and partner vouchers). */
+export async function assertVoucherCodeFree(code, excludeId) {
     const [duplicate] = await voucherRepository.codeExists(code, excludeId);
     if (duplicate.exists)
-        throw new ConflictError("Ma voucher da ton tai", "VOUCHER_CODE_EXISTS");
-    // Validate time window if both supplied
-    if (input.startTime && input.endTime && input.startTime >= input.endTime) {
-        throw new ValidationError("Gio bat dau phai truoc gio ket thuc");
+        throw new ConflictError("Mã voucher đã tồn tại", "VOUCHER_CODE_EXISTS");
+}
+/** Runs a voucher write; a code saved by another request since assertVoucherCodeFree reads as the same conflict. */
+export async function withVoucherCodeGuard(write) {
+    try {
+        return await write();
     }
-    return {
-        ...input,
-        code,
-        courtId: input.courtId || null,
-        maxDiscountAmount: input.discountType === "PERCENTAGE" ? input.maxDiscountAmount ?? null : null,
-        usageLimit: input.usageLimit ?? null,
-        startDate,
-        endDate,
-        startTime: input.startTime ?? null,
-        endTime: input.endTime ?? null,
-        holidayOnly: input.holidayOnly ?? false,
-        holidayDates: input.holidayDates ?? null,
-        applicableStartDate: input.applicableStartDate ? new Date(input.applicableStartDate) : null,
-        applicableEndDate: input.applicableEndDate ? new Date(input.applicableEndDate) : null
-    };
+    catch (error) {
+        const failure = error;
+        if (failure?.code === "P2002" || failure?.meta?.code === "23505" || /23505|unique constraint/i.test(failure?.message ?? "")) {
+            throw new ConflictError("Mã voucher đã tồn tại", "VOUCHER_CODE_EXISTS");
+        }
+        throw error;
+    }
+}
+async function partnerVoucherTerms(partnerId, input, excludeId) {
+    const terms = normalizeVoucherTerms(input);
+    if (input.courtId && !(await voucherRepository.courtBelongsToPartner(input.courtId, partnerId))) {
+        throw new ValidationError("Sân áp dụng không thuộc đối tác");
+    }
+    await assertVoucherCodeFree(terms.code, excludeId);
+    return { ...terms, courtId: input.courtId || null };
 }
 export { translateReason };

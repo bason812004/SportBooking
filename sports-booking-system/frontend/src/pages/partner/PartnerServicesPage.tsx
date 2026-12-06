@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Plus, Search, Edit3, Trash2, Box, Check, X, AlertTriangle, History, Image as ImageIcon } from "lucide-react";
@@ -31,7 +32,9 @@ export function PartnerServicesPage() {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("");
-  const [selectedCourt, setSelectedCourt] = useState<string>("");
+  const [searchParams] = useSearchParams();
+  // A court's "Dịch vụ" tab opens this page on that court (?courtId=); a receptionist is pinned to theirs by the server.
+  const [selectedCourt, setSelectedCourt] = useState<string>(() => (isPartner ? searchParams.get("courtId") ?? "" : ""));
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingService, setEditingService] = useState<ServiceItem | null>(null);
   const [deleting, setDeleting] = useState<ServiceItem | null>(null);

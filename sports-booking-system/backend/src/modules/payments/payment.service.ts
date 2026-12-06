@@ -3,6 +3,7 @@ import { ForbiddenError, NotFoundError } from "../../shared/errors/AppError.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
 import { realtimeService } from "../realtime/realtime.service.js";
+import { expireQrPayment } from "./payment.expiry.js";
 import { paymentRepository } from "./payment.repository.js";
 import { paymentProvider } from "./providers/index.js";
 
@@ -70,10 +71,32 @@ async function notifyCancelledBookingRefund(
   }
 }
 
+// The money did not match the amount asked for, so the payment failed, the bookings were cancelled and all of it
+// comes back. Admins are notified through the outbox inside applyWebhook's transaction.
+async function notifyWrongAmountRefund(
+  result: { payment: { id: string; userId: string }; bookings: Array<{ id: string; bookingCode: string }> },
+  refund: { amount: number; expectedAmount: number }
+) {
+  const vnd = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)}đ`;
+  const codes = result.bookings.map((booking) => booking.bookingCode).join(", ");
+  try {
+    await notificationService.create({
+      userId: result.payment.userId,
+      title: "Số tiền chuyển không khớp với đơn",
+      content: `Bạn đã chuyển ${vnd(refund.amount)} trong khi đơn ${codes} cần thanh toán ${vnd(refund.expectedAmount)}, nên thanh toán không được ghi nhận và đơn đã bị huỷ. Khoản ${vnd(refund.amount)} sẽ được hoàn lại cho bạn.`,
+      type: "PAYMENT_LATE_REFUND",
+      metadata: { paymentId: result.payment.id, bookingIds: result.bookings.map((booking) => booking.id), amount: refund.amount }
+    });
+  } catch (error) {
+    console.error("[PaymentWrongAmountRefund] Notification failed:", error);
+  }
+}
+
 /** Tells the customer about money that has to come back, whichever path (webhook, poller, dev completion) applied it. */
 export async function notifyRefundsOwed(result: NonNullable<Awaited<ReturnType<typeof paymentRepository.applyWebhook>>>) {
   if ("lateRefund" in result && result.lateRefund) await notifyLatePaymentRefund(result);
   if ("cancelledRefund" in result && result.cancelledRefund) await notifyCancelledBookingRefund(result, result.cancelledRefund);
+  if ("wrongAmountRefund" in result && result.wrongAmountRefund) await notifyWrongAmountRefund(result, result.wrongAmountRefund);
 }
 
 export const paymentService = {
@@ -81,7 +104,7 @@ export const paymentService = {
     const payment = await paymentRepository.findForUser(paymentId, userId);
     if (!payment) throw new NotFoundError("Khong tim thay thanh toan");
     if ((payment.status === "PENDING" || payment.status === "UNPAID") && payment.expiresAt.getTime() <= Date.now()) {
-      await paymentRepository.expirePendingPayment(payment.id);
+      await expireQrPayment(payment.id, payment.booking.courtId);
       const expiredPayment = await paymentRepository.findForUser(paymentId, userId);
       if (!expiredPayment) throw new NotFoundError("Khong tim thay thanh toan");
       return expiredPayment;

@@ -49,7 +49,7 @@ function courtFor(actor: InventoryActor, requested: unknown): string | undefined
 
 export const inventoryController = {
   async getInventorySummary(req: Request, res: Response) {
-    const { partnerId, managedCourtId } = await getPartnerScope(req.user!.id);
+    const actor = await getActor(req);
     const page = req.query.page ? Number(req.query.page) : undefined;
     const limit = req.query.limit ? Number(req.query.limit) : undefined;
     const status = typeof req.query.status === "string" ? req.query.status : undefined;
@@ -58,9 +58,8 @@ export const inventoryController = {
     const sortBy = typeof req.query.sortBy === "string" ? req.query.sortBy : undefined;
     const sortOrder = typeof req.query.sortOrder === "string" ? req.query.sortOrder : undefined;
     // A receptionist sees only the court they manage, whatever courtId the client asks for.
-    const requestedCourtId = typeof req.query.courtId === "string" && req.query.courtId.trim() !== "" ? req.query.courtId.trim() : undefined;
-    const courtId = managedCourtId ?? requestedCourtId;
-    const data = await inventoryService.getInventorySummary(partnerId, { page, limit, status, search, categoryId, courtId, sortBy, sortOrder });
+    const courtId = courtFor(actor, req.query.courtId);
+    const data = await inventoryService.getInventorySummary(actor.partnerId, { page, limit, status, search, categoryId, courtId, sortBy, sortOrder });
     return sendSuccess(res, data);
   },
 

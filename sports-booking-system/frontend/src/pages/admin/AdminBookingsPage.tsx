@@ -20,7 +20,7 @@ import { TablePagination } from "../../components/common/TablePagination";
 import { useDebounce } from "../../hooks/useDebounce";
 import { useUrlSort } from "../../hooks/useUrlSort";
 import { usePeriodRange } from "../../hooks/usePeriodRange";
-import { bookingStatusLabel, courtArea, formatCurrency, paymentStatusLabel } from "../../lib/format";
+import { bookingStatusLabel, courtArea, formatCurrency, paymentStatusLabel, timeText } from "../../lib/format";
 import { bookingStatusTones, paymentStatusTones } from "../../lib/statusTones";
 import { actionLabel } from "./auditLabels";
 
@@ -463,9 +463,9 @@ function formatDate(value?: string | Date | null) {
   return new Date(value).toLocaleDateString("vi-VN");
 }
 
+/** The API sends a TIME column as an ISO string on 1970-01-01, so the clock is after the "T". */
 function formatTime(value?: string | Date | null) {
-  if (!value) return "-";
-  return String(value).slice(0, 5);
+  return timeText(value);
 }
 
 function numberText(value?: string | number | null) {

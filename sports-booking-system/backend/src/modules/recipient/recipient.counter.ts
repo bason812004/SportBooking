@@ -77,6 +77,16 @@ export function extraTimeCharge(prefetched: PricingPrefetch, date: string, start
   return scaleCourtPrice(walkInCourtPrice(prefetched, date, startTime, minutes), percent);
 }
 
+type OpeningTimes = { openingTime: Date; closingTime: Date };
+
+/** A sub-court's opening hours from rows already read: its own when the partner set them, otherwise the court's. */
+export function openingHours(court: OpeningTimes, surface?: { openingTime: Date | null; closingTime: Date | null } | null) {
+  return {
+    opening: dbTime(surface?.openingTime ?? court.openingTime),
+    closing: dbTime(surface?.closingTime ?? court.closingTime)
+  };
+}
+
 /** A sub-court's opening hours: its own when the partner set them, otherwise the court's. */
 export async function surfaceHours(courtId: string, courtSurfaceId: string | null) {
   const [court, surface] = await Promise.all([
@@ -84,10 +94,7 @@ export async function surfaceHours(courtId: string, courtSurfaceId: string | nul
     courtSurfaceId ? prisma.courtSurface.findFirst({ where: { id: courtSurfaceId, courtId }, select: { openingTime: true, closingTime: true } }) : null
   ]);
   if (!court) throw new NotFoundError("Không tìm thấy cơ sở được giao quản lý");
-  return {
-    opening: dbTime(surface?.openingTime ?? court.openingTime),
-    closing: dbTime(surface?.closingTime ?? court.closingTime)
-  };
+  return openingHours(court, surface);
 }
 
 /**

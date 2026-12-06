@@ -37,6 +37,7 @@ const ACTION_LABELS: Record<string, string> = {
   SETTLEMENT_CANCELLED: "Huỷ / thu hồi quyết toán",
   SETTLEMENT_COMPLETED: "Quyết toán",
   TEAM_POST_REMOVED: "Gỡ bài tìm đồng đội",
+  TEST_BOOKINGS_CANCELLED: "Huỷ đơn thử nghiệm còn treo",
   TOURNAMENT_APPROVED: "Duyệt giải đấu",
   TOURNAMENT_REJECTED: "Từ chối giải đấu",
   USER_LOCKED: "Khoá tài khoản",
@@ -89,7 +90,10 @@ const METADATA_LABELS: Record<string, string> = {
   courtDue: "Tiền sân phải trả",
   checked: "Số bản ghi kiểm tra",
   comment: "Nội dung",
+  count: "Số đơn",
+  courts: "Các sân",
   courtId: "Sân",
+  ids: "Các đơn",
   netAmount: "Đối tác nhận",
   note: "Ghi chú",
   onlinePaid: "Đã trả online",
@@ -108,9 +112,13 @@ const METADATA_LABELS: Record<string, string> = {
   repliedBy: "Người phản hồi",
   reply: "Phản hồi",
   resealed: "Số bản ghi niêm phong lại",
+  settlementAmount: "Tiền chờ quyết toán đã gỡ",
+  settlementsCancelled: "Số khoản quyết toán đã huỷ",
   status: "Trạng thái",
+  stockLinesReturned: "Dòng dịch vụ đã trả kho",
   title: "Tiêu đề",
-  userId: "Tài khoản"
+  userId: "Tài khoản",
+  vouchersReleased: "Lượt voucher đã trả lại"
 };
 
 export const actionLabel = (action: string) => ACTION_LABELS[action] ?? action;

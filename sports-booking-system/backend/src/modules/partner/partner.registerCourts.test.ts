@@ -141,7 +141,7 @@ describe("venue registration service", () => {
   });
 
   it("rejects closing before opening", async () => {
-    await assert.rejects(register({ ...venue, openingTime: "22:00", closingTime: "06:00", sports: [sport("cat-pb", "Sân 1")] }), /Gio mo cua/);
+    await assert.rejects(register({ ...venue, openingTime: "22:00", closingTime: "06:00", sports: [sport("cat-pb", "Sân 1")] }), /Giờ mở cửa/);
     assert.equal(created.length, 0);
   });
 });

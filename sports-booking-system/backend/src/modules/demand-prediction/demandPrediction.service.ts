@@ -134,39 +134,39 @@ function hourlySlots(openingTime: Date, closingTime: Date) {
 
 const messages = {
   INSUFFICIENT_DATA: {
-    vi: "Chua du du lieu de du doan nhu cau.",
+    vi: "Chưa đủ dữ liệu để dự đoán nhu cầu.",
     en: "Not enough data to predict demand."
   },
   LOW: {
-    vi: "Khung gio nay co nhu cau thap.",
+    vi: "Khung giờ này có nhu cầu thấp.",
     en: "This time slot has low demand."
   },
   MEDIUM: {
-    vi: "Khung gio nay co nhu cau trung binh.",
+    vi: "Khung giờ này có nhu cầu trung bình.",
     en: "This time slot has moderate demand."
   },
   HIGH: {
-    vi: "Khung gio nay co nhu cau cao.",
+    vi: "Khung giờ này có nhu cầu cao.",
     en: "This time slot has high demand."
   },
   VERY_HIGH: {
-    vi: "Kha nang kin san rat cao vao khung gio nay.",
+    vi: "Khả năng kín sân rất cao vào khung giờ này.",
     en: "This time slot has a very high chance of being fully booked."
   }
 };
 
 async function partnerProfile(userId: string) {
   const profile = await demandPredictionRepository.partnerProfile(userId);
-  if (!profile) throw new ForbiddenError("Tai khoan doi tac chua co ho so");
+  if (!profile) throw new ForbiddenError("Tài khoản đối tác chưa có hồ sơ");
   return profile;
 }
 
 export const demandPredictionService = {
   /** Public and unauthenticated, so it only reads: nothing is stored per call. */
   async predict(courtId: string, input: { date: string; startTime: string; endTime: string }) {
-    if (timeToMinutes(input.startTime) >= timeToMinutes(input.endTime)) throw new ValidationError("Gio bat dau phai nho hon gio ket thuc");
+    if (timeToMinutes(input.startTime) >= timeToMinutes(input.endTime)) throw new ValidationError("Giờ bắt đầu phải nhỏ hơn giờ kết thúc");
     const court = await demandPredictionRepository.court(courtId);
-    if (!court) throw new NotFoundError("San khong ton tai hoac chua duoc duyet");
+    if (!court) throw new NotFoundError("Sân không tồn tại hoặc chưa được duyệt");
 
     const [totalHistoricalBookings, matchingSlotBookings, cancellationCount, averageRows] = await Promise.all([
       demandPredictionRepository.totalHistoricalBookings(courtId),
@@ -216,14 +216,14 @@ export const demandPredictionService = {
    */
   async predictForWeek(input: { courtId: string; weekStart: string; weekEnd: string; slots: SlotInput[] }) {
     const court = await demandPredictionRepository.court(input.courtId);
-    if (!court) throw new NotFoundError("San khong ton tai hoac chua duoc duyet");
+    if (!court) throw new NotFoundError("Sân không tồn tại hoặc chưa được duyệt");
     return buildDemandBundle(court, input.slots);
   },
 
   async partnerForecast(userId: string, courtId: string, date: string) {
     const profile = await partnerProfile(userId);
     const court = await demandPredictionRepository.partnerCourtWithCategory(courtId, profile.id);
-    if (!court) throw new ForbiddenError("Chi duoc xem du doan cho san cua ban");
+    if (!court) throw new ForbiddenError("Chỉ được xem dự đoán cho sân của bạn");
 
     const slots = hourlySlots(court.openingTime, court.closingTime);
     const bundle = await buildDemandBundle(court, slots.map((slot) => ({ date, startTime: slot.startTime })));
@@ -267,7 +267,7 @@ export const demandPredictionService = {
   async courtOverview(userId: string, courtId: string) {
     const profile = await partnerProfile(userId);
     const court = await demandPredictionRepository.partnerCourt(courtId, profile.id);
-    if (!court) throw new ForbiddenError("Chi duoc xem du doan cho san cua ban");
+    if (!court) throw new ForbiddenError("Chỉ được xem dự đoán cho sân của bạn");
     const totalHistoricalBookings = await demandPredictionRepository.totalHistoricalBookings(courtId);
     return {
       courtId,

@@ -97,7 +97,8 @@ const menus = {
     { to: "/recipient/bookings", label: "Đơn đặt sân", icon: CalendarCheck, group: "Vận hành" },
     { to: "/recipient/services", label: "Dịch vụ & Món", icon: ShoppingBag, group: "Tồn kho & Dịch vụ" },
     { to: "/recipient/inventory", label: "Tồn kho hàng hóa", icon: Boxes, group: "Tồn kho & Dịch vụ" },
-    { to: "/recipient/report", label: "Báo cáo", icon: BarChart3, group: "Tài chính" }
+    { to: "/recipient/report", label: "Báo cáo", icon: BarChart3, group: "Tài chính" },
+    { to: "/recipient/account", label: "Tài khoản", icon: KeyRound, group: "Bảo mật" }
   ]
 } satisfies Record<"PARTNER" | "ADMIN" | "RECIPIENT", MenuItem[]>;
 

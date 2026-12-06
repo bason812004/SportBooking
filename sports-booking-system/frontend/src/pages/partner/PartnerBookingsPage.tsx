@@ -27,7 +27,7 @@ import { StatusBadge } from "../../components/common/StatusBadge";
 import { PageHero } from "../../components/common/PageHero";
 import { canCorrectAutoNoShow, OverdueBookingsPanel } from "../../features/bookings/components/OverdueBookingsPanel";
 import { bookingStatusTones, paymentStatusTones } from "../../lib/statusTones";
-import { bookingStatusLabel, formatCurrency, localDateKey, paymentStatusLabel } from "../../lib/format";
+import { BOOKING_STATUS_VALUES, bookingStatusLabel, formatCurrency, localDateKey, paymentStatusLabel } from "../../lib/format";
 import {
   addDays,
   formatLongDayLabel,
@@ -44,8 +44,6 @@ type Action = "confirm" | "reject" | "complete" | "no-show";
 type SortField = "customerName" | "bookingDate" | "totalPrice" | "bookingStatus" | "paymentStatus";
 
 const SORT_FIELDS: SortField[] = ["customerName", "bookingDate", "totalPrice", "bookingStatus", "paymentStatus"];
-
-const BOOKING_STATUS_VALUES = ["PENDING", "CONFIRMED", "IN_PROGRESS", "COMPLETED", "CANCELLED", "NO_SHOW"];
 
 const bookingStatusLabels = Object.fromEntries(BOOKING_STATUS_VALUES.map((value) => [value, bookingStatusLabel(value)]));
 const paymentStatusLabels = Object.fromEntries(Object.keys(paymentStatusTones).map((value) => [value, paymentStatusLabel(value)]));
@@ -192,7 +190,7 @@ export function PartnerBookingsPage() {
   };
 
   const bookings = useQuery({
-    queryKey: ["partner-bookings", page, limit, courtId, status, servingOnly, debouncedSearch, range, sortField, sortOrder],
+    queryKey: ["partner-bookings", page, limit, courtId, status, servingOnly, debouncedSearch, servingOnly ? null : range, sortField, sortOrder],
     queryFn: () =>
       partnerApi.bookings({
         page,
@@ -201,8 +199,9 @@ export function PartnerBookingsPage() {
         status,
         serving: servingOnly ? "true" : undefined,
         search: debouncedSearch,
-        fromDate: range.fromDate,
-        toDate: range.toDate,
+        // "Sân đang phục vụ" is what is played now, whatever period the list was showing.
+        fromDate: servingOnly ? undefined : range.fromDate,
+        toDate: servingOnly ? undefined : range.toDate,
         sortBy: sortField ?? undefined,
         sortOrder
       }),
@@ -467,6 +466,12 @@ export function PartnerBookingsPage() {
               </button>
             </div>
           </div>
+
+          {servingOnly ? (
+            <p className="mt-3 text-xs font-semibold text-emerald-700">
+              Đang xem các đơn khách đang chơi lúc này, không theo khoảng ngày đã chọn.
+            </p>
+          ) : null}
 
           <div className={`mt-3 flex flex-wrap gap-3 ${rangeMode === "custom" ? "items-end" : "items-center"}`}>
             <div className="flex overflow-hidden rounded-lg border border-emerald-200 text-xs font-bold w-fit">

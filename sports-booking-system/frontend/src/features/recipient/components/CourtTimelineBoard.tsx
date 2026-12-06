@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Lock, ShoppingBag, X } from "lucide-react";
 import { Input } from "../../../components/ui/Input";
 import { Select } from "../../../components/ui/Select";
@@ -10,7 +10,8 @@ import type { useLiveBookingServices } from "../../cashier/hooks/useLiveBookingS
 import type { WeeklyScheduleSlot } from "../../../types/api";
 import { surfaceShortName } from "../../../lib/courtNames";
 import { formatMoney } from "../../../utils/formatters";
-import { recipientApi, type RecipientOperationItem, type RecipientSurfaceAvailabilitySlot } from "../api/recipientApi";
+import type { RecipientOperationItem, RecipientSurfaceAvailabilitySlot } from "../api/recipientApi";
+import { courtDayAvailabilityQuery } from "../hooks/courtDayAvailability";
 import type { useWalkInBooking } from "./WalkInBookingForm";
 import type { ServiceTarget } from "./StaffScheduleGrid";
 import { SlotManageModal } from "./SlotManageModal";
@@ -83,7 +84,8 @@ function toScheduleSlot(date: string, slot: RecipientSurfaceAvailabilitySlot): W
     bookingStatus: slot.bookingStatus ?? null,
     customerName: slot.customerName ?? null,
     customerPhone: slot.customerPhone ?? null,
-    blockId: slot.blockId ?? null
+    blockId: slot.blockId ?? null,
+    blockedBy: slot.blockedBy ?? null
   };
 }
 
@@ -165,28 +167,34 @@ export function CourtTimelineBoard({
     () => [...items].sort((a, b) => a.surface.name.localeCompare(b.surface.name, "vi", { numeric: true })),
     [items]
   );
-  // Same query keys as the rest of the page, so "Làm mới" and a new booking refresh this too.
-  const availability = useQueries({
-    queries: rows.map((item) => ({
-      queryKey: ["recipient-surface-availability", item.surface.id, bookingDate],
-      queryFn: () => recipientApi.surfaceAvailability(item.surface.id, bookingDate),
-      enabled: item.surface.status === "ACTIVE",
-      staleTime: 15_000
-    }))
-  });
+  // Every sub-court's slots for the day in one request, the same query the booking form reads (it starts with the
+  // page, alongside the sub-court list). Its key is under the page's, so "Làm mới" and a new booking refresh it too.
+  const dayAvailability = useQuery(courtDayAvailabilityQuery(bookingDate));
+  const surfaceDays = useMemo(
+    () => new Map((dayAvailability.data?.surfaces ?? []).map((surface) => [surface.courtSurfaceId, surface])),
+    [dayAvailability.data]
+  );
+  // A paused sub-court shows no slots, as before.
+  const activeDays = useMemo(
+    () => rows.filter((item) => item.surface.status === "ACTIVE").flatMap((item) => surfaceDays.get(item.surface.id) ?? []),
+    [rows, surfaceDays]
+  );
+  // The next day is asked for as soon as this one is in, so "Ngày mai" (and stepping on day by day) shows at once.
+  const dayLoaded = Boolean(dayAvailability.data);
+  useEffect(() => {
+    if (dayLoaded) void queryClient.prefetchQuery(courtDayAvailabilityQuery(addDays(bookingDate, 1)));
+  }, [bookingDate, dayLoaded, queryClient]);
 
   // One axis for every row: from the earliest opening to the latest closing, on whole hours, cut into the finest
   // step the slots need (30 minutes for hourly slots, so the half hours are labelled as well). While another day
   // loads, the last axis stays, so the hours do not jump.
   const lastAxisRef = useRef<{ open: number; close: number; unit: number; columns: number; halfHours: number[] } | null>(null);
   const axis = useMemo(() => {
-    if (lastAxisRef.current && !availability.some((query) => query.data)) return lastAxisRef.current;
+    if (lastAxisRef.current && !activeDays.length) return lastAxisRef.current;
     let open = Infinity;
     let close = -Infinity;
     let unit = 30;
-    for (const query of availability) {
-      const day = query.data;
-      if (!day) continue;
+    for (const day of activeDays) {
       const opening = toMinutes(day.openingTime);
       let closing = toMinutes(day.closingTime);
       if (closing <= opening) closing += 1440;
@@ -211,7 +219,7 @@ export function CourtTimelineBoard({
     const next = { open, close, unit, columns: (close - open) / unit, halfHours };
     if (known) lastAxisRef.current = next;
     return next;
-  }, [availability]);
+  }, [activeDays]);
   const columnWidth = axis.unit * PX_PER_MINUTE;
   const placeOnAxis = (start: number, end: number) =>
     `${2 + (start - axis.open) / axis.unit} / span ${Math.max(1, (end - start) / axis.unit)}`;
@@ -419,8 +427,7 @@ export function CourtTimelineBoard({
               const surfaceId = item.surface.id;
               const shortName = surfaceShortName(item.surface.name, venueName);
               const isSelectedRow = surfaceId === selectedSurfaceId;
-              const query = availability[index];
-              const day = query?.data;
+              const day = item.surface.status === "ACTIVE" ? surfaceDays.get(surfaceId) : undefined;
               const rowLine = index < rows.length - 1 ? "border-b border-slate-200" : "";
               const freeSlots = day ? day.slots.filter((slot) => slot.status === "AVAILABLE" && !isPast(slot)).length : null;
               const status =
@@ -458,21 +465,21 @@ export function CourtTimelineBoard({
                 // "Bảo trì". Neither can be picked (no-entry cursor).
                 <div
                   key={`${surfaceId}-base`}
-                  title={item.surface.status !== "ACTIVE" ? "Sân đang tạm ngưng" : query?.isLoading ? undefined : "Ngoài giờ mở cửa"}
+                  title={item.surface.status !== "ACTIVE" ? "Sân đang tạm ngưng" : dayAvailability.isLoading ? undefined : "Ngoài giờ mở cửa"}
                   className={`${rowLine} ${
                     item.surface.status !== "ACTIVE"
                       ? "cursor-not-allowed bg-amber-50"
-                      : query?.isLoading
+                      : dayAvailability.isLoading
                         ? "animate-pulse bg-slate-100"
                         : "cursor-not-allowed bg-slate-50"
                   }`}
                   style={{ gridRow, gridColumn: `2 / span ${axis.columns}` }}
                 />,
 
-                query?.isError ? (
+                item.surface.status === "ACTIVE" && dayAvailability.isError ? (
                   <div key={`${surfaceId}-error`} className="z-10 flex items-center gap-2 px-3 text-xs font-semibold text-red-700" style={{ gridRow, gridColumn: `2 / span ${Math.min(axis.columns, 12)}` }}>
                     Không tải được lịch.
-                    <button type="button" className="underline" onClick={() => void query.refetch()}>
+                    <button type="button" className="underline" onClick={() => void dayAvailability.refetch()}>
                       Thử lại
                     </button>
                   </div>
@@ -608,7 +615,8 @@ export function CourtTimelineBoard({
           surfaceName={managing.surfaceName}
           onClose={() => setManaging(null)}
           onChanged={() => {
-            void queryClient.invalidateQueries({ queryKey: ["recipient-surface-availability", managing.surfaceId] });
+            // The day's grid holds every sub-court: refresh it (and anything else read from it) whole.
+            void queryClient.invalidateQueries({ queryKey: ["recipient-surface-availability"] });
             void queryClient.invalidateQueries({ queryKey: ["recipient-operations"] });
           }}
         />

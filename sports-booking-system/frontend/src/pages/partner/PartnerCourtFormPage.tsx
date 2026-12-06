@@ -158,7 +158,14 @@ export function PartnerCourtFormPage() {
       setHoursCheck(null);
       if (editing) {
         const saved = courts[0] as Court & { reviewRequired?: boolean; notifiedBookings?: number };
-        toast.success(saved.reviewRequired ? "Đã lưu. Sân chờ admin duyệt lại vì đổi tên, địa chỉ hoặc môn" : "Đã lưu thay đổi");
+        const resubmitted = court.data?.approvalStatus === "REJECTED";
+        toast.success(
+          !saved.reviewRequired
+            ? "Đã lưu thay đổi"
+            : resubmitted
+              ? "Đã lưu và gửi sân cho admin duyệt lại"
+              : "Đã lưu. Sân chờ admin duyệt lại vì đổi tên, địa chỉ hoặc môn"
+        );
         if (saved.notifiedBookings) toast.info(`Đã báo cho ${saved.notifiedBookings} khách có đơn ngoài giờ mới`);
       } else toast.success(courts.length > 1 ? `Đã gửi đăng ký ${courts.length} sân, chờ admin duyệt` : "Đã gửi đăng ký sân, chờ admin duyệt");
       if (failedImages) toast.warning(`${failedImages}/${totalImages} ảnh chưa tải lên được. Hãy thêm lại ở trang Hình ảnh của sân.`);
@@ -469,7 +476,8 @@ export function PartnerCourtFormPage() {
 function EditFeedback({ court }: { court: Court }) {
   const notes = [
     court.adminLockedAt && `Quản trị viên đã khoá sân${court.adminLockReason ? `: ${court.adminLockReason}` : "."} Chỉ quản trị viên mở lại được.`,
-    court.approvalStatus === "REJECTED" && court.rejectionReason && `Lý do từ chối: ${court.rejectionReason}`,
+    court.approvalStatus === "REJECTED" &&
+      `${court.rejectionReason ? `Lý do từ chối: ${court.rejectionReason}. ` : "Sân đã bị từ chối. "}Sửa theo góp ý rồi bấm lưu để gửi admin duyệt lại.`,
     court.updateRequestNote &&
       `Quản trị viên yêu cầu cập nhật${court.updateRequestedAt ? ` (${formatDateTime(court.updateRequestedAt)})` : ""}: ${court.updateRequestNote}`
   ].filter(Boolean) as string[];

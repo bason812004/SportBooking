@@ -31,7 +31,7 @@ function overlapsWindow(ruleStart: Date | null, ruleEnd: Date | null, startTime:
 
 async function partnerProfile(userId: string) {
   const profile = await dynamicPricingRepository.partnerProfile(userId);
-  if (!profile) throw new ForbiddenError("Tai khoan doi tac chua co ho so");
+  if (!profile) throw new ForbiddenError("Tài khoản đối tác chưa có hồ sơ");
   return profile;
 }
 
@@ -43,11 +43,15 @@ type PricingPrefetch = {
 
 export const dynamicPricingService = {
   /** Fetches the court's base prices + active rules once — reuse across many `resolveFromPrefetched`
-   * calls (e.g. one per week of a recurring booking) instead of re-querying per call. */
+   * calls (e.g. one per week of a recurring booking) instead of re-querying per call. The three reads go out
+   * together: each is a round trip to the remote database. */
   async prefetch(courtId: string): Promise<PricingPrefetch> {
-    const court = await dynamicPricingRepository.courtWithBasePrices(courtId);
-    if (!court) throw new NotFoundError("San khong ton tai hoac chua duoc duyet");
-    const [rules, holidays] = await Promise.all([dynamicPricingRepository.activeRules(courtId), holidayRepository.all()]);
+    const [court, rules, holidays] = await Promise.all([
+      dynamicPricingRepository.courtWithBasePrices(courtId),
+      dynamicPricingRepository.activeRules(courtId),
+      holidayRepository.all()
+    ]);
+    if (!court) throw new NotFoundError("Sân không tồn tại hoặc chưa được duyệt");
     return { court, rules, holidays };
   },
 
@@ -58,7 +62,7 @@ export const dynamicPricingService = {
    * refuses the whole booking.
    */
   resolveFromPrefetched(prefetched: PricingPrefetch, input: { date: string; startTime: string; endTime: string }) {
-    if (timeToMinutes(input.startTime) >= timeToMinutes(input.endTime)) throw new ValidationError("Gio bat dau phai nho hon gio ket thuc");
+    if (timeToMinutes(input.startTime) >= timeToMinutes(input.endTime)) throw new ValidationError("Giờ bắt đầu phải nhỏ hơn giờ kết thúc");
     const { court, rules, holidays } = prefetched;
     const startMins = timeToMinutes(input.startTime);
     const endMins = timeToMinutes(input.endTime);
@@ -149,7 +153,7 @@ export const dynamicPricingService = {
     closeMinutes: number;
   }) {
     const court = await dynamicPricingRepository.courtWithBasePrices(input.courtId);
-    if (!court) throw new NotFoundError("San khong ton tai hoac chua duoc duyet");
+    if (!court) throw new NotFoundError("Sân không tồn tại hoặc chưa được duyệt");
 
     const [activeRules, holidays] = await Promise.all([dynamicPricingRepository.activeRules(input.courtId), holidayRepository.all()]);
     const basePriceRows = court.basePrices ?? [];
@@ -197,14 +201,14 @@ export const dynamicPricingService = {
   async getRule(userId: string, id: string) {
     const profile = await partnerProfile(userId);
     const rule = await dynamicPricingRepository.findPartnerRule(id, profile.id);
-    if (!rule) throw new NotFoundError("Khong tim thay quy tac gia");
+    if (!rule) throw new NotFoundError("Không tìm thấy quy tắc giá");
     return rule;
   },
 
   async createRule(userId: string, input: any) {
     const profile = await partnerProfile(userId);
     const court = await dynamicPricingRepository.partnerCourt(input.courtId, profile.id);
-    if (!court) throw new ForbiddenError("Chi duoc tao quy tac cho san cua ban");
+    if (!court) throw new ForbiddenError("Chỉ được tạo quy tắc cho sân của bạn");
     assertRuleShape(input);
     const rule = await dynamicPricingRepository.createRule({
       partnerId: profile.id,
@@ -229,9 +233,9 @@ export const dynamicPricingService = {
   async updateRule(userId: string, id: string, input: any) {
     const profile = await partnerProfile(userId);
     const existing = await dynamicPricingRepository.findPartnerRule(id, profile.id);
-    if (!existing) throw new NotFoundError("Khong tim thay quy tac gia");
+    if (!existing) throw new NotFoundError("Không tìm thấy quy tắc giá");
     if (input.courtId && !(await dynamicPricingRepository.partnerCourt(input.courtId, profile.id))) {
-      throw new ForbiddenError("Chi duoc cap nhat quy tac cho san cua ban");
+      throw new ForbiddenError("Chỉ được cập nhật quy tắc cho sân của bạn");
     }
     // The rule as it will be saved, checked as a whole (an update may send only the field that changes).
     const pick = <T>(field: string, saved: T) => (input[field] === undefined ? saved : input[field]);

@@ -30,12 +30,13 @@ import { assertNothingOwed } from "../checkout/checkout.balance.js";
 import { sortGroupKeysByBillTotal, withBookingBill } from "../checkout/checkout.calculations.js";
 import { enqueueAdminEvent } from "../notifications/notificationOutbox.repository.js";
 import { dynamicPricingService } from "../dynamic-pricing/dynamicPricing.service.js";
-import { partnerRepository } from "../partner/partner.repository.js";
+import { NOT_BOOKED, bookingSearchClauses, partnerRepository, servingClauses } from "../partner/partner.repository.js";
 import { reportRepository } from "../business-report/report.repository.js";
 import { syncPaymentWithProvider } from "../payments/payment.poller.js";
-import { paymentRepository } from "../payments/payment.repository.js";
+import { expireQrPayment } from "../payments/payment.expiry.js";
 import { paymentService } from "../payments/payment.service.js";
 import { paymentProvider } from "../payments/providers/index.js";
+import { announceCourtAvailability } from "../realtime/courtAvailability.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
 import { realtimeService } from "../realtime/realtime.service.js";
 import { settlementService } from "../settlements/settlement.service.js";
@@ -55,6 +56,7 @@ import {
   extraTimeCharge,
   minutesToTime,
   noteAmount,
+  openingHours,
   slotTakenBy,
   surfaceHours,
   walkInCourtPrice
@@ -461,10 +463,12 @@ export const recipientService = {
         where: { id: courtId },
         select: { name: true }
       }),
+      // Bookings someone will play today, as on the partner's dashboard: not refused, cancelled or an unpaid QR hold.
       prisma.booking.count({
         where: {
           courtId,
-          bookingDate: toDbDate(today)
+          bookingDate: toDbDate(today),
+          bookingStatus: { notIn: NOT_BOOKED }
         }
       }),
       prisma.booking.count({
@@ -488,7 +492,7 @@ export const recipientService = {
           user: {
             select: {
               fullName: true,
-              email: true
+              phone: true
             }
           }
         }
@@ -511,15 +515,32 @@ export const recipientService = {
 
   async bookings(
     userId: string,
-    query: { page?: string; limit?: string; status?: BookingStatus; fromDate?: string; toDate?: string; sortBy?: string; sortOrder?: string }
+    query: {
+      page?: string;
+      limit?: string;
+      status?: BookingStatus;
+      serving?: string;
+      search?: string;
+      fromDate?: string;
+      toDate?: string;
+      sortBy?: string;
+      sortOrder?: string;
+    }
   ) {
     const courtId = await getManagedCourtId(userId);
     const page = parsePage(query.page);
     const limit = parseLimit(query.limit);
 
-    const whereClause: any = { courtId };
+    const whereClause: Prisma.BookingWhereInput = { courtId };
     if (query.status) {
       whereClause.bookingStatus = query.status;
+    }
+    // The same filters as the partner's list (partner.repository bookingWhere): booking code, customer name or phone,
+    // and "Sân đang phục vụ", the bookings being played now by the Vietnam clock.
+    if (query.search) whereClause.OR = bookingSearchClauses(query.search);
+    if (query.serving === "true") {
+      const now = vietnamNow();
+      whereClause.AND = servingClauses(toDbDate(now.date), timeToDate(now.time));
     }
     if (query.fromDate && query.toDate) {
       if (query.fromDate > query.toDate) throw new ValidationError("Khoảng ngày không hợp lệ");
@@ -777,6 +798,8 @@ export const recipientService = {
       realtimeService.toPartner(settlement.partnerId, realtimeEvents.walletUpdated, { partnerId: settlement.partnerId });
       realtimeService.toAdmin(realtimeEvents.walletUpdated, { partnerId: settlement.partnerId });
     }
+    // A cancelled or finished booking changes what the court's schedules show.
+    announceCourtAvailability(courtId);
     await notifyBookingDecision(updated, updated.court.name, status as "CONFIRMED" | "CANCELLED" | "NO_SHOW" | "COMPLETED", {
       reason: cancelReason,
       refundAmount: Number(updated.refundAmount ?? 0)
@@ -863,7 +886,7 @@ export const recipientService = {
     const pausing = status === CourtActiveStatus.INACTIVE && surface.status !== CourtActiveStatus.INACTIVE;
     const upcoming = pausing ? await partnerRepository.upcomingBookings(courtId, { surfaceId: courtSurfaceId }) : [];
     const result = await partnerRepository.updateCourtSurfaceStatus(courtSurfaceId, status, "RECIPIENT");
-    realtimeService.toCourt(courtId, realtimeEvents.courtAvailabilityUpdated, { courtId });
+    announceCourtAvailability(courtId);
     if (upcoming.length) {
       const court = await prisma.court.findUnique({ where: { id: courtId }, select: { name: true } });
       await notifyCourtChange(upcoming, { id: courtId, name: court?.name ?? "Sân" }, `tạm ngưng sân con ${surface.name}`);
@@ -871,52 +894,46 @@ export const recipientService = {
     return { ...result, notifiedBookings: upcoming.length };
   },
 
-  async surfaceAvailability(userId: string, courtSurfaceId: string, date: string) {
+  /**
+   * Every sub-court's hourly grid for one day, read in one round: the counter timeline, the booking form and its
+   * prices all come from here instead of one request (and eight reads in a row) per sub-court. Each entry has the
+   * shape of surfaceAvailability.
+   */
+  async courtDayAvailability(userId: string, date: string) {
     const courtId = await getManagedCourtId(userId);
-    const surface = await prisma.courtSurface.findFirst({ where: { id: courtSurfaceId, courtId } });
-    if (!surface) throw new NotFoundError("Không tìm thấy sân con thuộc quyền quản lý của bạn");
-
-    const court = await prisma.court.findUnique({
-      where: { id: courtId },
-      select: { openingTime: true, closingTime: true, prices: true }
-    });
-    if (!court) throw new NotFoundError("Không tìm thấy cơ sở được giao quản lý");
-
-    const [bookings, blocks] = await Promise.all([
+    const day = toDbDate(date);
+    const [court, surfaces, bookings, blocks, pricing] = await Promise.all([
+      prisma.court.findUnique({ where: { id: courtId }, select: { prices: true, openingTime: true, closingTime: true } }),
+      prisma.courtSurface.findMany({
+        where: { courtId },
+        orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+        select: { id: true, openingTime: true, closingTime: true }
+      }),
       prisma.booking.findMany({
-        where: {
-          courtId,
-          OR: [{ courtSurfaceId }, { courtSurfaceId: null }],
-          bookingDate: toDbDate(date),
-          bookingStatus: { in: activeOperationStatuses }
-        },
+        where: { courtId, bookingDate: day, bookingStatus: { in: activeOperationStatuses } },
+        orderBy: { startTime: "asc" },
         select: {
           id: true,
           bookingCode: true,
           bookingStatus: true,
+          courtSurfaceId: true,
           startTime: true,
           endTime: true,
           user: { select: { fullName: true, phone: true } }
         }
       }),
       prisma.courtAvailabilityBlock.findMany({
-        where: {
-          courtId,
-          OR: [{ courtSurfaceId }, { courtSurfaceId: null }],
-          blockDate: toDbDate(date),
-          status: "ACTIVE"
-        },
-        select: { id: true, startTime: true, endTime: true, reason: true }
-      })
+        where: { courtId, blockDate: day, status: "ACTIVE" },
+        orderBy: { startTime: "asc" },
+        select: { id: true, courtSurfaceId: true, startTime: true, endTime: true, reason: true, createdByRole: true }
+      }),
+      // Same per-hour price (base + dynamic rules) the walk-in booking will charge, so "Tạm tính" matches the QR.
+      // Without an approved court or a price table booking fails with its own message; keep the plain table price.
+      dynamicPricingService.prefetch(courtId).catch(() => null)
     ]);
+    if (!court) throw new NotFoundError("Không tìm thấy cơ sở được giao quản lý");
 
-    const opening = ceilToFullHour(timeToMinutes(dbTime(court.openingTime)));
-    const closing = floorToFullHour(timeToMinutes(dbTime(court.closingTime)));
-
-    // Same per-hour price (base + dynamic rules) the walk-in booking will charge, so "Tạm tính" matches the QR.
-    // Without an approved court or a price table booking fails with its own message; keep the plain table price.
-    const pricing = await dynamicPricingService.prefetch(courtId).catch(() => null);
-    const priceFor = (slot: { startTime: string; endTime: string }) => {
+    const hourPrice = (slot: { startTime: string; endTime: string }) => {
       if (pricing) {
         try {
           return walkInCourtPrice(pricing, date, slot.startTime, 60).courtSubtotal;
@@ -926,35 +943,66 @@ export const recipientService = {
       }
       return slotPrice(slot, date, court.prices);
     };
-
-    const slots = [];
-    for (let cursor = opening; cursor < closing; cursor += 60) {
-      const slot = { startTime: minutesToTime(cursor), endTime: minutesToTime(cursor + 60) };
-      const booking = bookings.find((item) => overlapsSlot(slot, item));
-      const block = !booking ? blocks.find((item) => overlapsSlot(slot, item)) : undefined;
-      const price = priceFor(slot);
-      slots.push({
-        ...slot,
-        status: booking ? "BOOKED" : block ? "BLOCKED" : "AVAILABLE",
-        price,
-        bookingId: booking?.id ?? null,
-        bookingCode: booking?.bookingCode ?? null,
-        bookingStatus: booking?.bookingStatus ?? null,
-        customerName: booking?.user.fullName ?? null,
-        customerPhone: booking?.user.phone ?? null,
-        blockId: block?.id ?? null,
-        reason: block?.reason ?? null
-      });
-    }
+    // Prices are the venue's, the same on every sub-court: worked out once per hour of the day.
+    const prices = new Map<string, number | null>();
+    const priceFor = (slot: { startTime: string; endTime: string }) => {
+      if (!prices.has(slot.startTime)) prices.set(slot.startTime, hourPrice(slot));
+      return prices.get(slot.startTime) ?? null;
+    };
+    // A sub-court is held by its own bookings and blocks and by those on the whole court (no sub-court).
+    const heldOn = <T extends { courtSurfaceId: string | null }>(rows: T[], surfaceId: string) =>
+      rows.filter((row) => row.courtSurfaceId === surfaceId || row.courtSurfaceId == null);
 
     return {
-      courtSurfaceId,
       date,
-      openingTime: dbTime(court.openingTime),
-      closingTime: dbTime(court.closingTime),
-      slotDurationMinutes: 60,
-      slots
+      surfaces: surfaces.map((surface) => {
+        // The grid follows the sub-court's own hours when the partner set them, as walk-in booking and locking do.
+        const hours = openingHours(court, surface);
+        const surfaceBookings = heldOn(bookings, surface.id);
+        const surfaceBlocks = heldOn(blocks, surface.id);
+        const opening = ceilToFullHour(timeToMinutes(hours.opening));
+        const closing = floorToFullHour(timeToMinutes(hours.closing));
+
+        const slots = [];
+        for (let cursor = opening; cursor < closing; cursor += 60) {
+          const slot = { startTime: minutesToTime(cursor), endTime: minutesToTime(cursor + 60) };
+          const booking = surfaceBookings.find((item) => overlapsSlot(slot, item));
+          const block = !booking ? surfaceBlocks.find((item) => overlapsSlot(slot, item)) : undefined;
+          const price = priceFor(slot);
+          slots.push({
+            ...slot,
+            status: booking ? "BOOKED" : block ? "BLOCKED" : "AVAILABLE",
+            price,
+            bookingId: booking?.id ?? null,
+            bookingCode: booking?.bookingCode ?? null,
+            bookingStatus: booking?.bookingStatus ?? null,
+            customerName: booking?.user.fullName ?? null,
+            customerPhone: booking?.user.phone ?? null,
+            blockId: block?.id ?? null,
+            reason: block?.reason ?? null,
+            // Staff may lift only a block staff made; the partner's, and those older than the column, wait for the partner.
+            blockedBy: block ? (block.createdByRole === "RECIPIENT" ? ("RECIPIENT" as const) : ("PARTNER" as const)) : null
+          });
+        }
+
+        return {
+          courtSurfaceId: surface.id,
+          date,
+          openingTime: hours.opening,
+          closingTime: hours.closing,
+          slotDurationMinutes: 60,
+          slots
+        };
+      })
     };
+  },
+
+  /** One sub-court's hourly grid for a day: its entry of courtDayAvailability (404 when it is not this court's). */
+  async surfaceAvailability(userId: string, courtSurfaceId: string, date: string) {
+    const day = await this.courtDayAvailability(userId, date);
+    const surface = day.surfaces.find((item) => item.courtSurfaceId === courtSurfaceId);
+    if (!surface) throw new NotFoundError("Không tìm thấy sân con thuộc quyền quản lý của bạn");
+    return surface;
   },
 
   /** Blocks free time on a sub-court, within its opening hours and not over already. */
@@ -989,10 +1037,10 @@ export const recipientService = {
         );
       }
       return tx.courtAvailabilityBlock.create({
-        data: { courtId, courtSurfaceId, blockDate: slot.date, startTime: slot.startTime, endTime: slot.endTime, reason: input.reason, status: "ACTIVE" }
+        data: { courtId, courtSurfaceId, blockDate: slot.date, startTime: slot.startTime, endTime: slot.endTime, reason: input.reason, status: "ACTIVE", createdByRole: "RECIPIENT" }
       });
     }, SERIALIZABLE);
-    realtimeService.toCourt(courtId, realtimeEvents.courtAvailabilityUpdated, { courtId });
+    announceCourtAvailability(courtId);
     return block;
   },
 
@@ -1000,8 +1048,10 @@ export const recipientService = {
     const courtId = await getManagedCourtId(userId);
     const block = await prisma.courtAvailabilityBlock.findFirst({ where: { id: blockId, courtId } });
     if (!block) throw new NotFoundError("Không tìm thấy lịch khoá này");
+    // As with a paused sub-court: what the partner blocked (maintenance, a holiday, a closure) waits for the partner.
+    if (block.createdByRole !== "RECIPIENT") throw new ForbiddenError("Lịch khoá này do đối tác tạo, chỉ đối tác mới gỡ được");
     const result = await prisma.courtAvailabilityBlock.update({ where: { id: blockId }, data: { status: "INACTIVE" } });
-    realtimeService.toCourt(courtId, realtimeEvents.courtAvailabilityUpdated, { courtId });
+    announceCourtAvailability(courtId);
     return result;
   },
 
@@ -1206,7 +1256,7 @@ export const recipientService = {
     let note = appendNote(booking.note, `Gia hạn +${minutes} phút (${policy.extensionPricePercent}% giá giờ): ${noteAmount(charge.amount)}`);
     if (movedTo) note = appendNote(note, `Chuyển sang ${movedTo} lúc ${vietnamNow().time}`);
 
-    return prisma.$transaction(async (tx) => {
+    const extended = await prisma.$transaction(async (tx) => {
       const taken = await slotTakenBy(tx, { courtId, courtSurfaceId: surfaceId, date: booking.bookingDate, ...window, excludeBookingId: booking.id });
       if (taken) {
         throw new ConflictError(
@@ -1239,6 +1289,8 @@ export const recipientService = {
       // Additional court time is collected at checkout.
       return tx.booking.findUniqueOrThrow({ where: { id: booking.id } });
     }, SERIALIZABLE);
+    announceCourtAvailability(courtId);
+    return extended;
   },
 
   /** What a walk-in costs and what is collected now, shown to staff before they take cash. Nothing is written. */
@@ -1276,6 +1328,7 @@ export const recipientService = {
       return { booking, payment, customer: summary };
     }, SERIALIZABLE).catch(walkInSerializationConflict);
     void notifyStockAlerts(alerts);
+    announceCourtAvailability(courtId);
     return result;
   },
 
@@ -1318,13 +1371,15 @@ export const recipientService = {
       return { bookings, payment, customer: summary };
     }, SERIALIZABLE).catch(walkInSerializationConflict);
     void notifyStockAlerts(alerts);
+    announceCourtAvailability(courtId);
 
     return { orderId, bookings, payment, customer };
   },
 
   /**
    * Each selected slot repeats weekly for `occurrences` weeks; weeks already taken are skipped. A transfer gets one
-   * BookingOrder and one QR for the whole series, made once the bookings exist since the amount depends on them.
+   * BookingOrder and one QR for the whole series. As for the other walk-ins, the QR is made before the transaction (the
+   * provider is slow) and its payment is written inside it, so a provider failure leaves no bookings without a QR.
    */
   async createRecurringWalkInBooking(userId: string, input: WalkInRequest & { slots: WalkInSession[]; occurrences: number }) {
     const courtId = await getManagedCourtId(userId);
@@ -1334,14 +1389,23 @@ export const recipientService = {
     const bookingIds = await Promise.all(plan.entries.map(() => nextPrefixedId("b", "seq_bookings")));
     const seriesIds = await Promise.all(input.slots.map(() => nextPrefixedId("bs", "seq_booking_series")));
     const orderId = plan.needsQr ? await nextPrefixedId("bo", "seq_booking_orders") : null;
+    const qr = plan.needsQr
+      ? await createWalkInQr(plan.collectNow, plan.wantsDeposit ? "Dat coc san dinh ky tai quay" : "Thanh toan dat san dinh ky tai quay")
+      : null;
     const skipped = [...plan.skipped];
 
     const alerts: StockAlert[] = [];
-    const { created, customer, series } = await prisma.$transaction(async (tx) => {
-      // Checked again inside the transaction: an occurrence booked since is skipped too, unless its cash was counted.
+    const { created, customer, series, payment } = await prisma.$transaction(async (tx) => {
+      // Checked again inside the transaction: an occurrence booked since is skipped too, unless money was fixed for it
+      // (the cash staff counted, or the QR's amount): then the series is made again with the new figure.
       const late = await walkInSlotProblems(tx, courtId, plan.entries);
-      if (late.size && plan.isCash) {
-        throw new ConflictError("Lịch vừa thay đổi nên số tiền mặt cần thu đã khác. Hãy tạo lại để xem số tiền mới.", "WALK_IN_CASH_MISMATCH");
+      if (late.size && (plan.isCash || plan.needsQr)) {
+        throw new ConflictError(
+          plan.isCash
+            ? "Lịch vừa thay đổi nên số tiền mặt cần thu đã khác. Hãy tạo lại để xem số tiền mới."
+            : "Lịch vừa thay đổi nên số tiền cần chuyển khoản đã khác. Hãy tạo lại để xem số tiền mới.",
+          plan.isCash ? "WALK_IN_CASH_MISMATCH" : "WALK_IN_BOOKING_CONFLICT"
+        );
       }
       const kept = plan.entries.filter((entry, index) => {
         const problem = late.get(index);
@@ -1385,18 +1449,17 @@ export const recipientService = {
         note: input.note,
         alerts
       });
-      return { created, customer: summary, series: templates.map((templateIndex) => ({ id: seriesIds[templateIndex] })) };
+      // Every planned week was kept (a late one is refused above), so the QR's amount is what these bookings collect.
+      const payment =
+        qr && orderId
+          ? await tx.payment.create({
+              data: walkInPaymentData(qr, { bookingId: created[0].id, bookingOrderId: orderId, userId: customer.id, amount: plan.collectNow, deposit: plan.wantsDeposit })
+            })
+          : null;
+      return { created, customer: summary, series: templates.map((templateIndex) => ({ id: seriesIds[templateIndex] })), payment };
     }, SERIALIZABLE).catch(walkInSerializationConflict);
     void notifyStockAlerts(alerts);
-
-    let payment = null;
-    if (orderId) {
-      const amount = created.reduce((sum, booking) => sum + Number(booking.depositAmount), 0);
-      const qr = await createWalkInQr(amount, plan.wantsDeposit ? "Dat coc san dinh ky tai quay" : "Thanh toan dat san dinh ky tai quay");
-      payment = await prisma.payment.create({
-        data: walkInPaymentData(qr, { bookingId: created[0].id, bookingOrderId: orderId, userId: created[0].userId, amount, deposit: plan.wantsDeposit })
-      });
-    }
+    announceCourtAvailability(courtId);
 
     return { series, created, skipped, payment, customer };
   },
@@ -1410,9 +1473,10 @@ export const recipientService = {
       });
     let payment = await find();
     if (!payment) throw new NotFoundError("Không tìm thấy thanh toán thuộc quyền quản lý của bạn");
-    // Same lazy expiry as paymentService.detail, so the counter sees an expired QR without waiting for the sweep.
+    // Same lazy expiry as paymentService.detail (payments/payment.expiry.ts), so the counter sees an expired QR
+    // without waiting for the sweep, and the freed slots show on every open schedule.
     if ((payment.status === "PENDING" || payment.status === "UNPAID") && payment.expiresAt.getTime() <= Date.now()) {
-      await paymentRepository.expirePendingPayment(payment.id);
+      await expireQrPayment(payment.id, courtId);
       payment = (await find()) ?? payment;
     }
 
@@ -1515,7 +1579,7 @@ export const recipientService = {
       realtimeService.toPartner(settlement.partnerId, realtimeEvents.walletUpdated, { partnerId: settlement.partnerId });
       realtimeService.toAdmin(realtimeEvents.walletUpdated, { partnerId: settlement.partnerId });
     }
-    realtimeService.toCourt(courtId, realtimeEvents.courtAvailabilityUpdated, { courtId });
+    announceCourtAvailability(courtId);
     return updated;
   }
 };

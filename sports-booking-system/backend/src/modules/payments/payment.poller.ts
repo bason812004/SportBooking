@@ -4,16 +4,18 @@ import { paymentRepository } from "./payment.repository.js";
 import { notifyRefundsOwed } from "./payment.service.js";
 import { realtimeService } from "../realtime/realtime.service.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
+import { announceCourtAvailability } from "../realtime/courtAvailability.js";
 import { invalidateWeeklyScheduleCache } from "../weekly-schedule/weeklySchedule.service.js";
 
 function releaseCourtSlots(courtId: string) {
   invalidateWeeklyScheduleCache(courtId);
-  realtimeService.toCourt(courtId, realtimeEvents.courtAvailabilityUpdated, { courtId });
+  announceCourtAvailability(courtId);
 }
 
 /**
  * Cancels bookings whose payment deadline passed. Before this ran, an unpaid booking was only
  * expired when its owner reopened the payment screen, and until then it kept the slot taken.
+ * The payment status reads expire an overdue QR the same way at once (payment.expiry.ts).
  */
 async function expireOverduePayments() {
   try {

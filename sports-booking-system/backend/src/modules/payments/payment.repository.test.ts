@@ -196,6 +196,37 @@ describe("payment.repository applyWebhook", () => {
     assert.equal(cancelCalledWithBookingId, "bk0001");
     assert.equal(createCalled, false);
     assert.deepEqual(voucherReleases, [["bk0001"]], "a failed payment gives the voucher use back");
+    // The money did arrive, so all of it is flagged for refund, in the same transaction that records it.
+    assert.deepEqual(result?.wrongAmountRefund, { amount: 199999, expectedAmount: 200000 });
+    assert.equal(adminEvents.length, 1);
+    assert.equal(adminEvents[0].type, "PAYMENT_LATE_REFUND");
+    assert.equal(adminEvents[0].sameTransaction, true);
+    assert.deepEqual(adminEvents[0].metadata, { paymentId: "pay0001", bookingIds: ["bk0001"], amount: 199999 });
+    assert.match(adminEvents[0].content, /199\.999đ.*200\.000đ.*Hãy hoàn 199\.999đ/);
+  });
+
+  it("a failure reported by the provider moves no money, so nothing is flagged for refund", async (t) => {
+    const paymentRepository = await loadRepository(t, {
+      payment: {
+        findUnique: async () => basePayment({ amount: 200000 }),
+        update: async ({ data }: any) => ({ ...basePayment(), ...data })
+      },
+      paymentTransaction: { findUnique: async () => null, create: async () => ({}) },
+      booking: { updateMany: async () => ({ count: 1 }) }
+    });
+
+    const result = await paymentRepository.applyWebhook({
+      provider: "sepay",
+      externalOrderId: "ORDER-1",
+      externalTransactionId: "TX3-FAILED",
+      status: "FAILED",
+      amount: 200000,
+      rawPayload: {}
+    });
+
+    assert.equal(result?.payment.status, "FAILED");
+    assert.equal((result as any)?.wrongAmountRefund, null);
+    assert.equal(adminEvents.length, 0);
   });
 
   it("settles every booking in a multi-booking order, not just the first", async (t) => {
@@ -331,7 +362,10 @@ describe("payment.repository applyWebhook for bookings cancelled before the mone
     assert.deepEqual(voucherReleases, [["bk0001"]]);
     assert.ok(!writes.some((args) => args.data.paymentStatus === "PAID"));
     assert.equal(result.cancelledRefund, null);
-    assert.equal(adminEvents.length, 0);
+    // The wrong amount that came is refunded whole, for every day of the order.
+    assert.deepEqual(result.wrongAmountRefund, { amount: 150000, expectedAmount: 200000 });
+    assert.equal(adminEvents.length, 1);
+    assert.deepEqual(adminEvents[0].metadata, { paymentId: "pay0001", bookingIds: ["bk0001", "bk0002"], amount: 150000 });
   });
 });
 

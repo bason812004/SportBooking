@@ -5,9 +5,10 @@ Website quan ly va dat san the thao truc tuyen, tach rieng frontend React/Vite v
 ## Cong nghe
 
 - Frontend: ReactJS, Vite, TypeScript, Tailwind CSS, React Router DOM, Axios, React Hook Form, Zod, TanStack Query, Sonner, Chart.js (react-chartjs-2).
-- Backend: Node.js, Express.js, TypeScript, Prisma ORM, PostgreSQL, JWT, bcryptjs, Zod, Multer, Supabase Storage SDK, Swagger/OpenAPI.
+- Backend: Node.js, Express.js, TypeScript, Prisma ORM, PostgreSQL, JWT, bcryptjs, Zod, Multer, Cloudinary SDK, Swagger/OpenAPI.
 - Database: Supabase PostgreSQL.
-- Deploy goi y: Vercel cho frontend, Render/Railway cho backend, Supabase cho database/storage.
+- Luu anh/video/giay to: Cloudinary.
+- Deploy goi y: Vercel cho frontend, Render/Railway cho backend, Supabase cho database, Cloudinary cho file tai len.
 
 ## Cau truc
 
@@ -84,9 +85,10 @@ DATABASE_URL=postgresql://...
 JWT_SECRET=change-this-to-a-long-random-secret
 JWT_EXPIRES_IN=7d
 BCRYPT_SALT_ROUNDS=10
-SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
-SUPABASE_STORAGE_BUCKET=court-images
+CLOUDINARY_CLOUD_NAME=your-cloud-name
+CLOUDINARY_API_KEY=your-api-key
+CLOUDINARY_API_SECRET=your-api-secret
+CLOUDINARY_FOLDER=sports-booking
 FRONTEND_URL=http://localhost:5173
 ```
 
@@ -120,7 +122,7 @@ Frontend mac dinh chay tai `http://localhost:5173` va goi backend `http://localh
 - Dynamic Pricing: `dynamic_pricing_rules`, `court_base_prices`, `GET /api/courts/:courtId/dynamic-price`, partner CRUD tai `/api/partner/dynamic-pricing/rules`.
 - Demand Prediction: rule-based demand scoring, `demand_predictions`, `demand_features`, public API `/api/courts/:courtId/demand-prediction`, partner overview tai `/api/partner/demand-prediction/*`.
 - Voucher Engine: claim, user vouchers, apply voucher, partner CRUD, admin disable.
-- Tournament Platform: public registration, partner management, registration approval/rejection, admin pending approval.
+- Tournament Platform: public registration, partner management, registration approval/rejection (`/api/partner/tournaments/:id/registrations`, `/api/partner/tournaments/registrations/:id/approve|reject`), admin pending approval. `DELETE /api/partner/tournaments/:id` la huy giai: giu ban ghi CANCELLED va bao nguoi da dang ky; giai bi tu choi sua lai thi tu gui duyet lai.
 - Bao cao kinh doanh: partner `/api/partner/report/*`, admin `/api/admin/report/*` (doc so quyet toan, cung so voi Vi va Doanh thu).
 
 ## API chinh
@@ -182,7 +184,7 @@ Backend Render/Railway:
 - `DATABASE_URL is required`: chua tao file backend `.env`.
 - Login sample fail: chua chay `database/supabase_schema.sql` hoac database khong co seed.
 - CORS fail: `FRONTEND_URL` backend khong khop domain frontend.
-- Upload anh fail: chua tao bucket Supabase Storage hoac thieu service role key.
+- Upload anh fail ("Chua cau hinh Cloudinary"): thieu `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` hoac `CLOUDINARY_API_SECRET`.
 
 ## Migration hoa hong
 

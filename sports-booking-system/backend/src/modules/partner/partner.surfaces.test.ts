@@ -21,7 +21,8 @@ mock.module("../auth/auth.security.js", { namedExports: { hashPassword: async ()
 mock.module("../auth/auth.repository.js", { namedExports: { authRepository: {} } });
 mock.module("../auth/auth.service.js", { namedExports: { authService: {} } });
 mock.module("../email/email.service.js", { namedExports: { emailService: {} } });
-mock.module("../realtime/realtime.service.js", { namedExports: { realtimeService: { toCourt: () => { emitted++; } } } });
+// One availability announcement (realtime/courtAvailability.ts) per change, counted by its court-room event.
+mock.module("../realtime/realtime.service.js", { namedExports: { realtimeService: { toCourt: (_courtId: string, event: string) => { if (event === "court:availability-updated") emitted++; }, toPublic: () => {} } } });
 mock.module("./partner.repository.js", { namedExports: { partnerRepository: {
   profileByUser: async () => ({ id: "p1" }),
   courtByPartner: async (courtId: string, partnerId: string) => {

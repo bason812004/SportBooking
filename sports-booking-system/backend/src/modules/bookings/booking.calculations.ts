@@ -141,6 +141,25 @@ export function cancelledBeforePaymentRefundAdminEvent(paymentId: string, bookin
   };
 }
 
+/**
+ * Admin notice for money that did not match its payment's amount (the QR carries the exact amount, so the customer
+ * changed it or transferred by hand): the payment failed and its bookings were cancelled, so all of it is refunded.
+ */
+export function wrongAmountRefundAdminEvent(
+  paymentId: string,
+  bookings: Array<{ id: string; bookingCode: string }>,
+  amount: number,
+  expectedAmount: number
+) {
+  const vnd = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)}đ`;
+  return {
+    title: "Cần hoàn tiền một khoản chuyển sai số tiền",
+    content: `Khách đã chuyển ${vnd(amount)} cho đơn ${bookings.map((booking) => booking.bookingCode).join(", ")}, trong khi số tiền cần thanh toán là ${vnd(expectedAmount)}, nên thanh toán không được ghi nhận và đơn đã bị huỷ. Hãy hoàn ${vnd(amount)} cho khách rồi cập nhật đơn sang Đã hoàn tiền.`,
+    type: "PAYMENT_LATE_REFUND",
+    metadata: { paymentId, bookingIds: bookings.map((booking) => booking.id), amount }
+  };
+}
+
 /** A customer who cancels at least this long before the booking starts gets back everything paid online for it. */
 export const CUSTOMER_REFUND_NOTICE_MS = 24 * 60 * 60 * 1000;
 

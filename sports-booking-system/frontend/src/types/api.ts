@@ -1281,6 +1281,8 @@ export type WeeklyScheduleSlot = {
   customerName?: string | null;
   customerPhone?: string | null;
   blockId?: string | null;
+  /** Who made the block: staff lift only their own, the partner's waits for the partner. */
+  blockedBy?: "RECIPIENT" | "PARTNER" | null;
 };
 
 export type WeeklyScheduleDay = {

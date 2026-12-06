@@ -63,7 +63,7 @@ cầu chờ admin).
 - Deploy dùng project Supabase hiện có, đã chạy tới migration `41_cancellation_fee_commission.sql`: không cần chạy SQL.
 - Database mới: làm theo `database/README.md` (`00_schema_tables.sql` rồi các migration sau đó). Không dùng
   `database/supabase_schema.sql`: file này đã cũ, thiếu nhiều bảng hiện dùng.
-- Storage bucket `court-images` nếu dùng Supabase Storage.
+- Không cần Supabase Storage: ảnh, video và giấy tờ đều lưu trên Cloudinary.
 
 ## 5. Sau khi deploy
 

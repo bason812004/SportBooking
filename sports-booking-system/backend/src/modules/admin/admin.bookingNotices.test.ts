@@ -82,7 +82,7 @@ describe("an admin's change to a booking", () => {
     assert.match(notices[0].content, /Quản trị viên đã huỷ đơn BK-1 \(10\/01 18:00-19:00\) tại Sân Hoàng La\. Lý do: Sân ngập nước\. Số tiền 200\.000đ/);
     assert.match(notices[1].content, /"Đã huỷ"\. Lý do: Sân ngập nước\./);
     assert.deepEqual(notices[0].metadata, { bookingId: "b1", courtId: "c1" });
-    assert.deepEqual(realtime, [["c1", "court:availability-updated", { courtId: "c1" }]]);
+    assert.deepEqual(realtime, [["c1", "court:availability-updated", { courtId: "c1" }], ["c1", "court:availability:updated", { courtId: "c1" }]]);
   });
 
   it("tells the customer about a no-show and the partner about the status", async () => {

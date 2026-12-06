@@ -131,7 +131,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** A booking ending at midnight is stored with end_time 00:00. */
 const MIDNIGHT = new Date("1970-01-01T00:00:00.000Z");
 /** Not a booking anyone will play: refused, cancelled, or a QR hold that was never paid. */
-const NOT_BOOKED: BookingStatus[] = ["CANCELLED", "REJECTED", "EXPIRED", "PENDING_PAYMENT"];
+export const NOT_BOOKED: BookingStatus[] = ["CANCELLED", "REJECTED", "EXPIRED", "PENDING_PAYMENT"];
 /** Open bookings the venue may still serve (sell services to, check in, finish). */
 const OPEN_FOR_SERVICE: BookingStatus[] = ["PENDING", "CONFIRMED", "DEPOSIT_PAID", "IN_PROGRESS", "CHECKOUT_PENDING"];
 /** Checked in and not yet checked out: still at the venue whatever the clock says. */
@@ -148,6 +148,15 @@ export function servingClauses(date: Date, time: Date): Prisma.BookingWhereInput
     { bookingDate: { gte: new Date(date.getTime() - DAY_MS), lte: date } },
     { OR: [{ bookingDate: { lt: date } }, { bookingDate: date, startTime: { lte: time } }] },
     { OR: [{ bookingStatus: { in: CHECKED_IN } }, { bookingDate: date, OR: [{ endTime: { gt: time } }, { endTime: MIDNIGHT }] }] }
+  ];
+}
+
+/** The bookings list's search box: booking code, customer name or phone. */
+export function bookingSearchClauses(search: string): Prisma.BookingWhereInput[] {
+  return [
+    { bookingCode: { contains: search, mode: "insensitive" } },
+    { user: { fullName: { contains: search, mode: "insensitive" } } },
+    { user: { phone: { contains: search, mode: "insensitive" } } }
   ];
 }
 
@@ -466,13 +475,7 @@ export const partnerRepository = {
         filters.fromDate || filters.toDate
           ? { gte: filters.fromDate, lte: filters.toDate }
           : undefined,
-      OR: filters.search
-        ? [
-            { bookingCode: { contains: filters.search, mode: "insensitive" } },
-            { user: { fullName: { contains: filters.search, mode: "insensitive" } } },
-            { user: { phone: { contains: filters.search, mode: "insensitive" } } }
-          ]
-        : undefined,
+      OR: filters.search ? bookingSearchClauses(filters.search) : undefined,
       AND: filters.servingAt ? servingClauses(filters.servingAt.date, filters.servingAt.time) : undefined
     };
   },

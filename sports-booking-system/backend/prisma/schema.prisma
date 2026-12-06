@@ -554,6 +554,8 @@ model CourtAvailabilityBlock {
   endTime        DateTime                @map("end_time") @db.Time(6)
   reason         String?
   status         AvailabilityBlockStatus @default(ACTIVE)
+  /// PARTNER or RECIPIENT; staff may lift only their own blocks (database/42_availability_block_creator.sql).
+  createdByRole  String?                 @map("created_by_role") @db.VarChar(20)
   createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   courtSurfaceId String?                 @map("court_surface_id") @db.VarChar(20)

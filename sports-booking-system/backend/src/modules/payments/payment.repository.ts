@@ -1,7 +1,7 @@
 import { Prisma, type BookingStatus } from "@prisma/client";
 import { prisma } from "../../config/db.js";
 import { settlementService } from "../settlements/settlement.service.js";
-import { cancelledBeforePaymentRefundAdminEvent, latePaymentRefundAdminEvent } from "../bookings/booking.calculations.js";
+import { cancelledBeforePaymentRefundAdminEvent, latePaymentRefundAdminEvent, wrongAmountRefundAdminEvent } from "../bookings/booking.calculations.js";
 import { enqueueAdminEvent } from "../notifications/notificationOutbox.repository.js";
 import { voucherRepository } from "../vouchers/voucher.repository.js";
 
@@ -206,6 +206,14 @@ export const paymentRepository = {
         await enqueueAdminEvent(tx, cancelledBeforePaymentRefundAdminEvent(updatedPayment.id, released, releasedAmount));
         console.log(`[applyWebhook] Payment ${payment.id}: ${released.length} booking(s) cancelled before the money came; ${releasedAmount} to refund.`);
       }
+      // The provider took money, but not the amount asked for: the payment failed and its bookings were cancelled,
+      // so all of it goes back. Queued in this transaction, so the admin notice exists exactly when the money is recorded.
+      const expectedAmount = Number(payment.amount);
+      const wrongAmountRefund = !paid && input.status === "PAID" && input.amount > 0 ? { amount: input.amount, expectedAmount } : null;
+      if (wrongAmountRefund) {
+        await enqueueAdminEvent(tx, wrongAmountRefundAdminEvent(updatedPayment.id, coveredBookings, input.amount, expectedAmount));
+        console.log(`[applyWebhook] Payment ${payment.id} received ${input.amount} instead of ${expectedAmount}; bookings cancelled, refund needed.`);
+      }
 
       return {
         payment: updatedPayment,
@@ -213,7 +221,8 @@ export const paymentRepository = {
         settlement: settlements[0] ?? null,
         settlements,
         bookings: coveredBookings,
-        cancelledRefund: released.length ? { amount: releasedAmount, bookings: released, confirmedCount: coveredBookings.length - released.length } : null
+        cancelledRefund: released.length ? { amount: releasedAmount, bookings: released, confirmedCount: coveredBookings.length - released.length } : null,
+        wrongAmountRefund
       };
     }, { timeout: 15000, maxWait: 10000 });
   },

@@ -16,7 +16,7 @@ export type RecipientDashboard = {
     bookingStatus: string;
     user: {
       fullName: string;
-      email: string;
+      phone: string | null;
     };
   }>;
 };
@@ -98,6 +98,8 @@ export type RecipientSurfaceAvailabilitySlot = {
   customerPhone?: string | null;
   blockId?: string | null;
   reason?: string | null;
+  /** Who made the block: staff lift only their own, the partner's waits for the partner. */
+  blockedBy?: "RECIPIENT" | "PARTNER" | null;
 };
 
 export type RecipientSurfaceAvailability = {
@@ -107,6 +109,12 @@ export type RecipientSurfaceAvailability = {
   closingTime: string;
   slotDurationMinutes: number;
   slots: RecipientSurfaceAvailabilitySlot[];
+};
+
+/** Every sub-court's grid for one day, in one answer (each entry as `surfaceAvailability` gives it). */
+export type RecipientCourtDayAvailability = {
+  date: string;
+  surfaces: RecipientSurfaceAvailability[];
 };
 
 export type RecipientCalendarBooking = {
@@ -289,6 +297,10 @@ export const recipientApi = {
     page?: number;
     limit?: number;
     status?: string;
+    /** "true": only bookings being played now (the server's clock), whatever the dates. */
+    serving?: "true";
+    /** Booking code, customer name or phone. */
+    search?: string;
     fromDate?: string;
     toDate?: string;
     sortBy?: string;
@@ -342,6 +354,11 @@ export const recipientApi = {
   },
   async updateCourtSurfaceStatus(id: string, status: "ACTIVE" | "INACTIVE") {
     const { data } = await api.put<ApiResponse<RecipientCourtSurface & { notifiedBookings: number }>>(`/recipient/court-surfaces/${id}/status`, { status });
+    return data.data;
+  },
+
+  async courtDayAvailability(date: string) {
+    const { data } = await api.get<ApiResponse<RecipientCourtDayAvailability>>("/recipient/court-surfaces/availability", { params: { date } });
     return data.data;
   },
 
