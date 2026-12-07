@@ -71,16 +71,21 @@ const envSchema = z.object({
   BOOKING_OVERDUE_INTERVAL_MS: z.coerce.number().int().positive().default(900_000)
 });
 
-export const env = envSchema.parse(process.env);
+// Treat empty env strings (common when leaving optional fields blank in Vercel/Render UI) as unset.
+const normalizedRawEnv = Object.fromEntries(
+  Object.entries(process.env).map(([key, value]) => [key, typeof value === "string" && value.trim() === "" ? undefined : value])
+);
+
+export const env = envSchema.parse(normalizedRawEnv);
 
 // A deployed server refuses to start on development settings (docs/DEPLOYMENT.md).
-if (deployedWithoutProductionMode(process.env)) {
+if (deployedWithoutProductionMode(normalizedRawEnv)) {
   throw new Error(
     "NODE_ENV=production is required on a hosted server: development mode lets customers mark payments paid (dev-complete) and accepts any CORS origin."
   );
 }
 if (env.NODE_ENV === "production") {
-  const missing = missingProductionSettings(process.env);
+  const missing = missingProductionSettings(normalizedRawEnv);
   if (missing.length) {
     throw new Error(`Missing production settings: ${missing.join(", ")}. See docs/DEPLOYMENT.md.`);
   }
