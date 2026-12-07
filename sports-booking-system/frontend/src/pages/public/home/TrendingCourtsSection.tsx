@@ -26,7 +26,7 @@ export function TrendingCourtsSection() {
     return (
       <SectionShell eyebrow="Trending courts" title="Top sân được đặt nhiều nhất tuần này" description="Những sân có tốc độ lấp đầy cao, lịch đẹp và được người chơi đánh giá tốt.">
         <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-slate-500">
-          Chưa có sân nào trong cơ sở dữ liệu.
+          Hiện chưa có sân nào để hiển thị.
         </p>
       </SectionShell>
     );

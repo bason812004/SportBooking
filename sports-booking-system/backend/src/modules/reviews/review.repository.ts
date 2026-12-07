@@ -96,6 +96,8 @@ export type ReviewRow = {
   courtId: string;
   rating: number;
   comment: string | null;
+  isEdited?: boolean;
+  verified?: boolean;
   displayStatus: string;
   createdAt: Date;
   updatedAt: Date;
@@ -111,6 +113,7 @@ const selectReview = `
     r.rating,
     r.comment,
     r.is_edited as "isEdited",
+    (r.booking_id is not null) as "verified",
     r.display_status::text as "displayStatus",
     r.created_at as "createdAt",
     r.updated_at as "updatedAt",

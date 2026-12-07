@@ -4,8 +4,8 @@ import { ArrowRight, Flame, LocateFixed, Navigation, RefreshCw, ShieldAlert, Sta
 import { useCourts } from "../../../features/courts/hooks/useCourts";
 import { useUserLocation } from "../../../features/courts/hooks/useUserLocation";
 import { courtArea } from "../../../lib/format";
+import { resolveCourtCoverImage } from "../../../lib/courtImages";
 import type { Court } from "../../../types/api";
-import { courtImageFallbacks } from "./homeData";
 import { CourtCard } from "./CourtCard";
 import { Reveal, SectionShell, SkeletonCard } from "./homeUtils";
 
@@ -24,11 +24,11 @@ function formatCourtPrice(minPrice: number | null | undefined): string {
   return "Xem bảng giá";
 }
 
-function toCardProps(court: Court, index: number, showDistance: boolean) {
+function toCardProps(court: Court, showDistance: boolean) {
   return {
     id: court.id,
     name: court.name,
-    image: court.images?.[0]?.imageUrl || courtImageFallbacks[index % courtImageFallbacks.length],
+    image: resolveCourtCoverImage(court),
     area: courtArea(court),
     sportLabel: court.category?.name,
     distance:
@@ -225,7 +225,7 @@ export function CourtDiscoverySection() {
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {activeItems.map((court, index) => (
             <Reveal key={`${tab}-${court.id}`} delay={index * 0.03}>
-              <CourtCard {...toCardProps(court, index, tab === "nearby" && hasLocation)} />
+              <CourtCard {...toCardProps(court, tab === "nearby" && hasLocation)} />
             </Reveal>
           ))}
         </div>

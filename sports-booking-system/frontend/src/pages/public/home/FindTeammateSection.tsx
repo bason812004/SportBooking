@@ -23,7 +23,7 @@ export function FindTeammateSection() {
     return (
       <SectionShell eyebrow="Tìm đồng đội" title="Biến website đặt sân thành cộng đồng thể thao" description="Người chơi có thể tìm bạn, tìm đội, tuyển thủ môn hoặc ghép cặp trước giờ ra sân." className="bg-[#f8fafc]">
         <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-slate-500">
-          Chưa có bài đăng tìm đồng đội nào trong cơ sở dữ liệu.
+          Hiện chưa có bài đăng tìm đồng đội nào.
         </p>
       </SectionShell>
     );

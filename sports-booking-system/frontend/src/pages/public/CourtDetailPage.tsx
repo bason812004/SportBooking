@@ -30,7 +30,7 @@ import { InteractiveMap } from "./detail/InteractiveMap";
 import { CourtSectionNav } from "./detail/CourtSectionNav";
 import { DetailSection } from "./detail/detailUtils";
 import { CourtDetailBookingSidePanel } from "./detail/CourtDetailBookingSidePanel";
-import { detailImages } from "./detail/detailData";
+import { getSportFallbackImages, resolveCourtGalleryImages } from "../../lib/courtImages";
 import { useBookingContext } from "../../context/BookingContext";
 
 function getDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number) {
@@ -169,7 +169,9 @@ export function CourtDetailPage() {
 
   const view = useMemo(() => {
     const data = court.data;
-    const images = data?.images?.length ? data.images.map((item) => item.imageUrl) : detailImages;
+    const sportHint = [data?.category?.slug, data?.category?.name, data?.name].filter(Boolean).join(" ");
+    const images = resolveCourtGalleryImages(data);
+    const fallbackImages = getSportFallbackImages(sportHint, data?.id ?? id);
     return {
       id: data?.id ?? id ?? "fallback",
       name: data?.name ?? "Sân thể thao",
@@ -182,7 +184,9 @@ export function CourtDetailPage() {
       rating: data?.averageRating ?? 0,
       reviewCount: data?.reviewCount ?? data?.reviews?.length ?? 0,
       bookingCount: data?.reviewCount ?? data?.reviews?.length ?? 0,
-      images
+      surfaceCount: data?.surfaces?.length ?? data?.courtCount ?? 1,
+      images,
+      fallbackImages
     };
   }, [court.data, id]);
 
@@ -202,7 +206,7 @@ export function CourtDetailPage() {
         selectedSlots={bookingState.selectedSlots}
       />
       <div className="mx-auto max-w-[1600px] space-y-6 px-4 py-6">
-        <HeroGallery images={view.images} />
+        <HeroGallery images={view.images} courtName={view.name} fallbackImages={view.fallbackImages} />
         <CourtInfo
           name={view.name}
           category={view.category}
@@ -279,6 +283,9 @@ export function CourtDetailPage() {
               <QuickStats
                 price={view.price ? `${view.price.toLocaleString("vi-VN")}đ/giờ` : "Chưa cập nhật"}
                 rating={view.rating}
+                reviewCount={view.reviewCount}
+                openingHours={view.openingHours}
+                surfaceCount={view.surfaceCount}
               />
             </section>
             <section id="ban-do" className="scroll-mt-28">
@@ -287,7 +294,7 @@ export function CourtDetailPage() {
             <section id="lich-san" className="scroll-mt-28">
               <DetailSection
                 title="Lịch đặt sân trong tuần"
-                description="Chọn một hoặc nhiều khung giờ còn trống. Giá, dynamic pricing và demand prediction được lấy trực tiếp từ backend."
+                description="Chọn một hoặc nhiều khung giờ còn trống để đặt lịch ngay."
               >
                 {/* Sub-Court (Sân con) Selector */}
                 {surfaces && surfaces.length > 0 && (
@@ -367,7 +374,7 @@ export function CourtDetailPage() {
             <section id="san-gan-day" className="scroll-mt-28">
               <NearbyCourts
                 courts={court.data?.nearbyCourts ?? []}
-                description="Danh sách lấy từ API chi tiết sân, ưu tiên các sân công khai cùng quận và cùng thành phố."
+                description="Gợi ý các sân thể thao khác gần khu vực này."
               />
             </section>
           </main>

@@ -69,7 +69,7 @@ export function NearbyCourtsSection() {
       </div>
       {!displayItems ? (
         <p className="mt-5 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-slate-500">
-          Chưa có sân nào trong cơ sở dữ liệu.
+          Hiện chưa có sân nào để hiển thị.
         </p>
       ) : (
         <div className="mt-5 grid gap-5 md:grid-cols-2 xl:grid-cols-4">

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight, MapPin, Star } from "lucide-react";
 import { useCourts } from "../../../features/courts/hooks/useCourts";
 import { courtAddress, courtArea } from "../../../lib/format";
-import { courtImageFallbacks } from "./homeData";
+import { resolveCourtCoverImage } from "../../../lib/courtImages";
 import { Reveal, SectionShell } from "./homeUtils";
 
 export function MapSection() {
@@ -55,7 +55,7 @@ export function MapSection() {
               Danh sách sân theo khu vực đang được cập nhật.
             </div>
           ) : (
-            items.map((court, index) => {
+            items.map((court) => {
               const isSelected = activeCourt?.id === court.id;
               const priceLabel =
                 court.minPrice && Number(court.minPrice) > 0
@@ -81,7 +81,7 @@ export function MapSection() {
                   }`}
                 >
                   <img
-                    src={court.images?.[0]?.imageUrl || courtImageFallbacks[index % courtImageFallbacks.length]}
+                    src={resolveCourtCoverImage(court)}
                     alt={court.name}
                     loading="lazy"
                     decoding="async"

@@ -1,24 +1,17 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, CalendarCheck, Clock3, MapPin, Star } from "lucide-react";
 import type { Court } from "../../../types/api";
 import { courtArea, formatCurrency, timeText } from "../../../lib/format";
+import { getSportFallbackImages, resolveCourtCoverImage } from "../../../lib/courtImages";
 import { DetailSection } from "./detailUtils";
-
-const FALLBACK_IMAGES = [
-  "https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?auto=format&fit=crop&w=900&q=80",
-  "https://images.unsplash.com/photo-1622279457486-62dcc4a431d6?auto=format&fit=crop&w=900&q=80",
-  "https://images.unsplash.com/photo-1579952363873-27f3bade9f55?auto=format&fit=crop&w=900&q=80",
-  "https://images.unsplash.com/photo-1526232761682-d26e03ac148e?auto=format&fit=crop&w=900&q=80",
-  "https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=900&q=80",
-  "https://images.unsplash.com/photo-1554068865-24cecd4e34b8?auto=format&fit=crop&w=900&q=80"
-];
 
 export function SimilarCourts({ courts }: { courts: Court[] }) {
   return (
     <NearbyCourts
       courts={courts}
       title="Sân tương tự"
-      description="Các sân công khai cùng khu vực, ưu tiên cùng quận và cùng thành phố."
+      description="Gợi ý các sân thể thao cùng khu vực."
     />
   );
 }
@@ -36,8 +29,8 @@ export function NearbyCourts({
     <DetailSection title={title} description={description}>
       {courts.length ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {courts.slice(0, 6).map((court, index) => (
-            <CourtMini key={court.id} court={court} fallbackImage={FALLBACK_IMAGES[index % FALLBACK_IMAGES.length]} />
+          {courts.slice(0, 6).map((court) => (
+            <CourtMini key={court.id} court={court} />
           ))}
         </div>
       ) : (
@@ -50,8 +43,10 @@ export function NearbyCourts({
   );
 }
 
-function CourtMini({ court, fallbackImage }: { court: Court; fallbackImage: string }) {
-  const image = court.images?.[0]?.imageUrl || fallbackImage;
+function CourtMini({ court }: { court: Court }) {
+  const initialImage = resolveCourtCoverImage(court);
+  const sportFallback = getSportFallbackImages([court.category?.slug, court.category?.name, court.name].filter(Boolean).join(" "), court.id)[0];
+  const [imgSrc, setImgSrc] = useState(initialImage);
   const price = Number(court.minPrice ?? 0);
   const address = courtArea(court) || court.address || "Đang cập nhật địa chỉ";
   const opening = `${timeText(court.openingTime)} - ${timeText(court.closingTime)}`;
@@ -60,7 +55,15 @@ function CourtMini({ court, fallbackImage }: { court: Court; fallbackImage: stri
     <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg">
       <Link to={`/courts/${court.id}`} className="block">
         <div className="relative h-40 overflow-hidden bg-slate-100">
-          <img src={image} alt={court.name} loading="lazy" className="h-full w-full object-cover transition duration-300 hover:scale-105" />
+          <img
+            src={imgSrc}
+            alt={court.name}
+            loading="lazy"
+            onError={() => {
+              if (imgSrc !== sportFallback) setImgSrc(sportFallback);
+            }}
+            className="h-full w-full object-cover transition duration-300 hover:scale-105"
+          />
           {court.distanceKm != null && (
             <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-xs font-black text-emerald-700 shadow-sm">
               {court.distanceKm.toFixed(1)} km

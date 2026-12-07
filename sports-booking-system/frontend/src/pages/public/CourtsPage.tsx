@@ -13,6 +13,7 @@ import { PaginationSection } from "./search/PaginationSection";
 import type { SearchCourtItem } from "./search/CourtCard";
 import { UserLocationBadge } from "../../components/common/UserLocationBadge";
 import { courtAddress } from "../../lib/format";
+import { resolveCourtCoverImage, resolveCourtGalleryImages } from "../../lib/courtImages";
 
 const PAGE_SIZE = 8;
 
@@ -91,10 +92,10 @@ export function CourtsPage() {
       reviews: court.reviewCount ?? 0,
       bookings: court.reviewCount ?? 0,
       badge: "",
-      status: "Xem chi tiết để chọn lịch sân thật",
+      status: "Xem chi tiết để chọn khung giờ trống",
       occupancy: 0,
-      image: court.images?.[0]?.imageUrl,
-      gallery: (court.images ?? []).slice(1, 3).map((item) => item.imageUrl),
+      image: resolveCourtCoverImage(court),
+      gallery: resolveCourtGalleryImages(court).slice(1, 3),
       slots: [],
       amenities: court.amenities?.map((item) => item.name) ?? [],
       lat: court.latitude,

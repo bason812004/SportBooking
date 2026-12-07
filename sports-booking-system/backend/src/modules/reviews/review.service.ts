@@ -17,16 +17,47 @@ async function customerContact(userId: string) {
   return user?.fullName ?? "Khach hang";
 }
 
-const NOT_PLAYED = "Bạn cần hoàn thành một lượt đặt sân tại đây để đánh giá";
-const ALL_REVIEWED = "Bạn đã đánh giá tất cả các lượt chơi của mình tại sân này";
+const ALREADY_REVIEWED = "Bạn đã đánh giá sân này rồi. Bạn có thể chỉnh sửa đánh giá của mình bên dưới";
 
-/** Why the customer cannot review the court now; the booking the review would go with when they can. */
-async function reviewTarget(userId: string, courtId: string, bookingId?: string | null) {
-  const booking = await reviewRepository.reviewableBooking(userId, courtId, bookingId);
-  if (booking) return { booking, reason: null };
-  if (bookingId) return { booking: null, reason: "Chỉ đánh giá được đơn đã hoàn thành của bạn tại sân này, mỗi đơn một lần" };
-  const played = await reviewRepository.completedBookingCount(userId, courtId);
-  return { booking: null, reason: played ? ALL_REVIEWED : NOT_PLAYED };
+/**
+ * Google Maps-style review target:
+ * - If a specific bookingId is passed, it must be the customer's completed, unreviewed booking at that court.
+ * - Otherwise, if the customer has an unreviewed completed booking, attach it automatically (verified review).
+ * - If not, allow a direct review without a booking (bookingId = null), capped at one review per user per court
+ *   unless they later complete another booking.
+ */
+async function resolveReviewTarget(userId: string, courtId: string, bookingId?: string | null) {
+  if (bookingId) {
+    const booking = await reviewRepository.reviewableBooking(userId, courtId, bookingId);
+    if (!booking) {
+      return {
+        canReview: false as const,
+        booking: null,
+        existingReviewId: null,
+        reason: "Chỉ gắn được đơn đã hoàn thành của bạn tại sân này, mỗi đơn một lần",
+        conflict: false
+      };
+    }
+    return { canReview: true as const, booking, existingReviewId: null, reason: null, conflict: false };
+  }
+
+  const booking = await reviewRepository.reviewableBooking(userId, courtId);
+  if (booking) {
+    return { canReview: true as const, booking, existingReviewId: null, reason: null, conflict: false };
+  }
+
+  const existing = await reviewRepository.latestByUserCourt(userId, courtId);
+  if (existing.length > 0) {
+    return {
+      canReview: false as const,
+      booking: null,
+      existingReviewId: existing[0].id,
+      reason: ALREADY_REVIEWED,
+      conflict: true
+    };
+  }
+
+  return { canReview: true as const, booking: null, existingReviewId: null, reason: null, conflict: false };
 }
 
 export const reviewService = {
@@ -34,26 +65,36 @@ export const reviewService = {
     return reviewRepository.byCourt(courtId);
   },
 
-  /** What the court page shows above the review form: only customers who completed a booking there may review. */
+  /** Any signed-in customer may review a public court directly (like Google Maps), without needing a prior booking. */
   async eligibility(userId: string, role: string, courtId: string) {
-    if (role !== "USER") return { canReview: false, reason: "Chỉ khách hàng đã chơi tại sân mới đánh giá được" };
-    const { booking, reason } = await reviewTarget(userId, courtId);
-    return booking ? { canReview: true, reason: null, booking } : { canReview: false, reason };
+    if (role !== "USER") {
+      return { canReview: false, reason: "Chỉ tài khoản khách hàng mới có thể gửi đánh giá sân", booking: null, existingReviewId: null };
+    }
+    const target = await resolveReviewTarget(userId, courtId);
+    return {
+      canReview: target.canReview,
+      reason: target.reason,
+      booking: target.booking ?? undefined,
+      existingReviewId: target.existingReviewId
+    };
   },
 
   async create(userId: string, input: CreateReviewBody) {
     const court = await courtRepository.findPublicById(input.courtId);
     if (!court) throw new NotFoundError("Không tìm thấy sân hoặc sân chưa được duyệt");
 
-    const { booking, reason } = await reviewTarget(userId, input.courtId, input.bookingId);
-    if (!booking) throw new ValidationError(reason ?? NOT_PLAYED);
+    const target = await resolveReviewTarget(userId, input.courtId, input.bookingId);
+    if (!target.canReview) {
+      if (target.conflict) throw new ConflictError(target.reason ?? ALREADY_REVIEWED, "REVIEW_EXISTS");
+      throw new ValidationError(target.reason ?? "Không thể gửi đánh giá cho sân này");
+    }
 
     let created;
     try {
       [created] = await reviewRepository.create({
         userId,
         courtId: input.courtId,
-        bookingId: booking.id,
+        bookingId: target.booking?.id ?? null,
         rating: input.rating,
         comment: input.comment || null
       });

@@ -102,6 +102,7 @@ export type Court = {
     createdAt: string;
     updatedAt?: string;
     isEdited?: boolean;
+    verified?: boolean;
     user: { id: string; fullName: string; avatarUrl?: string | null };
     /** The court owner's public reply. */
     reply?: { content: string; repliedAt: string; businessName: string | null } | null;
@@ -604,7 +605,8 @@ export type AdminReviewStats = {
 export type ReviewEligibility = {
   canReview: boolean;
   reason: string | null;
-  booking?: { id: string; bookingCode: string; bookingDate: string };
+  booking?: { id: string; bookingCode: string; bookingDate: string } | null;
+  existingReviewId?: string | null;
 };
 
 export type AuditLog = {

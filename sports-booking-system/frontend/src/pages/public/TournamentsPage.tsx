@@ -48,7 +48,7 @@ export function TournamentsPage() {
               </div>
               <h1 className="mt-5 text-4xl font-black tracking-tight md:text-5xl">Tham gia giải đấu tại các sân đối tác</h1>
               <p className="mt-4 max-w-2xl text-emerald-50/80">
-                Dữ liệu lấy từ bảng tournaments, hiển thị các giải đang mở đăng ký hoặc đã được duyệt.
+                Khám phá và đăng ký tham gia các giải đấu phong trào đang mở tại các sân đối tác.
               </p>
             </div>
             <div className="rounded-3xl bg-white/10 p-5 text-center">
@@ -60,7 +60,7 @@ export function TournamentsPage() {
 
         {!tournaments.data?.length ? (
           <div className="mt-8">
-            <EmptyState title="Chưa có giải đấu đang mở. Hãy kiểm tra status OPEN hoặc APPROVED trong DB." />
+            <EmptyState title="Hiện chưa có giải đấu nào đang mở đăng ký." />
           </div>
         ) : (
           <div className="mt-8 grid gap-5 lg:grid-cols-2">

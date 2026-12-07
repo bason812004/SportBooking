@@ -1,9 +1,7 @@
-import { memo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { ArrowRight, MapPin, Star } from "lucide-react";
 import { Link } from "react-router-dom";
-
-const DEFAULT_COURT_FALLBACK =
-  "https://images.unsplash.com/photo-1579952363873-27f3bade9f55?auto=format&fit=crop&w=700&q=75";
+import { getSportFallbackImages } from "../../../lib/courtImages";
 
 export type CourtCardProps = {
   id: string;
@@ -35,7 +33,11 @@ export const CourtCard = memo(function CourtCard({
   surfaceCount,
   badge
 }: CourtCardProps) {
-  const [imgSrc, setImgSrc] = useState(image || DEFAULT_COURT_FALLBACK);
+  const sportFallback = getSportFallbackImages(`${sportLabel ?? ""} ${name}`, id)[0];
+  const [imgSrc, setImgSrc] = useState(image || sportFallback);
+  useEffect(() => {
+    setImgSrc(image || sportFallback);
+  }, [image, sportFallback]);
   const numericRating = rating != null ? Number(rating) : 0;
   const hasRating = Number.isFinite(numericRating) && numericRating > 0;
   const topLeftLabel = sportLabel || badge;
@@ -51,7 +53,7 @@ export const CourtCard = memo(function CourtCard({
             loading="lazy"
             decoding="async"
             onError={() => {
-              if (imgSrc !== DEFAULT_COURT_FALLBACK) setImgSrc(DEFAULT_COURT_FALLBACK);
+              if (imgSrc !== sportFallback) setImgSrc(sportFallback);
             }}
             className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
           />

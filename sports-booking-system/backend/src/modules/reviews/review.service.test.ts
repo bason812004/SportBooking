@@ -6,7 +6,7 @@ import { rankCourts, rankPartners, reviewTrend, summarizeRatings } from "./revie
 const fake = createDynamicFakePrisma();
 mock.module("../../config/db.js", { namedExports: { prisma: fake.client } });
 let reviewable: any;
-let completedCount: number;
+let existingByUserCourt: Array<{ id: string }>;
 let existing: any;
 let createFailure: unknown;
 let calls: unknown[][];
@@ -15,7 +15,10 @@ mock.module("./review.repository.js", { namedExports: { reviewRepository: {
     calls.push(["reviewable", userId, courtId, bookingId ?? null]);
     return reviewable;
   },
-  completedBookingCount: async () => completedCount,
+  latestByUserCourt: async (userId: string, courtId: string) => {
+    calls.push(["latestByUserCourt", userId, courtId]);
+    return existingByUserCourt;
+  },
   create: async (data: any) => {
     if (createFailure) throw createFailure;
     calls.push(["create", data.bookingId]);
@@ -32,7 +35,7 @@ const { reviewService } = await import("./review.service.js");
 beforeEach(() => {
   fake.setModels({ user: { findUnique: async () => ({ fullName: "Khách" }) } });
   reviewable = { id: "bk1", bookingCode: "BK1", bookingDate: new Date() };
-  completedCount = 1;
+  existingByUserCourt = [];
   existing = { id: "rv1", user: { id: "u1" } };
   createFailure = null;
   calls = [];
@@ -44,12 +47,23 @@ describe("who may review a court", () => {
     assert.deepEqual(calls, [["reviewable", "u1", "c1", null], ["create", "bk1"]]);
   });
 
-  it("refuses a customer who never completed a booking there, and says so when every booking is reviewed", async () => {
+  it("allows a customer to review directly without a booking (like Google Maps) once per court", async () => {
     reviewable = null;
-    completedCount = 0;
-    await assert.rejects(reviewService.create("u1", { courtId: "c1", rating: 5 }), /hoàn thành một lượt đặt sân/);
-    completedCount = 2;
-    await assert.rejects(reviewService.create("u1", { courtId: "c1", rating: 5 }), /đã đánh giá tất cả/);
+    existingByUserCourt = [];
+    await reviewService.create("u1", { courtId: "c1", rating: 5, comment: "Sân đẹp" });
+    assert.deepEqual(calls, [["reviewable", "u1", "c1", null], ["latestByUserCourt", "u1", "c1"], ["create", null]]);
+  });
+
+  it("blocks duplicate direct reviews when the customer already reviewed the court without a new booking", async () => {
+    reviewable = null;
+    existingByUserCourt = [{ id: "rv-existing" }];
+    await assert.rejects(
+      reviewService.create("u1", { courtId: "c1", rating: 5 }),
+      (error: any) => error.statusCode === 409 && error.code === "REVIEW_EXISTS"
+    );
+    const check = await reviewService.eligibility("u1", "USER", "c1");
+    assert.equal(check.canReview, false);
+    assert.equal(check.existingReviewId, "rv-existing");
     assert.equal(calls.some((call) => call[0] === "create"), false);
   });
 
@@ -64,8 +78,11 @@ describe("who may review a court", () => {
     await assert.rejects(reviewService.create("u1", { courtId: "c1", rating: 5 }), (error: any) => error.statusCode === 409 && error.code === "REVIEW_EXISTS");
   });
 
-  it("tells staff and partners on the court page that only customers who played there review", async () => {
+  it("allows signed-in customers with or without bookings, and blocks non-customer roles", async () => {
     assert.equal((await reviewService.eligibility("p1", "PARTNER", "c1")).canReview, false);
+    assert.equal((await reviewService.eligibility("u1", "USER", "c1")).canReview, true);
+    reviewable = null;
+    existingByUserCourt = [];
     assert.equal((await reviewService.eligibility("u1", "USER", "c1")).canReview, true);
   });
 });

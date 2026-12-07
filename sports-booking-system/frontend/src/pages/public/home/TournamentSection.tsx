@@ -12,7 +12,7 @@ export function TournamentSection() {
 
   if (tournaments.isLoading) {
     return (
-      <SectionShell eyebrow="Giải đấu sắp diễn ra" title="Không chỉ đặt sân, hãy tham gia cộng đồng thi đấu" description="Các giải đấu giúp người dùng quay lại website thường xuyên hơn và tạo hệ sinh thái thể thao.">
+      <SectionShell eyebrow="Giải đấu sắp diễn ra" title="Tham gia cộng đồng thi đấu" description="Khám phá các giải đấu phong trào đang mở đăng ký tại các sân đối tác.">
         <div className="grid gap-5 md:grid-cols-3">
           {Array.from({ length: 3 }).map((_, index) => (
             <div key={index} className="h-80 animate-pulse rounded-[2rem] bg-slate-200" />
@@ -24,9 +24,9 @@ export function TournamentSection() {
 
   if (!items.length) {
     return (
-      <SectionShell eyebrow="Giải đấu sắp diễn ra" title="Không chỉ đặt sân, hãy tham gia cộng đồng thi đấu" description="Các giải đấu giúp người dùng quay lại website thường xuyên hơn và tạo hệ sinh thái thể thao.">
+      <SectionShell eyebrow="Giải đấu sắp diễn ra" title="Tham gia cộng đồng thi đấu" description="Khám phá các giải đấu phong trào đang mở đăng ký tại các sân đối tác.">
         <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-slate-500">
-          Chưa có giải đấu nào trong cơ sở dữ liệu.
+          Hiện chưa có giải đấu nào đang mở.
         </p>
       </SectionShell>
     );

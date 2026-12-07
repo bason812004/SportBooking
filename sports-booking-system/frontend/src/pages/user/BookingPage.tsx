@@ -395,7 +395,7 @@ export function BookingPage() {
           return;
         }
         applyVoucher({ code, discountAmount: 0, minBookingAmount: found?.minBookingAmount });
-        toast.success("Đã áp dụng mã. Backend sẽ xác nhận khi tạo đơn.");
+        toast.success("Đã áp dụng mã giảm giá.");
       }}
       onApplyFromList={(voucher) => {
         if (subtotal < voucher.minBookingAmount) {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { Star } from "lucide-react";
+import { BadgeCheck, Pencil, Star } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import type { Court } from "../../../types/api";
@@ -13,6 +13,14 @@ import { DetailSection } from "./detailUtils";
 
 type ReviewItem = NonNullable<Court["reviews"]>[number];
 
+const STAR_LABELS: Record<number, string> = {
+  1: "Rất tệ",
+  2: "Chưa hài lòng",
+  3: "Bình thường",
+  4: "Tốt",
+  5: "Tuyệt vời"
+};
+
 export function ReviewSection({ courtId, reviews = [] }: { courtId: string; reviews?: ReviewItem[] }) {
   const { t, i18n } = useTranslation("courts");
   const locale = i18n.language === "en" ? "en-US" : "vi-VN";
@@ -21,12 +29,12 @@ export function ReviewSection({ courtId, reviews = [] }: { courtId: string; revi
   const [localReviews, setLocalReviews] = useState<ReviewItem[]>(reviews);
   const [sort, setSort] = useState<"newest" | "highest" | "lowest">("newest");
   const [rating, setRating] = useState(5);
+  const [hoverRating, setHoverRating] = useState<number | null>(null);
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editRating, setEditRating] = useState(5);
   const [editComment, setEditComment] = useState("");
-  // Only customers who completed a booking here review the court, once per booking (the backend decides).
   const isCustomer = user?.role === "USER";
   const eligibility = useQuery({
     queryKey: ["review-eligibility", courtId, user?.id],
@@ -45,12 +53,35 @@ export function ReviewSection({ courtId, reviews = [] }: { courtId: string; revi
     return items.sort((left, right) => new Date(right.updatedAt ?? right.createdAt).getTime() - new Date(left.updatedAt ?? left.createdAt).getTime());
   }, [localReviews, sort]);
 
+  const ownExistingReview = useMemo(() => {
+    if (!user?.id) return null;
+    if (eligibility.data?.existingReviewId) {
+      return localReviews.find((item) => item.id === eligibility.data?.existingReviewId) ?? null;
+    }
+    return localReviews.find((item) => item.user.id === user.id) ?? null;
+  }, [eligibility.data?.existingReviewId, localReviews, user?.id]);
+
+  function startEditing(review: ReviewItem) {
+    setEditingId(review.id);
+    setEditRating(review.rating);
+    setEditComment(review.comment || "");
+    window.requestAnimationFrame(() => {
+      document.getElementById(`review-card-${review.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!isAuthenticated || submitting || !eligibility.data?.canReview) return;
+    if (!isAuthenticated || submitting || !isCustomer) return;
+    if (eligibility.data && !eligibility.data.canReview) return;
     setSubmitting(true);
     try {
-      const created = await reviewApi.create({ courtId, bookingId: eligibility.data.booking?.id ?? null, rating, comment: comment.trim() || null });
+      const created = await reviewApi.create({
+        courtId,
+        bookingId: eligibility.data?.booking?.id ?? null,
+        rating,
+        comment: comment.trim() || null
+      });
       setLocalReviews((current) => [created, ...current.filter((item) => item.id !== created.id)]);
       setSort("newest");
       toast.success("Đã gửi đánh giá sân.");
@@ -61,7 +92,6 @@ export function ReviewSection({ courtId, reviews = [] }: { courtId: string; revi
       toast.error(error instanceof Error ? error.message : "Không thể gửi đánh giá.");
     } finally {
       setSubmitting(false);
-      // The booking just reviewed is used up; the next one (if any) is offered next.
       void eligibility.refetch();
     }
   }
@@ -87,62 +117,87 @@ export function ReviewSection({ courtId, reviews = [] }: { courtId: string; revi
       toast.success("Đã xóa đánh giá.");
       void queryClient.refetchQueries({ queryKey: ["court", courtId], type: "active" });
       void queryClient.invalidateQueries({ queryKey: ["courts"] });
+      void eligibility.refetch();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Không thể xóa đánh giá.");
     }
   }
 
+  const displayedStars = hoverRating ?? rating;
+
   return (
-    <DetailSection title={t("detail.reviews")} description="Đánh giá đến từ khách đã hoàn thành lượt đặt sân tại đây, mỗi lượt chơi một đánh giá.">
-      <form onSubmit={handleSubmit} className="mb-5 rounded-[1.5rem] border border-slate-200 bg-slate-50 p-4">
+    <DetailSection title={t("detail.reviews")} description="Chia sẻ trải nghiệm thực tế của bạn về chất lượng mặt sân, ánh sáng và dịch vụ.">
+      <form onSubmit={handleSubmit} className="mb-5 rounded-[1.5rem] border border-slate-200 bg-slate-50 p-4 sm:p-5">
         {isAuthenticated && !isCustomer ? (
-          <p className="font-semibold text-slate-600">Chỉ khách hàng đã chơi tại sân mới đánh giá được.</p>
+          <p className="font-semibold text-slate-600">Chỉ tài khoản khách hàng mới có thể gửi đánh giá sân.</p>
         ) : isAuthenticated && eligibility.isLoading ? (
-          <p className="font-semibold text-slate-500">Đang kiểm tra lượt chơi của bạn...</p>
-        ) : isAuthenticated && !eligibility.data?.canReview ? (
+          <p className="font-semibold text-slate-500">Đang chuẩn bị khung đánh giá...</p>
+        ) : isAuthenticated && eligibility.data && !eligibility.data.canReview ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="font-semibold text-slate-600">
-              {eligibility.isError ? "Không kiểm tra được lượt chơi của bạn, vui lòng tải lại trang." : `${eligibility.data?.reason ?? ""}.`}
+            <p className="font-semibold text-slate-700">
+              {eligibility.data.reason ?? "Bạn đã đánh giá sân này rồi."}
             </p>
-            <Link to="/user/bookings" className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-black text-slate-700 hover:bg-slate-100">
-              Xem lịch sử đặt sân
-            </Link>
+            {ownExistingReview && (
+              <button
+                type="button"
+                onClick={() => startEditing(ownExistingReview)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0f766e] px-4 py-2 text-sm font-black text-white transition hover:bg-[#115e59]"
+              >
+                <Pencil className="h-4 w-4" />
+                Chỉnh sửa đánh giá của bạn
+              </button>
+            )}
           </div>
         ) : isAuthenticated ? (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="font-black">Đánh giá của bạn</p>
-                {eligibility.data?.booking && (
-                  <p className="text-xs font-semibold text-slate-500">
-                    Cho lượt chơi ngày {formatDate(eligibility.data.booking.bookingDate)} (đơn {eligibility.data.booking.bookingCode})
+                <p className="font-black text-slate-900">Đánh giá của bạn</p>
+                {eligibility.data?.booking ? (
+                  <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+                    <BadgeCheck className="h-3.5 w-3.5" />
+                    Xác thực từ lượt chơi ngày {formatDate(eligibility.data.booking.bookingDate)}
+                  </p>
+                ) : (
+                  <p className="mt-0.5 text-xs font-medium text-slate-500">
+                    Chọn số sao và viết nhận xét của bạn về sân này
                   </p>
                 )}
               </div>
-              <div className="flex gap-1">
-                {[1, 2, 3, 4, 5].map((value) => (
-                  <button key={value} type="button" onClick={() => setRating(value)} className="rounded-lg p-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500" aria-label={`${value} sao`}>
-                    <Star className={`h-6 w-6 ${value <= rating ? "fill-amber-400 text-amber-500" : "text-slate-300"}`} />
-                  </button>
-                ))}
+              <div className="flex items-center gap-2">
+                <div className="flex gap-1" onMouseLeave={() => setHoverRating(null)}>
+                  {[1, 2, 3, 4, 5].map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onMouseEnter={() => setHoverRating(value)}
+                      onClick={() => setRating(value)}
+                      className="rounded-lg p-1 transition hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                      aria-label={`${value} sao - ${STAR_LABELS[value]}`}
+                    >
+                      <Star className={`h-6 w-6 ${value <= displayedStars ? "fill-amber-400 text-amber-500" : "text-slate-300"}`} />
+                    </button>
+                  ))}
+                </div>
+                <span className="min-w-[84px] text-xs font-bold text-amber-700">{STAR_LABELS[displayedStars]}</span>
               </div>
             </div>
             <textarea
               value={comment}
               onChange={(event) => setComment(event.target.value)}
-              className="mt-3 min-h-24 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100"
-              placeholder="Chia sẻ trải nghiệm của bạn về sân..."
+              className="mt-3 min-h-24 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100"
+              placeholder="Chia sẻ trải nghiệm của bạn về mặt sân, ánh sáng, bãi xe, nhân viên..."
               maxLength={1000}
             />
             <div className="mt-3 flex justify-end">
-              <button disabled={submitting} className="rounded-xl bg-[#0f766e] px-5 py-2.5 text-sm font-black text-white hover:bg-[#115e59] disabled:cursor-not-allowed disabled:opacity-60">
+              <button disabled={submitting} className="rounded-xl bg-[#0f766e] px-5 py-2.5 text-sm font-black text-white transition hover:bg-[#115e59] disabled:cursor-not-allowed disabled:opacity-60">
                 {submitting ? "Đang gửi..." : "Gửi đánh giá"}
               </button>
             </div>
           </>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="font-semibold text-slate-600">Đăng nhập để đánh giá sân sau khi bạn đã chơi tại đây.</p>
+            <p className="font-semibold text-slate-600">Đăng nhập để chia sẻ đánh giá của bạn về sân này.</p>
             <Link to="/login" className="rounded-xl bg-[#0f766e] px-5 py-2.5 text-sm font-black text-white hover:bg-[#115e59]">
               Đăng nhập
             </Link>
@@ -173,7 +228,7 @@ export function ReviewSection({ courtId, reviews = [] }: { courtId: string; revi
       ) : (
         <div className="space-y-4">
           {sortedReviews.map((review) => (
-            <article key={review.id} className="rounded-[1.5rem] border border-slate-200 p-4">
+            <article key={review.id} id={`review-card-${review.id}`} className="rounded-[1.5rem] border border-slate-200 p-4">
               <div className="flex items-center gap-3">
                 {review.user?.avatarUrl ? (
                   <img src={review.user.avatarUrl} alt={review.user.fullName || "Người chơi"} loading="lazy" className="h-12 w-12 rounded-full object-cover" />
@@ -183,7 +238,15 @@ export function ReviewSection({ courtId, reviews = [] }: { courtId: string; revi
                   </span>
                 )}
                 <div>
-                  <p className="font-bold text-slate-800">{review.user?.fullName || "Người chơi"}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-bold text-slate-800">{review.user?.fullName || "Người chơi"}</p>
+                    {review.verified && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+                        <BadgeCheck className="h-3 w-3" />
+                        Đã đặt sân
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs text-slate-500 mt-0.5">
                     {new Date(review.updatedAt ?? review.createdAt).toLocaleDateString(locale)}
                     {review.isEdited && <span className="ml-2 text-slate-400 font-normal italic">(đã chỉnh sửa)</span>}
@@ -238,8 +301,8 @@ export function ReviewSection({ courtId, reviews = [] }: { courtId: string; revi
                   {/* Only the author changes a review; admins moderate from the admin reviews page. */}
                   {isAuthenticated && user?.id === review.user.id && (
                     <div className="mt-3 flex gap-3 text-xs font-bold text-slate-500 justify-end">
-                      <button className="hover:text-teal-700 transition" onClick={() => { setEditingId(review.id); setEditRating(review.rating); setEditComment(review.comment || ""); }}>Sửa</button>
-                      <button className="hover:text-red-700 transition" onClick={() => handleDelete(review.id)}>Xóa</button>
+                      <button type="button" className="hover:text-teal-700 transition" onClick={() => startEditing(review)}>Sửa</button>
+                      <button type="button" className="hover:text-red-700 transition" onClick={() => handleDelete(review.id)}>Xóa</button>
                     </div>
                   )}
                 </>
