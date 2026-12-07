@@ -45,9 +45,14 @@ import { checkoutRoutes } from "./modules/checkout/checkout.routes.js";
 import { chatbotRoutes } from "./modules/chatbot/chatbot.routes.js";
 
 export const app = express();
+app.set("trust proxy", 1);
+
+const configuredFrontendOrigins = env.FRONTEND_URL.split(",")
+  .map((item) => item.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
 
 const allowedOrigins = new Set([
-  env.FRONTEND_URL,
+  ...configuredFrontendOrigins,
   "http://localhost:5173",
   "http://127.0.0.1:5173",
   "http://localhost:8081",
@@ -61,11 +66,12 @@ app.use(compression());
 app.use(
   cors({
     origin(origin, callback) {
+      const normalized = origin?.replace(/\/+$/, "");
       if (
-        !origin ||
-        allowedOrigins.has(origin) ||
+        !normalized ||
+        allowedOrigins.has(normalized) ||
         process.env.NODE_ENV !== "production" ||
-        /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/.test(origin)
+        /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/.test(normalized)
       ) {
         return callback(null, true);
       }
@@ -78,6 +84,9 @@ app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(performanceLogger);
 
+app.get("/", (_req, res) =>
+  res.json({ success: true, data: { service: "sports-booking-api", status: "ok", health: "/health", docs: "/api/docs" } })
+);
 app.get("/health", (_req, res) => res.json({ success: true, data: { status: "ok" } }));
 app.use("/api/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 

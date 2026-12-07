@@ -20,7 +20,8 @@ export function useMyNotifications(options?: { unread?: boolean; limit?: number;
     initialPageParam: 1,
     getNextPageParam: (last) => (last.meta.page < last.meta.totalPages ? last.meta.page + 1 : undefined),
     enabled,
-    staleTime: 30_000,
+    staleTime: 20_000,
+    refetchInterval: enabled ? 20_000 : false,
     refetchOnReconnect: true
   });
 }

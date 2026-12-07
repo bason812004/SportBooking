@@ -1,14 +1,17 @@
 import { PrismaClient } from "@prisma/client";
 
+const isServerless = Boolean(process.env.VERCEL);
+
 function getDatabaseUrl() {
   let url = process.env.DATABASE_URL || process.env.DIRECT_URL || "";
   if (!url) return url;
 
+  const targetLimit = isServerless ? "5" : "30";
   if (url.includes("connection_limit=")) {
-    url = url.replace(/connection_limit=\d+/, "connection_limit=30");
+    url = url.replace(/connection_limit=\d+/, `connection_limit=${targetLimit}`);
   } else {
     const separator = url.includes("?") ? "&" : "?";
-    url = `${url}${separator}connection_limit=30`;
+    url = `${url}${separator}connection_limit=${targetLimit}`;
   }
 
   if (url.includes("pool_timeout=")) {
@@ -33,22 +36,30 @@ function getDatabaseUrl() {
 
 const debugSql = process.env.DEBUG_SQL === "1";
 
-export const prisma = new PrismaClient({
-  log: debugSql
-    ? [{ emit: "event", level: "query" }, { emit: "stdout", level: "warn" }, { emit: "stdout", level: "error" }]
-    : ["error"],
-  datasources: {
-    db: {
-      url: getDatabaseUrl()
+const globalForPrisma = globalThis as unknown as { __sportsBookingPrisma?: PrismaClient };
+
+export const prisma =
+  globalForPrisma.__sportsBookingPrisma ??
+  new PrismaClient({
+    log: debugSql
+      ? [{ emit: "event", level: "query" }, { emit: "stdout", level: "warn" }, { emit: "stdout", level: "error" }]
+      : ["error"],
+    datasources: {
+      db: {
+        url: getDatabaseUrl()
+      }
+    },
+    // Supabase là DB từ xa: mỗi round-trip tốn hàng trăm ms, nên mặc định 5000ms của Prisma
+    // khiến các interactive transaction nhiều bước bị đóng giữa chừng (P2028).
+    transactionOptions: {
+      maxWait: 10_000,
+      timeout: 20_000
     }
-  },
-  // Supabase là DB từ xa: mỗi round-trip tốn hàng trăm ms, nên mặc định 5000ms của Prisma
-  // khiến các interactive transaction nhiều bước bị đóng giữa chừng (P2028).
-  transactionOptions: {
-    maxWait: 10_000,
-    timeout: 20_000
-  }
-});
+  });
+
+if (isServerless || process.env.NODE_ENV !== "production") {
+  globalForPrisma.__sportsBookingPrisma = prisma;
+}
 
 if (debugSql) {
   (prisma as any).$on("query", (e: { query: string; params: string; duration: number }) => {
