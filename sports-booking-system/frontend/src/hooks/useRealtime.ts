@@ -1,11 +1,34 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { disconnectSocket, getSocket } from "../lib/socket";
 import { useAuth } from "../features/auth/hooks/useAuth";
+import { notificationApi, type NotificationItem } from "../features/notifications/api/notificationApi";
+import {
+  emitNotificationPulse,
+  isNotificationBellOpen,
+  optimisticMarkReadInCache,
+  prependNotificationToCache,
+  restoreNotificationsSnapshot
+} from "../features/notifications/notificationCache";
+import { resolveNotificationRoute } from "../features/notifications/notificationVisuals";
+import { showNotificationToast } from "../features/notifications/components/NotificationToast";
+
+type RealtimeNotificationPayload = Partial<NotificationItem> & {
+  campaignId?: string;
+  recalled?: boolean;
+};
 
 export function useRealtime() {
-  const { token, isAuthenticated } = useAuth();
+  const { token, isAuthenticated, user } = useAuth();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+  const userRoleRef = useRef(user?.role);
+  userRoleRef.current = user?.role;
+  const userIdRef = useRef(user?.id);
+  userIdRef.current = user?.id;
 
   useEffect(() => {
     if (!isAuthenticated || !token) {
@@ -31,6 +54,61 @@ export function useRealtime() {
     };
     const invalidateNotifications = () => {
       void queryClient.invalidateQueries({ queryKey: ["my-notifications"] });
+    };
+    const handleNotificationNew = (payload?: RealtimeNotificationPayload) => {
+      const currentUserId = userIdRef.current;
+
+      // Recalled admin campaign: silently refresh lists so the recalled message disappears.
+      if (payload?.recalled) {
+        invalidateNotifications();
+        return;
+      }
+
+      const hasPersistedRow = Boolean(payload?.id && payload?.title && payload?.content);
+      const hasCampaignBanner = Boolean(payload?.title && payload?.content);
+
+      if (hasPersistedRow && currentUserId) {
+        const liveItem: NotificationItem = {
+          id: payload!.id!,
+          title: payload!.title!,
+          content: payload!.content!,
+          type: payload!.type ?? "SYSTEM",
+          metadata: payload!.metadata,
+          isRead: Boolean(payload!.isRead),
+          readAt: payload!.readAt ?? null,
+          createdAt: payload!.createdAt ?? new Date().toISOString()
+        };
+        prependNotificationToCache(queryClient, currentUserId, liveItem);
+      } else {
+        // Admin broadcasts emit { campaignId, title, content, type } without row id: sync real rows cleanly.
+        invalidateNotifications();
+      }
+
+      emitNotificationPulse();
+
+      // Show a crisp live toast card unless the user already has the bell panel open.
+      if (hasCampaignBanner && !isNotificationBellOpen()) {
+        showNotificationToast({
+          payload: {
+            id: payload?.id,
+            title: payload!.title!,
+            content: payload!.content!,
+            type: payload?.type ?? "SYSTEM",
+            metadata: payload?.metadata,
+            createdAt: payload?.createdAt
+          },
+          onOpen: (item) => {
+            if (payload?.id) {
+              const snapshot = optimisticMarkReadInCache(queryClient, payload.id);
+              void notificationApi.markRead(payload.id).catch(() => {
+                restoreNotificationsSnapshot(queryClient, snapshot);
+              });
+            }
+            const route = resolveNotificationRoute(item, userRoleRef.current);
+            navigateRef.current(route ?? (payload?.id ? `/notifications#${payload.id}` : "/notifications"));
+          }
+        });
+      }
     };
     const invalidateBlogs = () => {
       void queryClient.invalidateQueries({ queryKey: ["public-blogs"] });
@@ -61,7 +139,7 @@ export function useRealtime() {
     socket.on("booking:status-updated", invalidateBookings);
     socket.on("booking:cancelled", invalidateBookings);
     socket.on("court:availability-updated", invalidateAvailability);
-    socket.on("notification:new", invalidateNotifications);
+    socket.on("notification:new", handleNotificationNew);
     socket.on("blog:updated", invalidateBlogs);
     socket.on("connect", handleConnect);
     socket.on("settlement:updated", invalidateWalletData);
@@ -74,7 +152,7 @@ export function useRealtime() {
       socket.off("booking:status-updated", invalidateBookings);
       socket.off("booking:cancelled", invalidateBookings);
       socket.off("court:availability-updated", invalidateAvailability);
-      socket.off("notification:new", invalidateNotifications);
+      socket.off("notification:new", handleNotificationNew);
       socket.off("blog:updated", invalidateBlogs);
       socket.off("connect", handleConnect);
       socket.off("settlement:updated", invalidateWalletData);
