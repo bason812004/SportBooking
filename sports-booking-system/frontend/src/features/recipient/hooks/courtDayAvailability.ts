@@ -10,6 +10,8 @@ export function courtDayAvailabilityQuery(date: string) {
   return {
     queryKey: ["recipient-surface-availability", "court-day", date] as const,
     queryFn: () => recipientApi.courtDayAvailability(date),
-    staleTime: 15_000
+    staleTime: 3_000,
+    refetchInterval: 5_000,
+    refetchIntervalInBackground: false
   };
 }

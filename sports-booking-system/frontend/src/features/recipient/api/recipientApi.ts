@@ -89,7 +89,7 @@ export type RecipientOperations = {
 export type RecipientSurfaceAvailabilitySlot = {
   startTime: string;
   endTime: string;
-  status: "AVAILABLE" | "BOOKED" | "BLOCKED";
+  status: "AVAILABLE" | "BOOKED" | "BLOCKED" | "HOLDING";
   price: number;
   bookingId?: string | null;
   bookingCode?: string | null;
@@ -98,6 +98,7 @@ export type RecipientSurfaceAvailabilitySlot = {
   customerPhone?: string | null;
   blockId?: string | null;
   reason?: string | null;
+  holdExpiresAt?: string | null;
   /** Who made the block: staff lift only their own, the partner's waits for the partner. */
   blockedBy?: "RECIPIENT" | "PARTNER" | null;
 };

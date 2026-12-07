@@ -219,21 +219,26 @@ export function BookingSummarySlotList({
                   const isUnavailable = slot.status !== "AVAILABLE";
                   return (
                     <span
-                      key={`${slot.date}|${slot.startTime}`}
+                      key={`${slot.date}|${slot.courtSurfaceId || ""}|${slot.startTime}`}
                       className={clsx(
-                        "group relative inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-black ring-1",
+                        "group relative inline-flex flex-wrap items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-black ring-1",
                         isUnavailable
                           ? "bg-rose-50 text-rose-500 ring-rose-200 line-through opacity-60"
                           : "bg-white text-slate-800 ring-slate-200"
                       )}
                     >
                       {isUnavailable && <Clock3 className="h-3 w-3" />}
-                      {slot.startTime}–{slot.endTime}
+                      {slot.courtSurfaceName && (
+                        <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-black text-emerald-800">
+                          {slot.courtSurfaceName}
+                        </span>
+                      )}
+                      <span>{slot.startTime}–{slot.endTime}</span>
                       {!isUnavailable && onRemoveSlot && (
                         <button
                           type="button"
                           onClick={(e) => { e.stopPropagation(); onRemoveSlot(slot); }}
-                          className="ml-1 rounded-full bg-rose-100 p-0.5 text-rose-500 opacity-0 transition hover:bg-rose-200 hover:text-rose-700 group-hover:opacity-100"
+                          className="ml-0.5 rounded-full bg-rose-100 p-0.5 text-rose-500 opacity-0 transition hover:bg-rose-200 hover:text-rose-700 group-hover:opacity-100"
                           title={language === "en" ? "Remove slot" : "Xóa khung giờ"}
                         >
                           <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -354,12 +359,33 @@ export function BookingSummary(props: BookingSummaryStandaloneProps) {
     <aside className="space-y-4">
       {/* Slot Selection */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex items-center justify-between">
-          <div>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
             <p className="text-[10px] font-black uppercase tracking-[0.18em] text-emerald-700">
               {language === "en" ? "Selection" : "Khung giờ đã chọn"}
             </p>
             <h3 className="mt-1 text-base font-black text-slate-950">{courtName}</h3>
+            {(() => {
+              const selectedSurfaceNames = Array.from(
+                new Set(sorted.map((s) => s.courtSurfaceName?.trim()).filter((n): n is string => Boolean(n)))
+              );
+              if (selectedSurfaceNames.length === 0) return null;
+              return (
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-bold text-slate-500">
+                    {language === "en" ? "Sub-court:" : "Sân con:"}
+                  </span>
+                  {selectedSurfaceNames.map((name) => (
+                    <span
+                      key={name}
+                      className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-black text-emerald-800"
+                    >
+                      {name}
+                    </span>
+                  ))}
+                </div>
+              );
+            })()}
           </div>
           <SlotStats totalSlots={totalSlots} totalDays={totalDays} totalWeeks={totalWeeks} />
         </div>

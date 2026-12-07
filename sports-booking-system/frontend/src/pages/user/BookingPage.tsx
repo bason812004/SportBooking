@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { ChevronLeft, Clock3, Loader2, MapPin, Star, Tag } from "lucide-react";
+import { ChevronLeft, Clock3, LayoutGrid, Loader2, MapPin, Star, Tag } from "lucide-react";
 import { EmptyState, ErrorState, LoadingState } from "../../components/common/States";
 import { useCourt } from "../../features/courts/hooks/useCourts";
 import { useLanguage } from "../../lib/i18n";
@@ -106,16 +106,40 @@ export function BookingPage() {
     return sum;
   }, [selectedServices]);
 
+  const [selectedSurfaceId, setSelectedSurfaceId] = useState<string | null>(
+    () => selectedSlots[0]?.courtSurfaceId || searchParams.get("surface") || null
+  );
+
+  const surfaces = court.data?.surfaces;
+  const activeSurface = useMemo(() => {
+    if (!surfaces?.length) return null;
+    return surfaces.find((s: any) => s.id === selectedSurfaceId) || surfaces[0];
+  }, [surfaces, selectedSurfaceId]);
+  const activeSurfaceId = activeSurface?.id;
+
   const [focusedDate, setFocusedDate] = useState<Date>(() => {
     const fromUrl = searchParams.get("date") ?? undefined;
     return fromUrl ? new Date(`${fromUrl}T00:00:00`) : new Date();
   });
 
   const weekStart = formatYmd(weekStartDate);
-  const schedule = useWeeklySchedule(courtId, weekStart);
+  const scheduleReady = court.isSuccess;
+  const schedule = useWeeklySchedule(courtId, weekStart, activeSurfaceId, scheduleReady);
   const response = schedule.data;
 
-  usePrefetchAdjacentWeeks(courtId, weekStart);
+  usePrefetchAdjacentWeeks(courtId, weekStart, activeSurfaceId, schedule.isSuccess);
+
+  const handleToggleSlot = useCallback(
+    (slot: WeeklyScheduleSlot) => {
+      const enrichedSlot: WeeklyScheduleSlot = {
+        ...slot,
+        courtSurfaceId: slot.courtSurfaceId || activeSurfaceId || null,
+        courtSurfaceName: slot.courtSurfaceName || activeSurface?.name || court.data?.name || ""
+      };
+      toggleSlot(enrichedSlot);
+    },
+    [activeSurfaceId, activeSurface?.name, court.data?.name, toggleSlot]
+  );
 
   // ── Sync court info to global context when court data loads ──────────────────
   useEffect(() => {
@@ -127,8 +151,10 @@ export function BookingPage() {
   // ── Restore multi-week slots from URL params if context is empty ──────────────
   useEffect(() => {
     if (selectedSlots.length > 0) return;
+    if (!court.data) return;
     const dateParams = searchParams.getAll("date");
     const slotParams = searchParams.getAll("slot");
+    const surfaceParams = searchParams.getAll("surface");
     if (dateParams.length === 0 || slotParams.length === 0) return;
 
     const restored: WeeklyScheduleSlot[] = [];
@@ -138,15 +164,29 @@ export function BookingPage() {
       const [startTime, endTime] = slotTimeStr.split("-");
       if (!startTime || !endTime) return;
 
+      const requestedSurfaceId = surfaceParams[idx] || activeSurfaceId || null;
+      const matchedSurface = surfaces?.find((s: any) => s.id === requestedSurfaceId) || activeSurface;
+      const resolvedSurfaceId = matchedSurface?.id ?? requestedSurfaceId;
+      const resolvedSurfaceName = matchedSurface?.name ?? court.data?.name ?? "";
+
       const day = response?.days.find((d) => d.date === dateStr);
-      const foundSlot = day?.slots.find((s) => s.startTime === startTime && s.endTime === endTime);
+      const foundSlot =
+        resolvedSurfaceId === activeSurfaceId
+          ? day?.slots.find((s) => s.startTime === startTime && s.endTime === endTime)
+          : undefined;
       if (foundSlot) {
-        restored.push(foundSlot);
+        restored.push({
+          ...foundSlot,
+          courtSurfaceId: foundSlot.courtSurfaceId || resolvedSurfaceId,
+          courtSurfaceName: foundSlot.courtSurfaceName || resolvedSurfaceName
+        });
       } else {
         restored.push({
           date: dateStr,
           startTime,
           endTime,
+          courtSurfaceId: resolvedSurfaceId,
+          courtSurfaceName: resolvedSurfaceName,
           basePrice: court.data?.minPrice ?? 0,
           finalPrice: court.data?.minPrice ?? 0,
           dynamicAdjustmentAmount: 0,
@@ -165,7 +205,7 @@ export function BookingPage() {
     if (restored.length > 0) {
       restoreSlots(restored);
     }
-  }, [response, searchParams, selectedSlots.length, courtId, court.data?.minPrice, restoreSlots]);
+  }, [response, searchParams, selectedSlots.length, courtId, court.data, surfaces, activeSurface, activeSurfaceId, restoreSlots]);
 
   // ── Warn if selected slots in currently loaded week become unavailable ────────
   useEffect(() => {
@@ -174,6 +214,7 @@ export function BookingPage() {
     const slotsInLoadedWeek = selectedSlots.filter((s) => loadedDates.has(s.date));
 
     const unavailableInLoadedWeek = slotsInLoadedWeek.filter((s) => {
+      if (s.courtSurfaceId && activeSurfaceId && s.courtSurfaceId !== activeSurfaceId) return false;
       const day = response.days.find((d) => d.date === s.date);
       const serverSlot = day?.slots.find((st) => st.startTime === s.startTime && st.endTime === s.endTime);
       return serverSlot ? serverSlot.status !== "AVAILABLE" : false;
@@ -516,7 +557,34 @@ export function BookingPage() {
             selectedServices={selectedServices}
             onUpdateQuantity={handleUpdateServiceQuantity}
             onClearServices={() => setSelectedServices(new Map())}
+            collapsible
           />
+
+          {surfaces && surfaces.length > 0 && (
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3 shadow-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="mr-2 flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-emerald-900">
+                  <LayoutGrid className="h-4 w-4 text-emerald-600" />
+                  Chọn Sân Con:
+                </span>
+                {surfaces.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setSelectedSurfaceId(s.id)}
+                    className={`flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-black transition ${
+                      activeSurfaceId === s.id
+                        ? "border-[#02712a] bg-[#02712a] text-white shadow-md"
+                        : "border-slate-200 bg-white text-slate-700 hover:bg-emerald-100/60"
+                    }`}
+                  >
+                    <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                    {s.name} ({s.code})
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <WeeklyCalendarSection
             response={response}
@@ -538,7 +606,7 @@ export function BookingPage() {
             onSelectedChange={() => {
               // Slots are managed via onToggleSlot (global context)
             }}
-            onToggleSlot={toggleSlot}
+            onToggleSlot={handleToggleSlot}
             language={language}
             forceDayOnCompact
             rightSlot={

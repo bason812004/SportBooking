@@ -7,8 +7,10 @@ import {
   useState,
   useEffect
 } from "react";
+import { useLocation } from "react-router-dom";
 import type { WeeklyScheduleSlot, WeeklyScheduleVoucher } from "../types/api";
 import { formatYmd, startOfWeek } from "../features/bookings/components/BookingCalendar/utils";
+import { clearSlotHoldsOnUnload, syncSlotHolds } from "../features/bookings/api/slotHoldApi";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -144,6 +146,8 @@ const BookingContext = createContext<BookingContextValue | null>(null);
 
 export function BookingProvider({ children }: { children: React.ReactNode }) {
   const today = useMemo(() => new Date(), []);
+  const { pathname } = useLocation();
+  const heldCourtRef = useRef<string | null>(null);
 
   const [state, setState] = useState<BookingState>({
     courtId: null,
@@ -219,7 +223,85 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
   // ── Court info ───────────────────────────────────────────────────────────────
 
   const setCourt = useCallback((courtId: string, courtName: string) => {
-    setState((prev) => ({ ...prev, courtId, courtName }));
+    setState((prev) => {
+      if (prev.courtId && prev.courtId !== courtId) {
+        return {
+          ...prev,
+          courtId,
+          courtName,
+          selectedSlots: [],
+          appliedVoucher: null,
+          voucherInput: "",
+          agreedToPolicies: false,
+          repeatWeeks: null,
+          skipDates: []
+        };
+      }
+      if (prev.courtId === courtId && prev.courtName === courtName) return prev;
+      return { ...prev, courtId, courtName };
+    });
+  }, []);
+
+  // Release draft slot selection once the user leaves both the court detail and booking flow for this court.
+  useEffect(() => {
+    if (!state.courtId || state.selectedSlots.length === 0) return;
+    const onCourtDetail = pathname === `/courts/${state.courtId}`;
+    const onBookingPage = pathname === `/booking/${state.courtId}`;
+    if (!onCourtDetail && !onBookingPage) {
+      clearSlots();
+    }
+  }, [pathname, state.courtId, state.selectedSlots.length, clearSlots]);
+
+  // Sync live customer slot selection holds to DB so receptionists see slots being picked in real time.
+  useEffect(() => {
+    const activeCourtId = state.courtId;
+    const prevHeldCourt = heldCourtRef.current;
+
+    if (prevHeldCourt && prevHeldCourt !== activeCourtId) {
+      void syncSlotHolds(prevHeldCourt, []);
+      heldCourtRef.current = null;
+    }
+
+    if (!activeCourtId) return;
+
+    if (state.selectedSlots.length === 0) {
+      if (heldCourtRef.current === activeCourtId) {
+        void syncSlotHolds(activeCourtId, []);
+        heldCourtRef.current = null;
+      }
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      heldCourtRef.current = activeCourtId;
+      void syncSlotHolds(activeCourtId, state.selectedSlots);
+    }, 250);
+
+    const heartbeat = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void syncSlotHolds(activeCourtId, state.selectedSlots);
+      }
+    }, 45_000);
+
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(heartbeat);
+    };
+  }, [state.courtId, state.selectedSlots]);
+
+  // Immediately release any live slot holds when the customer closes or refreshes the browser tab.
+  useEffect(() => {
+    const handleUnload = () => {
+      if (heldCourtRef.current) {
+        clearSlotHoldsOnUnload(heldCourtRef.current);
+      }
+    };
+    window.addEventListener("pagehide", handleUnload);
+    window.addEventListener("beforeunload", handleUnload);
+    return () => {
+      window.removeEventListener("pagehide", handleUnload);
+      window.removeEventListener("beforeunload", handleUnload);
+    };
   }, []);
 
   // ── Week navigation ─────────────────────────────────────────────────────────

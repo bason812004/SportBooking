@@ -63,6 +63,7 @@ import {
 } from "./recipient.counter.js";
 import { coverWithPrices, piecesTotal, priceBands } from "../../shared/utils/courtPricing.js";
 import { notifyBookingDecision, notifyCourtChange } from "../bookings/bookingNotices.js";
+import { slotHoldRepository } from "../slot-holds/slotHold.repository.js";
 
 function bookingCode() {
   const stamp = new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
@@ -902,7 +903,7 @@ export const recipientService = {
   async courtDayAvailability(userId: string, date: string) {
     const courtId = await getManagedCourtId(userId);
     const day = toDbDate(date);
-    const [court, surfaces, bookings, blocks, pricing] = await Promise.all([
+    const [court, surfaces, bookings, blocks, pricing, holds] = await Promise.all([
       prisma.court.findUnique({ where: { id: courtId }, select: { prices: true, openingTime: true, closingTime: true } }),
       prisma.courtSurface.findMany({
         where: { courtId },
@@ -929,7 +930,8 @@ export const recipientService = {
       }),
       // Same per-hour price (base + dynamic rules) the walk-in booking will charge, so "Tạm tính" matches the QR.
       // Without an approved court or a price table booking fails with its own message; keep the plain table price.
-      dynamicPricingService.prefetch(courtId).catch(() => null)
+      dynamicPricingService.prefetch(courtId).catch(() => null),
+      slotHoldRepository.listActiveForCourtDay(courtId, day)
     ]);
     if (!court) throw new NotFoundError("Không tìm thấy cơ sở được giao quản lý");
 
@@ -960,6 +962,7 @@ export const recipientService = {
         const hours = openingHours(court, surface);
         const surfaceBookings = heldOn(bookings, surface.id);
         const surfaceBlocks = heldOn(blocks, surface.id);
+        const surfaceHolds = heldOn(holds, surface.id);
         const opening = ceilToFullHour(timeToMinutes(hours.opening));
         const closing = floorToFullHour(timeToMinutes(hours.closing));
 
@@ -968,18 +971,20 @@ export const recipientService = {
           const slot = { startTime: minutesToTime(cursor), endTime: minutesToTime(cursor + 60) };
           const booking = surfaceBookings.find((item) => overlapsSlot(slot, item));
           const block = !booking ? surfaceBlocks.find((item) => overlapsSlot(slot, item)) : undefined;
+          const hold = !booking && !block ? surfaceHolds.find((item) => overlapsSlot(slot, item)) : undefined;
           const price = priceFor(slot);
           slots.push({
             ...slot,
-            status: booking ? "BOOKED" : block ? "BLOCKED" : "AVAILABLE",
+            status: booking ? "BOOKED" : block ? "BLOCKED" : hold ? "HOLDING" : "AVAILABLE",
             price,
             bookingId: booking?.id ?? null,
             bookingCode: booking?.bookingCode ?? null,
             bookingStatus: booking?.bookingStatus ?? null,
-            customerName: booking?.user.fullName ?? null,
+            customerName: booking?.user.fullName ?? hold?.customerName ?? null,
             customerPhone: booking?.user.phone ?? null,
             blockId: block?.id ?? null,
             reason: block?.reason ?? null,
+            holdExpiresAt: hold ? hold.expiresAt.toISOString() : null,
             // Staff may lift only a block staff made; the partner's, and those older than the column, wait for the partner.
             blockedBy: block ? (block.createdByRole === "RECIPIENT" ? ("RECIPIENT" as const) : ("PARTNER" as const)) : null
           });

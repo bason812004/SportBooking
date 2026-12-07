@@ -1903,3 +1903,22 @@ model CheckoutPayment {
 
   @@map("checkout_payments")
 }
+
+model SlotSelectionHold {
+  id             String   @id @db.VarChar(36)
+  sessionId      String   @map("session_id") @db.VarChar(64)
+  userId         String?  @map("user_id") @db.VarChar(20)
+  customerName   String?  @map("customer_name") @db.VarChar(120)
+  courtId        String   @map("court_id") @db.VarChar(20)
+  courtSurfaceId String?  @map("court_surface_id") @db.VarChar(20)
+  bookingDate    DateTime @map("booking_date") @db.Date
+  startTime      DateTime @map("start_time") @db.Time(6)
+  endTime        DateTime @map("end_time") @db.Time(6)
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([courtId, bookingDate, expiresAt], map: "idx_slot_holds_court_date_expires")
+  @@index([sessionId, courtId], map: "idx_slot_holds_session_court")
+  @@map("slot_selection_holds")
+}

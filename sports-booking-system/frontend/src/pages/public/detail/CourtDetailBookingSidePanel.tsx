@@ -11,6 +11,7 @@ export function bookingSelectionPath(
   selectedSlots.forEach((slot) => {
     params.append("date", slot.date);
     params.append("slot", `${slot.startTime}-${slot.endTime}`);
+    params.append("surface", slot.courtSurfaceId || "");
   });
   return `/booking/${courtId}?${params.toString()}`;
 }

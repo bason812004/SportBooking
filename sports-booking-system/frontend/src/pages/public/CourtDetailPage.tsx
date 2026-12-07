@@ -95,13 +95,6 @@ export function CourtDetailPage() {
     }
   }, [court.data?.id, court.data?.name, ctxSetCourt]);
 
-  // Reset draft selection when navigating away from this court
-  useEffect(() => {
-    return () => {
-      clearSlots();
-    };
-  }, [clearSlots]);
-
   const surfaces = court.data?.surfaces;
 
   const activeSurface = useMemo(() => {

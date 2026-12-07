@@ -41,7 +41,9 @@ export function useSurfaceWeeklySchedule(courtSurfaceId: string, weekStart: Date
         status:
           slot.status === "AVAILABLE" && (date < todayStr || (date === todayStr && slot.startTime <= nowTime))
             ? "OUTSIDE_HOURS"
-            : slot.status,
+            : slot.status === "HOLDING"
+              ? "BOOKED"
+              : slot.status,
         basePrice: slot.price,
         finalPrice: slot.price,
         dynamicAdjustmentAmount: 0,

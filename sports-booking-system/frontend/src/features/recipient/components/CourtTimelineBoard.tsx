@@ -24,6 +24,7 @@ const PX_PER_MINUTE = 1.6;
 const LEGEND = [
   { label: "Còn trống", chip: "border-emerald-300 bg-emerald-100 text-emerald-800" },
   { label: "Đang chọn", chip: "border-emerald-700 bg-emerald-600 text-white" },
+  { label: "Khách đang chọn", chip: "border-sky-300 bg-sky-100 text-sky-800" },
   { label: "Đã đặt", chip: "border-rose-300 bg-rose-50 text-rose-700" },
   { label: "Bảo trì", chip: "border-amber-300 bg-amber-50 text-amber-700" },
   { label: "Bị khoá", chip: "border-slate-300 bg-slate-100 text-slate-600" },
@@ -69,7 +70,7 @@ function toScheduleSlot(date: string, slot: RecipientSurfaceAvailabilitySlot): W
     date,
     startTime: slot.startTime,
     endTime: slot.endTime,
-    status: slot.status,
+    status: slot.status === "HOLDING" ? "BOOKED" : slot.status,
     basePrice: slot.price,
     finalPrice: slot.price,
     dynamicAdjustmentAmount: 0,
@@ -496,6 +497,31 @@ export function CourtTimelineBoard({
                       if (!free) {
                         const booked = slot.status === "BOOKED";
                         const blocked = slot.status === "BLOCKED";
+                        const holding = slot.status === "HOLDING";
+                        if (holding) {
+                          const who = slot.customerName
+                            ? `Khách ${slot.customerName} đang chọn khung giờ này`
+                            : "Có khách đang chọn khung giờ này";
+                          return (
+                            <div
+                              key={`${surfaceId}-${slot.startTime}`}
+                              title={`${range} · ${who}`}
+                              aria-label={`${shortName}, ${range}, ${who}`}
+                              className={`z-10 flex cursor-not-allowed flex-col items-center justify-center gap-0.5 bg-sky-100 px-1 text-center text-sky-800 ring-1 ring-inset ring-sky-300 ${cellLine}`}
+                              style={place}
+                            >
+                              <span className="inline-flex items-center gap-1 text-[10px] font-black leading-tight">
+                                <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-sky-500" aria-hidden="true" />
+                                Khách chọn
+                              </span>
+                              {slot.customerName ? (
+                                <span className="max-w-full truncate text-[9px] font-semibold text-sky-700">
+                                  {slot.customerName}
+                                </span>
+                              ) : null}
+                            </div>
+                          );
+                        }
                         if (booked || blocked) {
                           // A slot with a customer cannot be picked (no-entry cursor), but a click still opens the
                           // booking to view or manage it; a locked slot opens to unlock.
