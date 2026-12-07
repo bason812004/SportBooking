@@ -75,12 +75,12 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200/85 bg-white/95 text-ink shadow-[0_1px_12px_-4px_rgba(15,23,42,0.06)] backdrop-blur-xl">
-      <div className="mx-auto flex h-[68px] max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+      <div className="mx-auto flex h-[68px] max-w-[1380px] items-center justify-between gap-4 px-4 sm:px-6">
         {/* Left: Brand + Primary Navigation */}
-        <div className="flex min-w-0 items-center gap-4 xl:gap-6">
+        <div className="flex shrink-0 items-center gap-3 xl:gap-5">
           <Link
             to="/"
-            className="flex shrink-0 items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-xl"
+            className="flex shrink-0 items-center gap-2.5 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             aria-label={APP_NAME}
           >
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-emerald-600 to-teal-500 text-sm font-black tracking-tight text-white shadow-sm">
@@ -91,7 +91,7 @@ export function SiteHeader() {
             </span>
           </Link>
 
-          <nav className="hidden items-center gap-0.5 lg:flex" aria-label="Điều hướng chính">
+          <nav className="hidden shrink-0 items-center gap-0.5 lg:flex" aria-label="Điều hướng chính">
             {navItems.map((item) => (
               <NavLink key={item.to} end={item.to === "/"} className={({ isActive }) => navClass(isActive)} to={item.to}>
                 {item.label}
@@ -100,12 +100,12 @@ export function SiteHeader() {
           </nav>
         </div>
 
-        {/* Center/Right: Inline Search (hidden on HomePage so Hero Search stays focal) */}
-        <div className="hidden items-center justify-end gap-2 lg:flex">
+        {/* Center/Right: Inline Search only on wide 2xl screens (hidden on HomePage); clean popover below 2xl */}
+        <div className="hidden shrink-0 items-center justify-end gap-2 lg:flex">
           {!isHomePage ? (
             <form
               onSubmit={handleSearchSubmit}
-              className="hidden w-56 items-center gap-2 rounded-full border border-slate-200 bg-slate-50/90 px-3.5 py-1.5 transition focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-100 xl:flex 2xl:w-72"
+              className="hidden w-60 items-center gap-2 rounded-full border border-slate-200 bg-slate-50/90 px-3.5 py-1.5 transition focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-100 2xl:flex"
             >
               <Search className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
               <label className="sr-only" htmlFor="site-search">{t("search.label")}</label>
@@ -119,8 +119,8 @@ export function SiteHeader() {
             </form>
           ) : null}
 
-          {/* Compact Search Popover trigger on HomePage (all desktop sizes) and on inner pages below xl */}
-          <div ref={searchPopoverRef} className={`relative ${isHomePage ? "block" : "xl:hidden"}`}>
+          {/* Compact Search Popover trigger on HomePage (all desktop sizes) and on inner pages below 2xl */}
+          <div ref={searchPopoverRef} className={`relative ${isHomePage ? "block" : "2xl:hidden"}`}>
             <button
               type="button"
               onClick={() => setSearchOpen((v) => !v)}
@@ -279,10 +279,11 @@ function PartnerLink({ isPartner }: { isPartner: boolean }) {
   return (
     <Link
       to={isPartner ? "/partner/dashboard" : "/partner"}
-      className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-[13px] font-bold text-emerald-800 transition hover:border-emerald-300 hover:bg-emerald-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+      className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-3 text-[13px] font-bold text-emerald-800 transition hover:border-emerald-300 hover:bg-emerald-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 xl:px-3.5"
     >
-      <ShieldCheck className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-      <span>{t("partnerArea.title")}</span>
+      <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+      <span className="hidden xl:inline">{t("partnerArea.title")}</span>
+      <span className="xl:hidden">Đối tác</span>
     </Link>
   );
 }
@@ -371,8 +372,8 @@ function UserMenu({ role, onLogout }: { role?: string; onLogout: () => void }) {
 }
 
 function navClass(isActive: boolean) {
-  return `whitespace-nowrap rounded-full px-3 py-1.5 text-[13.5px] font-semibold transition ${
-    isActive ? "bg-emerald-50 text-emerald-700 font-bold" : "text-slate-600 hover:bg-slate-100/80 hover:text-ink"
+  return `whitespace-nowrap rounded-full px-2.5 py-1.5 text-[13px] font-semibold transition xl:px-3 xl:text-[13.5px] ${
+    isActive ? "bg-emerald-50 font-bold text-emerald-700" : "text-slate-600 hover:bg-slate-100/80 hover:text-ink"
   }`;
 }
 
