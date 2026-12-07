@@ -46,7 +46,7 @@ export const CourtCard = memo(function CourtCard({
     <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200/85 bg-white shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-emerald-200 hover:shadow-xl hover:shadow-slate-900/10">
       <Link to={`/courts/${id}`} className="flex h-full flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
         {/* Image Frame (fixed 4:3) */}
-        <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-100">
+        <div className="relative aspect-[4/3] w-full shrink-0 overflow-hidden bg-slate-100">
           <img
             src={imgSrc}
             alt={name}
@@ -55,7 +55,7 @@ export const CourtCard = memo(function CourtCard({
             onError={() => {
               if (imgSrc !== sportFallback) setImgSrc(sportFallback);
             }}
-            className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+            className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105"
           />
           <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-slate-950/40 to-transparent" />
 

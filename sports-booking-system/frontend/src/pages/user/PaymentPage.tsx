@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, QrCode, XCircle } from "lucide-react";
 import { LoadingState, ErrorState } from "../../components/common/States";
-import { Button } from "../../components/ui/Button";
 import { QrPaymentPanel } from "../../components/payment/QrPaymentPanel";
 import { paymentApi } from "../../features/payments/api/paymentApi";
 
@@ -34,8 +33,9 @@ export function PaymentPage() {
     enabled: Boolean(paymentId),
     refetchInterval: (query) => {
       const current = query.state.data?.status;
-      return current && ["PAID", "FAILED", "EXPIRED", "CANCELLED"].includes(current) ? false : 1000;
-    }
+      return current && ["PAID", "FAILED", "EXPIRED", "CANCELLED"].includes(current) ? false : 3000;
+    },
+    refetchIntervalInBackground: false
   });
 
   const currentStatus = status.data?.status ?? payment.data?.status;
@@ -108,10 +108,11 @@ export function PaymentPage() {
         )}
 
         <div className="w-full flex flex-col gap-3">
-          <Link className="w-full" to="/user/bookings">
-            <Button className="w-full border-slate-300 border bg-white hover:bg-slate-50 text-slate-700 font-semibold py-2.5 rounded-lg">
-              Xem lịch sử đặt sân
-            </Button>
+          <Link
+            to="/user/bookings"
+            className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 shadow-sm transition hover:border-emerald-400 hover:bg-emerald-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            Xem lịch sử đặt sân
           </Link>
         </div>
       </section>

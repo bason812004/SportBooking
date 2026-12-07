@@ -6,7 +6,7 @@ function getDatabaseUrl() {
   let url = process.env.DATABASE_URL || process.env.DIRECT_URL || "";
   if (!url) return url;
 
-  const targetLimit = isServerless ? "5" : "30";
+  const targetLimit = isServerless ? "10" : "30";
   if (url.includes("connection_limit=")) {
     url = url.replace(/connection_limit=\d+/, `connection_limit=${targetLimit}`);
   } else {

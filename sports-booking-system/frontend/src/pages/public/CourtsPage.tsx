@@ -32,7 +32,7 @@ export function CourtsPage() {
   const [radiusKm, setRadiusKm] = useState<number | undefined>(undefined);
   const [sortBy, setSortBy] = useState("newest");
   const sportTypes = useSportTypes();
-  const userLocation = useUserLocation({ autoRequest: true, enableRealtimeWatch: false });
+  const userLocation = useUserLocation({ autoRequest: false, enableRealtimeWatch: false });
   const isFirstFilterRun = useRef(true);
 
   useEffect(() => {

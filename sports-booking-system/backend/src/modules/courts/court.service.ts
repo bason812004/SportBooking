@@ -11,7 +11,7 @@ import { MemoryTtlCache } from "../../shared/utils/memoryCache.js";
 
 const courtListCache = new MemoryTtlCache<unknown>(100);
 const courtDetailCache = new MemoryTtlCache<unknown>(100);
-const COURT_CACHE_TTL_MS = 20_000;
+const COURT_CACHE_TTL_MS = 45_000;
 
 export function invalidateCourtsCache(_courtId?: string) {
   courtListCache.clear();
@@ -25,30 +25,49 @@ async function attachReviews<T extends { id: string }>(court: T): Promise<CourtW
   return { ...court, reviews: await reviewRepository.byCourt(court.id) };
 }
 
-async function attachReviewsList<T extends { id: string }>(courts: T[]): Promise<Array<CourtWithReviews<T>>> {
-  if (courts.length === 0) return [];
-  const courtIds = courts.map((c) => c.id);
-  const reviewsMap = await reviewRepository.byCourts(courtIds);
-  return courts.map((court) => ({
-    ...court,
-    reviews: reviewsMap.get(court.id) ?? []
-  }));
-}
-
-function summarizeCourt<T extends { latitude?: unknown; longitude?: unknown; reviews?: { rating: number }[]; prices: { price: unknown }[] }>(
+function summarizeCourt<
+  T extends {
+    latitude?: unknown;
+    longitude?: unknown;
+    reviews?: { rating: number }[];
+    prices: { price: unknown }[];
+    surfaces?: unknown[];
+    _count?: { surfaces?: number };
+    averageRating?: number;
+    reviewCount?: number;
+  }
+>(
   court: T,
-  userLocation?: { latitude: number; longitude: number }
+  userLocation?: { latitude: number; longitude: number },
+  ratingStats?: { averageRating: number; reviewCount: number }
 ) {
+  const { _count, ...rest } = court;
   const reviews = court.reviews ?? [];
-  const reviewCount = reviews.length;
-  const averageRating = reviewCount ? reviews.reduce((sum, review) => sum + review.rating, 0) / reviewCount : 0;
+  const reviewCount = ratingStats ? ratingStats.reviewCount : (court.reviewCount ?? reviews.length);
+  const averageRating = ratingStats
+    ? ratingStats.averageRating
+    : court.averageRating !== undefined
+      ? court.averageRating
+      : reviews.length
+        ? Number((reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length).toFixed(1))
+        : 0;
   const minPrice = court.prices.length ? Math.min(...court.prices.map((price) => Number(price.price))) : 0;
   const hasCourtLocation = court.latitude !== null && court.latitude !== undefined && court.longitude !== null && court.longitude !== undefined;
   const distanceKm =
     userLocation && hasCourtLocation
       ? calculateDistanceKm(userLocation, { latitude: Number(court.latitude), longitude: Number(court.longitude) })
       : null;
-  return { ...court, averageRating: Number(averageRating.toFixed(1)), reviewCount, minPrice, distanceKm };
+  const surfaceCount = _count?.surfaces ?? court.surfaces?.length ?? 0;
+  return { ...rest, averageRating: Number(averageRating.toFixed(1)), reviewCount, minPrice, distanceKm, surfaceCount };
+}
+
+function buildListCacheKey(query: CourtListQuery) {
+  const lat = Number(query.latitude);
+  const lng = Number(query.longitude);
+  const normalized: Record<string, unknown> = { ...query };
+  if (Number.isFinite(lat)) normalized.latitude = lat.toFixed(3);
+  if (Number.isFinite(lng)) normalized.longitude = lng.toFixed(3);
+  return JSON.stringify(normalized);
 }
 
 function ratingBreakdown(reviews: { rating: number }[]) {
@@ -65,7 +84,7 @@ function timeText(value: Date) {
 
 export const courtService = {
   async list(query: CourtListQuery) {
-    const cacheKey = JSON.stringify(query);
+    const cacheKey = buildListCacheKey(query);
     return courtListCache.getOrSet(cacheKey, COURT_CACHE_TTL_MS, async () => {
       const page = parsePage(query.page);
       const limit = parseLimit(query.limit);
@@ -85,16 +104,9 @@ export const courtService = {
         : null;
 
       // Lightweight in-memory distance calculation and summary
-      let summarized = items.map((item) => {
-        const base = summarizeCourt(item, userLocation);
-        if (ratingSummaryMap) {
-          const stats = ratingSummaryMap.get(item.id);
-          if (stats) {
-            return { ...base, averageRating: stats.averageRating, reviewCount: stats.reviewCount };
-          }
-        }
-        return base;
-      });
+      let summarized = items.map((item) =>
+        summarizeCourt(item, userLocation, ratingSummaryMap?.get(item.id))
+      );
 
       // Only filter by distance radius IF explicitly passed by user
       if (userLocation && hasRadiusFilter && radiusKm) {
@@ -116,17 +128,28 @@ export const courtService = {
       }
 
       const needsCustomPagination = Boolean(
-        userLocation ||
-        hasRadiusFilter ||
-        ["distance", "price_asc", "price_desc", "popular", "rating", "averageRating"].includes(sortMode || "")
+        (userLocation && (sortMode === "distance" || hasRadiusFilter)) ||
+        ["price_asc", "price_desc", "popular", "rating", "averageRating"].includes(sortMode || "")
       );
       const effectiveTotal = needsCustomPagination ? summarized.length : total;
       const start = (page - 1) * limit;
       const pagedCandidates = needsCustomPagination ? summarized.slice(start, start + limit) : summarized;
 
-      // Attach reviews ONLY to the paged items (dramatically faster!)
-      const itemsWithReviews = await attachReviewsList(pagedCandidates);
-      const paged = itemsWithReviews.map((item) => summarizeCourt(item, userLocation));
+      const pagedIds = pagedCandidates.map((c) => c.id);
+      const [pageRatingMap, latestReviewsMap] = await Promise.all([
+        ratingSummaryMap ? Promise.resolve(ratingSummaryMap) : reviewRepository.ratingSummaryByCourts(pagedIds),
+        reviewRepository.latestCommentedByCourts(pagedIds)
+      ]);
+
+      const paged = pagedCandidates.map((item) => {
+        const stats = pageRatingMap.get(item.id);
+        return {
+          ...item,
+          averageRating: stats ? stats.averageRating : 0,
+          reviewCount: stats ? stats.reviewCount : 0,
+          reviews: latestReviewsMap.get(item.id) ?? []
+        };
+      });
 
       return { items: paged, meta: paginationMeta(page, limit, effectiveTotal) };
     });
@@ -136,14 +159,15 @@ export const courtService = {
     return courtDetailCache.getOrSet(id, COURT_CACHE_TTL_MS, async () => {
       const court = await courtRepository.findPublicById(id);
       if (!court) throw new NotFoundError("Không tìm thấy sân hoặc sân chưa được duyệt");
-      const [courtWithReviews, nearby] = await Promise.all([
+      const [courtWithReviews, nearbyRaw] = await Promise.all([
         attachReviews(court),
-        courtRepository.nearby(court.id, court.city, court.district ?? undefined).then(attachReviewsList)
+        courtRepository.nearby(court.id, court.city, court.district ?? undefined)
       ]);
+      const nearbyRatings = await reviewRepository.ratingSummaryByCourts(nearbyRaw.map((c) => c.id));
       return {
         ...summarizeCourt(courtWithReviews),
         ratingBreakdown: ratingBreakdown(courtWithReviews.reviews),
-        nearbyCourts: nearby.map((item) => summarizeCourt(item))
+        nearbyCourts: nearbyRaw.map((item) => summarizeCourt(item, undefined, nearbyRatings.get(item.id)))
       };
     });
   },

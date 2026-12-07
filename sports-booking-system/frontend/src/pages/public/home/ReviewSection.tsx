@@ -6,7 +6,7 @@ import { formatDate } from "../../../lib/format";
 import { Reveal, SectionShell } from "./homeUtils";
 
 export function ReviewSection() {
-  const courts = useCourts({ limit: 24 });
+  const courts = useCourts({ limit: 12 });
 
   const reviews = useMemo(() => {
     return (courts.data?.items ?? [])

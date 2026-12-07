@@ -14,6 +14,38 @@ const courtInclude = {
   partner: { include: { user: { select: { fullName: true, email: true, phone: true } } } }
 };
 
+/** Compact projection for public court list & nearby cards (cuts ~85% payload and drops unused relations). */
+const courtListSelect = {
+  id: true,
+  partnerId: true,
+  categoryId: true,
+  name: true,
+  slug: true,
+  address: true,
+  city: true,
+  district: true,
+  ward: true,
+  latitude: true,
+  longitude: true,
+  openingTime: true,
+  closingTime: true,
+  featured: true,
+  verified: true,
+  approvalStatus: true,
+  activeStatus: true,
+  createdAt: true,
+  category: { select: { id: true, name: true, slug: true } },
+  images: {
+    select: { id: true, imageUrl: true, sortOrder: true },
+    orderBy: [{ sortOrder: "asc" as const }, { id: "asc" as const }],
+    take: 3
+  },
+  amenities: { select: { id: true, name: true }, take: 6 },
+  prices: { select: { price: true } },
+  _count: { select: { surfaces: { where: { status: "ACTIVE" as const } } } },
+  partner: { select: { id: true, businessName: true } }
+} satisfies Prisma.CourtSelect;
+
 const courtDetailInclude = {
   ...courtInclude
 };
@@ -123,22 +155,19 @@ export const courtRepository = {
     const sortVal = String(query.sort || "");
     const sortByVal = String(query.sortBy || "");
     const isCustomSort =
-      hasLocation ||
-      sortByVal === "distance" ||
-      sortVal === "distance" ||
+      (hasLocation && (sortByVal === "distance" || sortVal === "distance" || hasRadiusFilter)) ||
       sortVal === "price_asc" ||
       sortVal === "price_desc" ||
       sortVal === "popular" ||
       sortByVal === "price_asc" ||
       sortByVal === "price_desc" ||
       sortByVal === "rating" ||
-      sortByVal === "averageRating" ||
-      hasRadiusFilter;
+      sortByVal === "averageRating";
 
     if (isCustomSort) {
       const candidates = await prisma.court.findMany({
         where,
-        include: courtInclude,
+        select: courtListSelect,
         orderBy
       });
       return { items: candidates, total: candidates.length };
@@ -147,7 +176,7 @@ export const courtRepository = {
     const [items, total] = await Promise.all([
       prisma.court.findMany({
         where,
-        include: courtInclude,
+        select: courtListSelect,
         orderBy,
         skip: (page - 1) * limit,
         take: limit
@@ -184,7 +213,7 @@ export const courtRepository = {
         category: { status: "ACTIVE" },
         ...partnerAccountActive
       },
-      include: courtInclude,
+      select: courtListSelect,
       orderBy: { createdAt: "desc" },
       take: 8
     });

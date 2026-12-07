@@ -1,12 +1,13 @@
 import { Router } from "express";
 import { authMiddleware } from "../../middlewares/auth.middleware.js";
+import { publicCache } from "../../middlewares/cache.middleware.js";
 import { validate } from "../../middlewares/validate.middleware.js";
 import { teamPostController } from "./teamPost.controller.js";
 import { teamPostIdSchema, teamPostMessageSchema, reactionSchema, transferAdminSchema, messageIdParamsSchema, teamPostSchema } from "./teamPost.validation.js";
 
 export const teamPostRoutes = Router();
 
-teamPostRoutes.get("/", teamPostController.list);
+teamPostRoutes.get("/", publicCache(20, 60), teamPostController.list);
 teamPostRoutes.get("/me", authMiddleware, teamPostController.listMine);
 teamPostRoutes.get("/joined", authMiddleware, teamPostController.listJoined);
 teamPostRoutes.get("/:id/membership", authMiddleware, validate(teamPostIdSchema), teamPostController.membership);

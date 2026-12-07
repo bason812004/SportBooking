@@ -57,7 +57,7 @@ export function CourtDetailPage() {
   const { language } = useLanguage();
   const { token } = useAuth();
   const queryClient = useQueryClient();
-  const { location: userLoc } = useUserLocation({ autoRequest: true });
+  const { location: userLoc } = useUserLocation({ autoRequest: false });
   const [selectedSurfaceId, setSelectedSurfaceId] = useState<string | null>(null);
 
   // ── Global booking context ──────────────────────────────────────────────────
@@ -113,7 +113,8 @@ export function CourtDetailPage() {
 
   const scheduleReady = court.isSuccess;
   const schedule = useWeeklySchedule(id, weekStart, activeSurfaceId, scheduleReady);
-  usePrefetchAdjacentWeeks(id, weekStart, activeSurfaceId, scheduleReady);
+  // Prefetch next week only after current week finishes so they don't compete for DB pool connections.
+  usePrefetchAdjacentWeeks(id, weekStart, activeSurfaceId, schedule.isSuccess);
 
   const handleToggleSlot = useCallback(
     (slot: WeeklyScheduleSlot) => {

@@ -14,25 +14,12 @@ import viBlogs from "../locales/vi/blogs.json";
 import viTournaments from "../locales/vi/tournaments.json";
 import viErrors from "../locales/vi/errors.json";
 import viChat from "../locales/vi/chat.json";
-import enCommon from "../locales/en/common.json";
-import enHomepage from "../locales/en/homepage.json";
-import enCourts from "../locales/en/courts.json";
-import enBooking from "../locales/en/booking.json";
-import enPartner from "../locales/en/partner.json";
-import enAdmin from "../locales/en/admin.json";
-import enFooter from "../locales/en/footer.json";
-import enHeader from "../locales/en/header.json";
-import enVouchers from "../locales/en/vouchers.json";
-import enBlogs from "../locales/en/blogs.json";
-import enTournaments from "../locales/en/tournaments.json";
-import enErrors from "../locales/en/errors.json";
-import enChat from "../locales/en/chat.json";
 
 export type Language = "vi" | "en";
 
+// UI is locked to Vietnamese; omit unused English bundles from the initial entry chunk.
 const resources = {
-  vi: { common: viCommon, homepage: viHomepage, courts: viCourts, booking: viBooking, partner: viPartner, admin: viAdmin, footer: viFooter, header: viHeader, vouchers: viVouchers, blogs: viBlogs, tournaments: viTournaments, errors: viErrors, chat: viChat },
-  en: { common: enCommon, homepage: enHomepage, courts: enCourts, booking: enBooking, partner: enPartner, admin: enAdmin, footer: enFooter, header: enHeader, vouchers: enVouchers, blogs: enBlogs, tournaments: enTournaments, errors: enErrors, chat: enChat }
+  vi: { common: viCommon, homepage: viHomepage, courts: viCourts, booking: viBooking, partner: viPartner, admin: viAdmin, footer: viFooter, header: viHeader, vouchers: viVouchers, blogs: viBlogs, tournaments: viTournaments, errors: viErrors, chat: viChat }
 };
 
 if (!i18next.isInitialized) {
@@ -42,7 +29,7 @@ if (!i18next.isInitialized) {
       resources,
       lng: "vi",
       fallbackLng: "vi",
-      supportedLngs: ["vi", "en"],
+      supportedLngs: ["vi"],
       defaultNS: "common",
       ns: ["common", "homepage", "courts", "booking", "partner", "admin", "footer", "header", "vouchers", "blogs", "tournaments", "errors", "chat"],
       interpolation: { escapeValue: false }

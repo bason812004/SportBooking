@@ -213,8 +213,24 @@ export function resolveCourtGalleryImages(court?: CourtImageSource | null): stri
   return usable;
 }
 
+/** Downsizes Unsplash/Cloudinary URLs for card thumbnails to speed up page loads. */
+export function optimizeCardImageUrl(url: string, width = 640): string {
+  if (!url) return url;
+  if (url.includes("images.unsplash.com/")) {
+    if (/[?&]w=\d+/.test(url)) {
+      return url.replace(/([?&])w=\d+/, `$1w=${width}`).replace(/([?&])q=\d+/, "$1q=75");
+    }
+    const sep = url.includes("?") ? "&" : "?";
+    return `${url}${sep}auto=format&fit=crop&w=${width}&q=75`;
+  }
+  if (url.includes("res.cloudinary.com/") && url.includes("/upload/") && !url.includes("/upload/f_")) {
+    return url.replace("/upload/", `/upload/f_auto,q_auto,w_${width},c_limit/`);
+  }
+  return url;
+}
+
 /** Returns the best cover image for a court card. */
 export function resolveCourtCoverImage(court?: CourtImageSource | null): string {
   const gallery = resolveCourtGalleryImages(court);
-  return gallery[0] ?? SPORT_IMAGE_POOLS.default[0];
+  return optimizeCardImageUrl(gallery[0] ?? SPORT_IMAGE_POOLS.default[0], 640);
 }

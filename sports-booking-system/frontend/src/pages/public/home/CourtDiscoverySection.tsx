@@ -51,7 +51,7 @@ export function CourtDiscoverySection() {
   const userLocation = useUserLocation({ autoRequest: false, enableRealtimeWatch: false });
   const hasLocation = Boolean(userLocation.location);
 
-  const baseCourts = useCourts({ limit: 24 });
+  const baseCourts = useCourts({ limit: 12 });
   const nearbyCourts = useCourts(
     {
       limit: 8,

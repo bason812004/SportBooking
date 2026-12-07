@@ -4,7 +4,7 @@ import { categoryService } from "./category.service.js";
 
 export const categoryController = {
   list: asyncHandler(async (_req, res) => {
-    res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
+    res.setHeader("Cache-Control", "public, max-age=60, s-maxage=300, stale-while-revalidate=600");
     sendSuccess(res, await categoryService.list());
   })
 };

@@ -199,6 +199,41 @@ export const reviewRepository = {
     );
   },
 
+  /** Returns at most 1 recent visible commented review per court (lightweight snippet for cards/homepage). */
+  async latestCommentedByCourts(courtIds: string[]) {
+    if (!courtIds.length) return new Map<string, ReviewRow[]>();
+    const rows = await prisma.$queryRawUnsafe<ReviewRow[]>(
+      `
+        select distinct on (r.court_id)
+          r.id,
+          r.court_id as "courtId",
+          r.rating,
+          r.comment,
+          r.is_edited as "isEdited",
+          (r.booking_id is not null) as "verified",
+          r.display_status::text as "displayStatus",
+          r.created_at as "createdAt",
+          r.updated_at as "updatedAt",
+          json_build_object('id', u.id, 'fullName', u.full_name, 'avatarUrl', u.avatar_url) as "user",
+          null::json as "reply"
+        from reviews r
+        join users u on u.id = r.user_id
+        where r.court_id = any($1::text[])
+          and r.display_status = 'VISIBLE'::review_display_status
+          and r.comment is not null
+          and btrim(r.comment) <> ''
+        order by r.court_id, r.rating desc, r.updated_at desc, r.created_at desc
+      `,
+      courtIds
+    );
+    const map = new Map<string, ReviewRow[]>();
+    for (const id of courtIds) map.set(id, []);
+    for (const row of rows) {
+      map.set(row.courtId, [row]);
+    }
+    return map;
+  },
+
   async latestByUserCourt(userId: string, courtId: string) {
     return prisma.$queryRawUnsafe<Array<{ id: string }>>(
       `

@@ -5,7 +5,7 @@ import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import helmet from "helmet";
 import swaggerUi from "swagger-ui-express";
 import { env } from "./config/env.js";
-import { swaggerSpec } from "./config/swagger.js";
+import { getSwaggerSpec } from "./config/swagger.js";
 import { errorMiddleware } from "./middlewares/error.middleware.js";
 import { performanceLogger } from "./middlewares/performance.middleware.js";
 import { ForbiddenError } from "./shared/errors/AppError.js";
@@ -88,7 +88,9 @@ app.get("/", (_req, res) =>
   res.json({ success: true, data: { service: "sports-booking-api", status: "ok", health: "/health", docs: "/api/docs" } })
 );
 app.get("/health", (_req, res) => res.json({ success: true, data: { status: "ok" } }));
-app.use("/api/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+app.use("/api/docs", swaggerUi.serve, (req: express.Request, res: express.Response, next: express.NextFunction) =>
+  swaggerUi.setup(getSwaggerSpec())(req, res, next)
+);
 
 const authRateLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 50, standardHeaders: true, legacyHeaders: false });
 app.use("/api/auth", authRateLimit);

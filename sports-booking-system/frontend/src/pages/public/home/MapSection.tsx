@@ -7,7 +7,7 @@ import { resolveCourtCoverImage } from "../../../lib/courtImages";
 import { Reveal, SectionShell } from "./homeUtils";
 
 export function MapSection() {
-  const courts = useCourts({ limit: 24 });
+  const courts = useCourts({ limit: 12 });
   const items = useMemo(() => (courts.data?.items ?? []).slice(0, 4), [courts.data?.items]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -124,7 +124,6 @@ export function MapSection() {
         <Reveal className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
           <div className="relative h-[340px] w-full flex-1 bg-slate-100 lg:min-h-[400px]">
             <iframe
-              key={mapQuery}
               title={activeCourt ? `Vị trí ${activeCourt.name}` : "Bản đồ sân thể thao"}
               loading="lazy"
               referrerPolicy="no-referrer-when-downgrade"

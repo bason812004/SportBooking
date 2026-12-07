@@ -36,7 +36,7 @@ function getSportImage(sport: { value: string; label: string }) {
 export function QuickBookingSection() {
   const sportTypes = useSportTypes();
   // Shares the already-cached HomePage query to display real active court counts per sport.
-  const courts = useCourts({ limit: 24 });
+  const courts = useCourts({ limit: 12 });
   const items = sportTypes.data ?? [];
 
   const countsByCategory = useMemo(() => {

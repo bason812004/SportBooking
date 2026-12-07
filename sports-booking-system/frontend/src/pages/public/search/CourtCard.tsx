@@ -62,17 +62,18 @@ export function CourtCard({ court, onHover }: { court: SearchCourtItem; onHover?
       onMouseEnter={() => onHover?.(court.id)}
       onMouseLeave={() => onHover?.(undefined)}
       whileHover={{ y: -4 }}
-      className="flex cursor-pointer flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-sm transition hover:shadow-2xl hover:shadow-slate-900/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]"
+      className="flex h-full cursor-pointer flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-sm transition hover:shadow-2xl hover:shadow-slate-900/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]"
     >
-      <div className="relative aspect-[16/10] bg-slate-100">
+      <div className="relative h-48 w-full shrink-0 overflow-hidden bg-slate-100 sm:h-52">
         <img
           src={imgSrc}
           alt={court.name}
           loading="lazy"
+          decoding="async"
           onError={() => {
             if (imgSrc !== fallbackImage) setImgSrc(fallbackImage);
           }}
-          className="h-full w-full object-cover"
+          className="absolute inset-0 h-full w-full object-cover object-center"
         />
         <div className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-black text-slate-700 shadow-sm">{court.category}</div>
         <div className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 font-black text-amber-700 shadow-sm">
