@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, Clock3, Copy, CreditCard } from "lucide-react";
+import QRCode from "qrcode";
 
 function money(value: number) {
   return `${value.toLocaleString("vi-VN")} VND`;
@@ -39,6 +40,12 @@ export type QrPaymentPanelData = {
 export function QrPaymentPanel({ payment }: { payment: QrPaymentPanelData }) {
   const { t } = useTranslation("booking");
   const [timeLeft, setTimeLeft] = useState<number>(0);
+  const [payosQrDataUrl, setPayosQrDataUrl] = useState<string>("");
+  const [qrGenerating, setQrGenerating] = useState(false);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  const isPayos = payment.provider === "PAYOS";
+  const bank = payment.bankTransfer;
 
   useEffect(() => {
     const calculateSecondsLeft = () => Math.max(0, Math.floor((new Date(payment.expiresAt).getTime() - Date.now()) / 1000));
@@ -51,17 +58,52 @@ export function QrPaymentPanel({ payment }: { payment: QrPaymentPanelData }) {
     return () => clearInterval(interval);
   }, [payment.expiresAt]);
 
-  const isPayos = payment.provider === "PAYOS";
-  const bank = payment.bankTransfer;
-  const qrUrl = isPayos
-    ? payment.qrPayload ? `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(payment.qrPayload)}` : ""
-    : payment.qrCodeUrl ?? "";
+  useEffect(() => {
+    let active = true;
+    setImgFailed(false);
+
+    if (!isPayos || !payment.qrPayload) {
+      setPayosQrDataUrl("");
+      setQrGenerating(false);
+      return;
+    }
+
+    setQrGenerating(true);
+    QRCode.toDataURL(payment.qrPayload, {
+      width: 300,
+      margin: 2,
+      errorCorrectionLevel: "M",
+      color: { dark: "#0f172a", light: "#ffffff" }
+    })
+      .then((dataUrl) => {
+        if (active) setPayosQrDataUrl(dataUrl);
+      })
+      .catch(() => {
+        if (active) setPayosQrDataUrl("");
+      })
+      .finally(() => {
+        if (active) setQrGenerating(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isPayos, payment.qrPayload, payment.qrCodeUrl]);
+
+  const qrUrl = isPayos ? payosQrDataUrl : (payment.qrCodeUrl ?? "");
 
   return (
     <div className="w-full flex flex-col items-center">
       <div className="relative p-4 bg-white border border-slate-200 rounded-2xl shadow-sm mb-6 max-w-xs w-full flex justify-center">
-        {qrUrl ? (
-          <img src={qrUrl} alt="VietQR thanh toán" className="h-64 w-64 object-contain rounded-lg" />
+        {qrUrl && !imgFailed ? (
+          <img
+            src={qrUrl}
+            alt="VietQR thanh toán"
+            onError={() => setImgFailed(true)}
+            className="h-64 w-64 object-contain rounded-lg"
+          />
+        ) : qrGenerating ? (
+          <div className="h-64 w-64 animate-pulse rounded-lg bg-slate-100" />
         ) : (
           <div className="h-64 w-64 bg-slate-50 flex items-center justify-center text-slate-400 text-sm text-center p-4">
             {t("qrPanel.unavailable")}
