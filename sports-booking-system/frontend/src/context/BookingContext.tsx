@@ -242,17 +242,16 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  // Release draft slot selection once the user leaves both the court detail and booking flow for this court.
+  // Release draft slot selection once the user leaves both the court detail and booking flow.
   useEffect(() => {
     if (!state.courtId || state.selectedSlots.length === 0) return;
-    const onCourtDetail = pathname === `/courts/${state.courtId}`;
-    const onBookingPage = pathname === `/booking/${state.courtId}`;
-    if (!onCourtDetail && !onBookingPage) {
+    const onCourtOrBooking = pathname.startsWith("/courts/") || pathname.startsWith("/booking/");
+    if (!onCourtOrBooking) {
       clearSlots();
     }
   }, [pathname, state.courtId, state.selectedSlots.length, clearSlots]);
 
-  // Sync live customer slot selection holds to DB so receptionists see slots being picked in real time.
+  // Immediately sync live customer slot selection holds to DB so receptionists see slots right on click.
   useEffect(() => {
     const activeCourtId = state.courtId;
     const prevHeldCourt = heldCourtRef.current;
@@ -272,10 +271,8 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const timer = window.setTimeout(() => {
-      heldCourtRef.current = activeCourtId;
-      void syncSlotHolds(activeCourtId, state.selectedSlots);
-    }, 250);
+    heldCourtRef.current = activeCourtId;
+    void syncSlotHolds(activeCourtId, state.selectedSlots);
 
     const heartbeat = window.setInterval(() => {
       if (document.visibilityState === "visible") {
@@ -284,7 +281,6 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
     }, 45_000);
 
     return () => {
-      window.clearTimeout(timer);
       window.clearInterval(heartbeat);
     };
   }, [state.courtId, state.selectedSlots]);

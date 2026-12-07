@@ -10,8 +10,21 @@ export function courtDayAvailabilityQuery(date: string) {
   return {
     queryKey: ["recipient-surface-availability", "court-day", date] as const,
     queryFn: () => recipientApi.courtDayAvailability(date),
-    staleTime: 3_000,
-    refetchInterval: 5_000,
-    refetchIntervalInBackground: false
+    staleTime: 5_000,
+    refetchInterval: 10_000,
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: true
+  };
+}
+
+/** Ultra-lightweight poll (single indexed DB query) so customer slot selections appear within ~1.5s. */
+export function courtDayHoldsQuery(date: string) {
+  return {
+    queryKey: ["recipient-surface-holds", "court-day", date] as const,
+    queryFn: () => recipientApi.courtDayHolds(date),
+    staleTime: 0,
+    refetchInterval: 1_500,
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: true
   };
 }

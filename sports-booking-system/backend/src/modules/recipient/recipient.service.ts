@@ -1002,6 +1002,24 @@ export const recipientService = {
     };
   },
 
+  /** Lightweight query returning only active customer slot holds for the day (~2ms DB, safe to poll every 1.5s). */
+  async courtDayHolds(userId: string, date: string) {
+    const courtId = await getManagedCourtId(userId);
+    const day = toDbDate(date);
+    const holds = await slotHoldRepository.listActiveForCourtDay(courtId, day);
+    return {
+      date,
+      courtId,
+      holds: holds.map((hold) => ({
+        courtSurfaceId: hold.courtSurfaceId,
+        startTime: dbTime(hold.startTime),
+        endTime: dbTime(hold.endTime),
+        customerName: hold.customerName,
+        expiresAt: hold.expiresAt.toISOString()
+      }))
+    };
+  },
+
   /** One sub-court's hourly grid for a day: its entry of courtDayAvailability (404 when it is not this court's). */
   async surfaceAvailability(userId: string, courtSurfaceId: string, date: string) {
     const day = await this.courtDayAvailability(userId, date);

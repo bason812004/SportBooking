@@ -2,6 +2,7 @@ import { api } from "../../../lib/axios";
 import type { WeeklyScheduleSlot } from "../../../types/api";
 
 const SESSION_KEY = "sportbooking:slot-hold-session";
+export const SLOT_HOLD_BROADCAST_CHANNEL = "sportbooking:slot-holds";
 
 export function getSlotHoldSessionId(): string {
   if (typeof window === "undefined") return "ssr-session";
@@ -30,14 +31,42 @@ export function toHoldPayloadSlots(slots: WeeklyScheduleSlot[]) {
     }));
 }
 
-export async function syncSlotHolds(courtId: string, slots: WeeklyScheduleSlot[]) {
+function broadcastHoldChange(courtId: string) {
+  if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return;
   try {
-    await api.put(`/courts/${courtId}/slot-holds`, {
-      sessionId: getSlotHoldSessionId(),
-      slots: toHoldPayloadSlots(slots)
-    });
+    const ch = new BroadcastChannel(SLOT_HOLD_BROADCAST_CHANNEL);
+    ch.postMessage({ courtId, at: Date.now() });
+    ch.close();
   } catch {
-    // Soft-hold sync must never block the customer's booking interaction.
+    // Ignore unsupported environments.
+  }
+}
+
+// Serializes rapid clicks per court so the latest selection always wins without out-of-order overwrites.
+const inFlight = new Set<string>();
+const queuedSlots = new Map<string, WeeklyScheduleSlot[]>();
+
+export async function syncSlotHolds(courtId: string, slots: WeeklyScheduleSlot[]) {
+  queuedSlots.set(courtId, slots);
+  if (inFlight.has(courtId)) return;
+
+  inFlight.add(courtId);
+  try {
+    while (queuedSlots.has(courtId)) {
+      const nextSlots = queuedSlots.get(courtId)!;
+      queuedSlots.delete(courtId);
+      try {
+        await api.put(`/courts/${courtId}/slot-holds`, {
+          sessionId: getSlotHoldSessionId(),
+          slots: toHoldPayloadSlots(nextSlots)
+        });
+        broadcastHoldChange(courtId);
+      } catch {
+        // Soft-hold sync must never block the customer's booking interaction.
+      }
+    }
+  } finally {
+    inFlight.delete(courtId);
   }
 }
 
@@ -53,6 +82,7 @@ export function clearSlotHoldsOnUnload(courtId: string) {
       `${baseUrl}/courts/${courtId}/slot-holds`,
       new Blob([payload], { type: "application/json" })
     );
+    broadcastHoldChange(courtId);
   } catch {
     // Ignore unload errors.
   }

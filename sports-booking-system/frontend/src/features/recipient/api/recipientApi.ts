@@ -118,6 +118,20 @@ export type RecipientCourtDayAvailability = {
   surfaces: RecipientSurfaceAvailability[];
 };
 
+export type RecipientCourtDayHold = {
+  courtSurfaceId: string | null;
+  startTime: string;
+  endTime: string;
+  customerName: string | null;
+  expiresAt: string;
+};
+
+export type RecipientCourtDayHolds = {
+  date: string;
+  courtId: string;
+  holds: RecipientCourtDayHold[];
+};
+
 export type RecipientCalendarBooking = {
   id: string;
   bookingDate: string;
@@ -360,6 +374,11 @@ export const recipientApi = {
 
   async courtDayAvailability(date: string) {
     const { data } = await api.get<ApiResponse<RecipientCourtDayAvailability>>("/recipient/court-surfaces/availability", { params: { date } });
+    return data.data;
+  },
+
+  async courtDayHolds(date: string) {
+    const { data } = await api.get<ApiResponse<RecipientCourtDayHolds>>("/recipient/court-surfaces/holds", { params: { date } });
     return data.data;
   },
 

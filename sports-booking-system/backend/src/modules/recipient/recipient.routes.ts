@@ -37,6 +37,7 @@ recipientRoutes.put("/bookings/:id/no-show", recipientController.noShow);
 recipientRoutes.get("/calendar", validate(calendarQuerySchema), recipientController.calendar);
 recipientRoutes.get("/court-surfaces", recipientController.courtSurfaces);
 recipientRoutes.get("/court-surfaces/availability", validate(surfaceAvailabilityQuerySchema), recipientController.courtDayAvailability);
+recipientRoutes.get("/court-surfaces/holds", validate(surfaceAvailabilityQuerySchema), recipientController.courtDayHolds);
 recipientRoutes.get("/court-surfaces/:id/affected-bookings", validate(courtSurfaceParamSchema), recipientController.surfaceAffectedBookings);
 recipientRoutes.put("/court-surfaces/:id/status", validate(courtSurfaceStatusSchema), recipientController.updateCourtSurfaceStatus);
 recipientRoutes.get("/court-surfaces/:id/availability", validate(surfaceAvailabilityQuerySchema), recipientController.surfaceAvailability);

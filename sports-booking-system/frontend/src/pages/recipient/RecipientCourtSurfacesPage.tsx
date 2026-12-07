@@ -52,6 +52,7 @@ export function RecipientCourtSurfacesPage() {
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["recipient-operations"] });
     queryClient.invalidateQueries({ queryKey: ["recipient-surface-availability"] });
+    queryClient.invalidateQueries({ queryKey: ["recipient-surface-holds"] });
     queryClient.invalidateQueries({ queryKey: ["recipient-time-charge-quote"] });
   };
 

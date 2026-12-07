@@ -20,9 +20,14 @@ export const recipientController = {
   updateCourtSurfaceStatus: asyncHandler(async (req, res) =>
     sendSuccess(res, await recipientService.updateCourtSurfaceStatus(req.user!.id, req.params.id, req.body.status))
   ),
-  courtDayAvailability: asyncHandler(async (req, res) =>
-    sendSuccess(res, await recipientService.courtDayAvailability(req.user!.id, (req.query.date as string | undefined) ?? vietnamNow().date))
-  ),
+  courtDayAvailability: asyncHandler(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    sendSuccess(res, await recipientService.courtDayAvailability(req.user!.id, (req.query.date as string | undefined) ?? vietnamNow().date));
+  }),
+  courtDayHolds: asyncHandler(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    sendSuccess(res, await recipientService.courtDayHolds(req.user!.id, (req.query.date as string | undefined) ?? vietnamNow().date));
+  }),
   surfaceAvailability: asyncHandler(async (req, res) =>
     sendSuccess(
       res,

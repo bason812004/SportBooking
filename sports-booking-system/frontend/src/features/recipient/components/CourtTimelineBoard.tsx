@@ -11,7 +11,10 @@ import type { WeeklyScheduleSlot } from "../../../types/api";
 import { surfaceShortName } from "../../../lib/courtNames";
 import { formatMoney } from "../../../utils/formatters";
 import type { RecipientOperationItem, RecipientSurfaceAvailabilitySlot } from "../api/recipientApi";
-import { courtDayAvailabilityQuery } from "../hooks/courtDayAvailability";
+import { courtDayAvailabilityQuery, courtDayHoldsQuery } from "../hooks/courtDayAvailability";
+import { SLOT_HOLD_BROADCAST_CHANNEL } from "../../bookings/api/slotHoldApi";
+import { useAuth } from "../../auth/hooks/useAuth";
+import { getSocket } from "../../../lib/socket";
 import type { useWalkInBooking } from "./WalkInBookingForm";
 import type { ServiceTarget } from "./StaffScheduleGrid";
 import { SlotManageModal } from "./SlotManageModal";
@@ -158,6 +161,7 @@ export function CourtTimelineBoard({
     clearServices
   } = walkIn;
   const queryClient = useQueryClient();
+  const { token } = useAuth();
   const now = useClock();
   const today = formatYmd(now);
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
@@ -171,10 +175,83 @@ export function CourtTimelineBoard({
   // Every sub-court's slots for the day in one request, the same query the booking form reads (it starts with the
   // page, alongside the sub-court list). Its key is under the page's, so "Làm mới" and a new booking refresh it too.
   const dayAvailability = useQuery(courtDayAvailabilityQuery(bookingDate));
-  const surfaceDays = useMemo(
-    () => new Map((dayAvailability.data?.surfaces ?? []).map((surface) => [surface.courtSurfaceId, surface])),
-    [dayAvailability.data]
-  );
+  // Fast 1.5s live holds feed overlaid on top of dayAvailability so customer selections appear almost instantly.
+  const dayHolds = useQuery(courtDayHoldsQuery(bookingDate));
+
+  // Instant cross-tab & Socket.IO wakeups when a customer clicks a slot.
+  useEffect(() => {
+    const refreshLive = () => {
+      void queryClient.invalidateQueries({ queryKey: ["recipient-surface-holds", "court-day", bookingDate] });
+      void queryClient.invalidateQueries({ queryKey: ["recipient-surface-availability", "court-day", bookingDate] });
+    };
+
+    let channel: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        channel = new BroadcastChannel(SLOT_HOLD_BROADCAST_CHANNEL);
+        channel.onmessage = () => refreshLive();
+      } catch {
+        channel = null;
+      }
+    }
+
+    const activeCourtId = courtId || dayHolds.data?.courtId;
+    let socketCleanup: (() => void) | null = null;
+    if (token && activeCourtId) {
+      const socket = getSocket(token);
+      socket.emit("court:subscribe", activeCourtId);
+      socket.on("court:availability-updated", refreshLive);
+      socket.on("court:availability:updated", refreshLive);
+      socketCleanup = () => {
+        socket.emit("court:unsubscribe", activeCourtId);
+        socket.off("court:availability-updated", refreshLive);
+        socket.off("court:availability:updated", refreshLive);
+      };
+    }
+
+    return () => {
+      channel?.close();
+      socketCleanup?.();
+    };
+  }, [bookingDate, courtId, dayHolds.data?.courtId, queryClient, token]);
+
+  const surfaceDays = useMemo(() => {
+    const rawSurfaces = dayAvailability.data?.surfaces ?? [];
+    const liveHolds = dayHolds.data?.holds;
+    if (!liveHolds) {
+      return new Map(rawSurfaces.map((surface) => [surface.courtSurfaceId, surface]));
+    }
+    return new Map(
+      rawSurfaces.map((surface) => {
+        const surfaceHolds = liveHolds.filter(
+          (hold) => hold.courtSurfaceId === surface.courtSurfaceId || hold.courtSurfaceId == null
+        );
+        const mergedSlots = surface.slots.map((slot): RecipientSurfaceAvailabilitySlot => {
+          if (slot.status === "BOOKED" || slot.status === "BLOCKED") return slot;
+          const slotStart = toMinutes(slot.startTime);
+          const slotEnd = toMinutes(slot.endTime);
+          const matchedHold = surfaceHolds.find((hold) => {
+            const hStart = toMinutes(hold.startTime);
+            const hEnd = toMinutes(hold.endTime);
+            return slotStart < hEnd && slotEnd > hStart;
+          });
+          if (matchedHold) {
+            return {
+              ...slot,
+              status: "HOLDING",
+              customerName: matchedHold.customerName ?? null,
+              holdExpiresAt: matchedHold.expiresAt
+            };
+          }
+          if (slot.status === "HOLDING") {
+            return { ...slot, status: "AVAILABLE", customerName: null, holdExpiresAt: null };
+          }
+          return slot;
+        });
+        return [surface.courtSurfaceId, { ...surface, slots: mergedSlots }];
+      })
+    );
+  }, [dayAvailability.data, dayHolds.data]);
   // A paused sub-court shows no slots, as before.
   const activeDays = useMemo(
     () => rows.filter((item) => item.surface.status === "ACTIVE").flatMap((item) => surfaceDays.get(item.surface.id) ?? []),
