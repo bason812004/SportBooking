@@ -92,7 +92,9 @@ export default function BookingDetailScreen() {
           <Card style={{ gap: spacing.xs }}>
             {data.bookingServices.map((service) => (
               <View key={service.id} style={styles.rowBetween}>
-                <Text style={styles.meta}>{service.service.name} x {service.quantity}</Text>
+                <Text style={styles.meta}>
+                  {service.service?.name || (service as { courtService?: { name?: string } | null }).courtService?.name || "Dịch vụ"} x {service.quantity}
+                </Text>
                 <Text style={styles.strong}>{formatCurrency(Number(service.price) * service.quantity)}</Text>
               </View>
             ))}
@@ -143,14 +145,16 @@ export default function BookingDetailScreen() {
           </Button>
         )}
 
-        <Button
-          variant="secondary"
-          onPress={() => router.push(`/courts/${data.court.id}`)}
-        >
-          Đặt lại sân này
-        </Button>
+        {data.court?.id ? (
+          <Button
+            variant="secondary"
+            onPress={() => router.push(`/courts/${data.court.id}`)}
+          >
+            Đặt lại sân này
+          </Button>
+        ) : null}
 
-        {canReview && (
+        {canReview && data.court?.id && (
           <Button onPress={() => router.push({ pathname: "/reviews/create", params: { bookingId: data.id, courtId: data.court.id } })}>
             Đánh giá sân
           </Button>

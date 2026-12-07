@@ -5,6 +5,9 @@ import { AppError, AuthError, ConflictError, NotFoundError, ValidationError } fr
 import { omitPassword } from "../../shared/utils/response.js";
 import { emailService } from "../email/email.service.js";
 import { authRepository } from "./auth.repository.js";
+import { forgetAccountStatus } from "./accountStatus.js";
+import { clearPasswordFailures, MAX_PASSWORD_FAILURES, passwordRetryAfter, recordPasswordFailure } from "./passwordAttempts.js";
+import { realtimeService } from "../realtime/realtime.service.js";
 import {
   comparePassword,
   compareOtp,
@@ -23,8 +26,9 @@ const googleClient = new OAuth2Client(env.GOOGLE_CLIENT_ID || DEFAULT_GOOGLE_CLI
 const OTP_EXPIRES_IN_SECONDS = 600;
 const RESEND_COOLDOWN_SECONDS = 60;
 const MAX_RESENDS = 5;
+// Shared demo logins keep 123456 so a demo cannot be locked out. The seeded admin is not one of them:
+// a deployed admin must be able to replace the published password.
 const FIXED_DEMO_ACCOUNTS = new Set([
-  "admin@sportsbooking.com",
   "partner1@sportsbooking.com",
   "partner2@sportsbooking.com",
   "user1@sportsbooking.com"
@@ -55,7 +59,7 @@ async function createSession(user: { id: string; role: "USER" | "PARTNER" | "ADM
 
 function assertActive(status: string) {
   if (status !== "ACTIVE") {
-    throw new AuthError("Tai khoan dang bi khoa");
+    throw new AuthError("Tài khoản đang bị khoá");
   }
 }
 
@@ -233,12 +237,12 @@ export const authService = {
 
   async login(input: { email: string; password: string }) {
     const user = await authRepository.findByEmail(input.email);
-    if (!user) throw new AuthError("Email hoac mat khau khong dung");
+    if (!user) throw new AuthError("Email hoặc mật khẩu không đúng");
     assertActive(user.status);
-    if (!user.passwordHash) throw new AuthError("Tai khoan nay dang nhap bang Google");
+    if (!user.passwordHash) throw new AuthError("Tài khoản này đăng nhập bằng Google");
 
     const valid = await comparePassword(input.password, user.passwordHash);
-    if (!valid) throw new AuthError("Email hoac mat khau khong dung");
+    if (!valid) throw new AuthError("Email hoặc mật khẩu không đúng");
 
     return { user: omitPassword(user), ...(await createSession(user)) };
   },
@@ -251,7 +255,7 @@ export const authService = {
       audience: clientId
     });
     const payload = ticket.getPayload();
-    if (!payload?.email || !payload.sub) throw new AuthError("Google token khong hop le");
+    if (!payload?.email || !payload.sub) throw new AuthError("Thông tin đăng nhập Google không hợp lệ");
     if (!payload.email_verified) throw new AuthError("Email Google chưa được xác thực");
 
     const email = payload.email.trim().toLowerCase();
@@ -279,10 +283,10 @@ export const authService = {
 
   async refresh(refreshToken: string) {
     const payload = verifyRefreshToken(refreshToken);
-    if (payload.tokenType !== "refresh") throw new AuthError("Refresh token khong hop le");
+    if (payload.tokenType !== "refresh") throw new AuthError("Phiên đăng nhập không hợp lệ, vui lòng đăng nhập lại");
 
     const stored = await authRepository.findRefreshToken(hashToken(refreshToken));
-    if (!stored || stored.userId !== payload.sub) throw new AuthError("Refresh token khong hop le");
+    if (!stored || stored.userId !== payload.sub) throw new AuthError("Phiên đăng nhập không hợp lệ, vui lòng đăng nhập lại");
     assertActive(stored.user.status);
 
     await authRepository.revokeRefreshToken(hashToken(refreshToken));
@@ -291,25 +295,68 @@ export const authService = {
 
   async logout(refreshToken?: string) {
     if (refreshToken) await authRepository.revokeRefreshToken(hashToken(refreshToken));
-    return { message: "Dang xuat thanh cong" };
+    return { message: "Đăng xuất thành công" };
   },
 
   async me(userId: string) {
     const user = await authRepository.findById(userId);
-    if (!user) throw new NotFoundError("Khong tim thay tai khoan");
+    if (!user) throw new NotFoundError("Không tìm thấy tài khoản");
     return omitPassword(user);
   },
 
-  async changePassword(userId: string, currentPassword: string, newPassword: string) {
+  /**
+   * The signed-in account's current password, asked before a sensitive change (a new password, the bank account
+   * withdrawals go to). A wrong answer is a 400, not a 401: the session itself is fine, and a 401 would make the
+   * browser refresh it. After 5 wrong answers in 15 minutes the account has to wait.
+   */
+  async verifyCurrentPassword(userId: string, password: string | undefined) {
+    const wait = passwordRetryAfter(userId);
+    if (wait > 0) {
+      throw new ValidationError(`Bạn đã nhập sai mật khẩu ${MAX_PASSWORD_FAILURES} lần. Hãy thử lại sau ${Math.ceil(wait / 60_000)} phút.`);
+    }
+    if (!password) throw new ValidationError("Nhập mật khẩu hiện tại");
     const user = await authRepository.findById(userId);
-    if (!user) throw new NotFoundError("Khong tim thay tai khoan");
-    if (FIXED_DEMO_ACCOUNTS.has(user.email.trim().toLowerCase())) {
+    if (!user) throw new NotFoundError("Không tìm thấy tài khoản");
+    if (!user.passwordHash) {
+      throw new ValidationError("Tài khoản chưa có mật khẩu đăng nhập (đăng nhập bằng Google); hãy đặt mật khẩu bằng chức năng Quên mật khẩu trước");
+    }
+    if (!(await comparePassword(password, user.passwordHash))) {
+      const left = recordPasswordFailure(userId);
+      throw new ValidationError(
+        left > 0
+          ? `Mật khẩu hiện tại không đúng (còn ${left} lần thử)`
+          : `Mật khẩu hiện tại không đúng. Bạn đã nhập sai ${MAX_PASSWORD_FAILURES} lần, hãy thử lại sau 15 phút.`
+      );
+    }
+    clearPasswordFailures(userId);
+    return { ...user, passwordHash: user.passwordHash };
+  },
+
+  /**
+   * A new password signs every other device out (their refresh tokens are revoked and older access tokens refused);
+   * this device gets a fresh session in the answer. The owner is emailed in case it was not them.
+   */
+  async changePassword(userId: string, currentPassword: string, newPassword: string) {
+    const account = await authRepository.findById(userId);
+    if (!account) throw new NotFoundError("Không tìm thấy tài khoản");
+    if (FIXED_DEMO_ACCOUNTS.has(account.email.trim().toLowerCase())) {
       throw new ValidationError("Tài khoản mẫu luôn sử dụng mật khẩu mặc định 123456.");
     }
-    if (!user.passwordHash) throw new AuthError("Tai khoan nay chua co mat khau cuc bo");
-    const valid = await comparePassword(currentPassword, user.passwordHash);
-    if (!valid) throw new AuthError("Mat khau hien tai khong dung");
+    const user = await this.verifyCurrentPassword(userId, currentPassword);
+    if (await comparePassword(newPassword, user.passwordHash)) throw new ValidationError("Mật khẩu mới phải khác mật khẩu hiện tại");
+
     await authRepository.updatePassword(userId, await hashPassword(newPassword));
-    return { message: "Doi mat khau thanh cong" };
+    await authRepository.revokeAllSessions(userId);
+    forgetAccountStatus(userId);
+    realtimeService.disconnectUser(userId);
+    const session = await createSession(user as { id: string; role: UserRole });
+
+    try {
+      await emailService.sendPasswordChanged({ to: user.email, fullName: user.fullName, changedAt: new Date() });
+    } catch (error) {
+      // Email may not be configured; the password change itself stands.
+      console.error("[Auth] Password change email failed:", error);
+    }
+    return { message: "Đổi mật khẩu thành công", user: omitPassword(user), ...session };
   }
 };

@@ -1,6 +1,9 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type BookingStatus } from "@prisma/client";
 import { prisma } from "../../config/db.js";
 import { settlementService } from "../settlements/settlement.service.js";
+import { cancelledBeforePaymentRefundAdminEvent, latePaymentRefundAdminEvent, wrongAmountRefundAdminEvent } from "../bookings/booking.calculations.js";
+import { enqueueAdminEvent } from "../notifications/notificationOutbox.repository.js";
+import { voucherRepository } from "../vouchers/voucher.repository.js";
 
 const webhookBookingInclude = {
   booking: {
@@ -25,75 +28,41 @@ const webhookBookingInclude = {
 
 export const LATE_PAYMENT_CANCEL_REASON = "Thanh toán đến sau khi hết hạn giữ chỗ, đang chờ hoàn tiền";
 
+/** Bookings that gave their slot back: money arriving for them never makes them active again. */
+const RELEASED_BOOKING_STATUSES: BookingStatus[] = ["CANCELLED", "REJECTED", "EXPIRED"];
+
+type PaidShareBooking = { basePrice?: unknown; totalPrice?: unknown; dynamicAdjustmentAmount?: unknown; voucherDiscountAmount?: unknown };
+
+/**
+ * One payment's amount split over the bookings it covers, in proportion to each one's court price after its
+ * voucher discount; the last takes the rounding remainder, so the shares always add up to the amount.
+ */
+export function splitPaidAmount(bookings: PaidShareBooking[], amount: number) {
+  const weights = bookings.map((booking) =>
+    Math.max(0, Number(booking.basePrice ?? booking.totalPrice ?? 0) + Number(booking.dynamicAdjustmentAmount ?? 0) - Number(booking.voucherDiscountAmount ?? 0))
+  );
+  const base = weights.reduce((sum, weight) => sum + weight, 0);
+  let allocated = 0;
+  return weights.map((weight, index) => {
+    const share = index === weights.length - 1 ? amount - allocated : base > 0 ? Math.round((amount * weight) / base) : 0;
+    allocated += share;
+    return share;
+  });
+}
+
 export const paymentRepository = {
-  async findForUser(paymentId: string, userId: string) {
-    const payment = await prisma.payment.findFirst({
+  findForUser(paymentId: string, userId: string) {
+    return prisma.payment.findFirst({
       where: { id: paymentId, userId },
       include: {
         booking: {
           include: {
             court: { include: { images: { orderBy: { sortOrder: "asc" } }, category: true } },
-            bookingSlots: { include: { court_surfaces: true }, orderBy: { startTime: "asc" } },
-            bookingServices: { include: { service: true } },
-            bookingOrder: {
-              include: {
-                bookings: {
-                  include: {
-                    court: { include: { images: { orderBy: { sortOrder: "asc" } }, category: true } },
-                    bookingSlots: { include: { court_surfaces: true }, orderBy: { startTime: "asc" } },
-                    bookingServices: { include: { service: true } }
-                  },
-                  orderBy: { bookingDate: "asc" }
-                }
-              }
-            }
-          }
-        },
-        bookingOrder: {
-          include: {
-            bookings: {
-              include: {
-                court: { include: { images: { orderBy: { sortOrder: "asc" } }, category: true } },
-                bookingSlots: { include: { court_surfaces: true }, orderBy: { startTime: "asc" } },
-                bookingServices: { include: { service: true } }
-              },
-              orderBy: { bookingDate: "asc" }
-            }
+            bookingSlots: { orderBy: { startTime: "asc" } }
           }
         }
       }
     });
-
-    if (!payment) return null;
-
-    const order = payment.bookingOrder || payment.booking?.bookingOrder;
-    const orderBookings = order?.bookings && order.bookings.length > 1 ? order.bookings : null;
-
-    if (orderBookings && payment.booking) {
-      const allSlots = orderBookings.flatMap((b) =>
-        b.bookingSlots.map((s) => ({
-          ...s,
-          bookingDate: b.bookingDate,
-          courtName: b.court?.name
-        }))
-      );
-      const allServices = orderBookings.flatMap((b) => b.bookingServices);
-
-      return {
-        ...payment,
-        orderBookings,
-        booking: {
-          ...payment.booking,
-          bookingSlots: allSlots,
-          bookingServices: allServices
-        }
-      };
-    }
-
-    return {
-      ...payment,
-      orderBookings: null
-    };
   },
 
   findByExternalOrderId(externalOrderId: string, tx: Prisma.TransactionClient = prisma) {
@@ -174,6 +143,8 @@ export const paymentRepository = {
           where: { id: { in: lateBookings.map((b) => b.id) } },
           data: { bookingStatus: "CANCELLED", paymentStatus: "PAID", cancelReason: LATE_PAYMENT_CANCEL_REASON }
         });
+        // Queued in this transaction, so the admin notice exists exactly when the money is recorded.
+        await enqueueAdminEvent(tx, latePaymentRefundAdminEvent(latePayment.id, lateBookings, input.amount));
         console.log(`[applyWebhook] Late payment ${payment.id} (${payment.status}) received ${input.amount}; bookings kept cancelled, refund needed.`);
         return { payment: latePayment, idempotent: false, bookings: lateBookings, lateRefund: { amount: input.amount } };
       }
@@ -191,41 +162,68 @@ export const paymentRepository = {
       });
 
       const orderBookings = updatedPayment.bookingOrder?.bookings;
-      const bookingsToSettle = orderBookings && orderBookings.length > 0 ? orderBookings : [updatedPayment.booking];
-
-      await tx.booking.updateMany({
-        where: { id: { in: bookingsToSettle.map((b) => b.id) } },
-        data: {
-          bookingStatus: paid ? "CONFIRMED" : "CANCELLED",
-          paymentStatus: paid ? "PAID" : "FAILED"
-        }
-      });
-
-      if (updatedPayment.bookingOrderId) {
-        await tx.bookingOrder.update({
-          where: { id: updatedPayment.bookingOrderId },
-          data: { status: paid ? "CONFIRMED" : "CANCELLED" }
-        });
-      }
+      const coveredBookings = orderBookings && orderBookings.length > 0 ? orderBookings : [updatedPayment.booking];
+      // Split over every booking the QR was made for, cancelled ones included, so each keeps the share it was priced at.
+      const shares = splitPaidAmount(coveredBookings, input.amount);
 
       const settlements = [];
-      const allocationBase = bookingsToSettle.reduce((sum, b) => sum + Math.max(0, Number(b.basePrice ?? b.totalPrice) + Number(b.dynamicAdjustmentAmount ?? 0) - Number(b.voucherDiscountAmount ?? 0)), 0);
-      let allocated = 0;
-      for (const [index, booking] of bookingsToSettle.entries()) {
-        const weight = Math.max(0, Number(booking.basePrice ?? booking.totalPrice) + Number(booking.dynamicAdjustmentAmount ?? 0) - Number(booking.voucherDiscountAmount ?? 0));
-        const received = index === bookingsToSettle.length - 1 ? input.amount - allocated : allocationBase > 0 ? Math.round(input.amount * weight / allocationBase) : 0;
-        allocated += received;
-        if (paid) {
-          await tx.booking.updateMany({ where: { id: { in: [booking.id] } }, data: { depositAmount: received } });
-          booking.depositAmount = new Prisma.Decimal(received);
+      const failed: string[] = [];
+      const released: Array<(typeof coveredBookings)[number]> = [];
+      let releasedAmount = 0;
+      for (const [index, booking] of coveredBookings.entries()) {
+        const received = shares[index];
+        // A booking cancelled while its QR was still open (by the customer, the court or an admin) gave its slot
+        // back, and the slot may be booked again, so it is never revived. The update itself checks the status,
+        // so a cancellation committing meanwhile is seen here.
+        const { count } = await tx.booking.updateMany({
+          where: { id: booking.id, bookingStatus: { notIn: RELEASED_BOOKING_STATUSES } },
+          data: paid
+            ? { bookingStatus: "CONFIRMED", paymentStatus: "PAID", depositAmount: received }
+            : { bookingStatus: "CANCELLED", paymentStatus: "FAILED" }
+        });
+        if (!count) {
+          // Its share of the money came anyway: it stays cancelled and is refunded through an admin.
+          if (paid && received > 0) {
+            await tx.booking.updateMany({ where: { id: booking.id }, data: { paymentStatus: "PAID", depositAmount: received } });
+            released.push(booking);
+            releasedAmount += received;
+          }
+          continue;
         }
-        const settlement = paid
-          ? await settlementService.createFromPaidBooking({ ...booking, totalPrice: new Prisma.Decimal(received) }, updatedPayment.id, tx)
-          : await settlementService.cancelForBooking(booking.id, tx);
+        if (!paid) {
+          failed.push(booking.id);
+          const settlement = await settlementService.cancelForBooking(booking.id, tx);
+          if (settlement) settlements.push(settlement);
+          continue;
+        }
+        booking.depositAmount = new Prisma.Decimal(received);
+        const settlement = await settlementService.createFromPaidBooking({ ...booking, totalPrice: new Prisma.Decimal(received) }, updatedPayment.id, tx);
         if (settlement) settlements.push(settlement);
       }
+      if (failed.length) await voucherRepository.releaseVoucherUses(failed, tx);
+      if (released.length) {
+        // Queued in this transaction, so the admin notice exists exactly when the money is recorded.
+        await enqueueAdminEvent(tx, cancelledBeforePaymentRefundAdminEvent(updatedPayment.id, released, releasedAmount));
+        console.log(`[applyWebhook] Payment ${payment.id}: ${released.length} booking(s) cancelled before the money came; ${releasedAmount} to refund.`);
+      }
+      // The provider took money, but not the amount asked for: the payment failed and its bookings were cancelled,
+      // so all of it goes back. Queued in this transaction, so the admin notice exists exactly when the money is recorded.
+      const expectedAmount = Number(payment.amount);
+      const wrongAmountRefund = !paid && input.status === "PAID" && input.amount > 0 ? { amount: input.amount, expectedAmount } : null;
+      if (wrongAmountRefund) {
+        await enqueueAdminEvent(tx, wrongAmountRefundAdminEvent(updatedPayment.id, coveredBookings, input.amount, expectedAmount));
+        console.log(`[applyWebhook] Payment ${payment.id} received ${input.amount} instead of ${expectedAmount}; bookings cancelled, refund needed.`);
+      }
 
-      return { payment: updatedPayment, idempotent: false, settlement: settlements[0] ?? null, settlements, bookings: bookingsToSettle };
+      return {
+        payment: updatedPayment,
+        idempotent: false,
+        settlement: settlements[0] ?? null,
+        settlements,
+        bookings: coveredBookings,
+        cancelledRefund: released.length ? { amount: releasedAmount, bookings: released, confirmedCount: coveredBookings.length - released.length } : null,
+        wrongAmountRefund
+      };
     }, { timeout: 15000, maxWait: 10000 });
   },
 
@@ -254,6 +252,7 @@ export const paymentRepository = {
         where: { id: { in: bookingIds } },
         data: { bookingStatus: "CANCELLED", paymentStatus: "CANCELLED" }
       });
+      await voucherRepository.releaseVoucherUses(bookingIds, tx);
       return tx.payment.update({ where: { id: paymentId }, data: { status: "CANCELLED" } });
     });
   },
@@ -272,6 +271,7 @@ export const paymentRepository = {
         where: { id: { in: bookingIds } },
         data: { bookingStatus: "CANCELLED", paymentStatus: "EXPIRED" }
       });
+      await voucherRepository.releaseVoucherUses(bookingIds, tx);
       return tx.payment.update({ where: { id: paymentId }, data: { status: "EXPIRED" } });
     });
   }

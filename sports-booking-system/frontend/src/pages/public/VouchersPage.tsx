@@ -229,7 +229,7 @@ export function VouchersPage() {
 
         {!vouchers.data?.length ? (
           <div className="mt-8">
-            <EmptyState title="Chưa có voucher đang hoạt động" description="Hãy kiểm tra lại dữ liệu seed hoặc thời hạn voucher." />
+            <EmptyState title="Chưa có voucher đang hoạt động" description="Các chương trình ưu đãi mới sẽ sớm được cập nhật." />
           </div>
         ) : (
           <div className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">

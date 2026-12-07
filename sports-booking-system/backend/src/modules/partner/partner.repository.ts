@@ -1,11 +1,11 @@
 import { Prisma, type ApprovalStatus, type BookingStatus } from "@prisma/client";
 import { prisma } from "../../config/db.js";
-import { normalizeBookingServices } from "../../shared/utils/bookingServices.js";
+import { bookingBillInclude, bookingBillSelect, normalizeBookingServices } from "../../shared/utils/bookingServices.js";
+import { withBookingBill } from "../checkout/checkout.calculations.js";
 import { ConflictError, NotFoundError } from "../../shared/errors/AppError.js";
-import { surfaceCode, surfaceName, normalizedSurfaceCode } from "../../shared/utils/courtSurface.js";
+import { surfaceCode, surfaceName } from "../../shared/utils/courtSurface.js";
 
 const columnExistsCache = new Map<string, boolean>([
-  ["blog_posts.allow_comments", true],
   ["courts.deposit_percent", true]
 ]);
 
@@ -49,16 +49,6 @@ function bookingOrderBy(sortBy?: string, sortOrder?: string): Prisma.BookingOrde
   }
 }
 
-async function ensureAllowCommentsColumn() {
-  if (await columnExists("blog_posts", "allow_comments")) return;
-
-  await prisma.$executeRaw`
-    alter table blog_posts
-    add column if not exists allow_comments boolean not null default true
-  `;
-  columnExistsCache.set("blog_posts.allow_comments", true);
-}
-
 async function ensureCourtDepositColumn() {
   if (await columnExists("courts", "deposit_percent")) return;
 
@@ -98,29 +88,90 @@ async function attachCourtDeposits<T extends { id: string }>(courts: T[]) {
   return courts.map((court) => ({ ...court, depositPercent: deposits.get(court.id) ?? null }));
 }
 
-async function ensureCourtSurfaces<T extends { id: string; courtCount: number; surfaces: Array<{ code: string; sortOrder: number }> }>(court: T): Promise<T> {
-  // Serialize legacy auto-fill with explicit add/delete operations. Re-read the
-  // count after locking so a stale detail request cannot recreate a deleted row.
-  return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM courts WHERE id = ${court.id} FOR UPDATE`;
-    const current = await tx.court.findUniqueOrThrow({ where: { id: court.id } });
-    const existing = await tx.courtSurface.findMany({ where: { courtId: court.id }, orderBy: [{ sortOrder: "asc" }, { code: "asc" }] });
-    const target = current.courtCount;
-    const codes = new Set(existing.map((row) => normalizedSurfaceCode(row.code)));
-    let candidate = 1;
-    let sortOrder = existing.reduce((max, row) => Math.max(max, row.sortOrder), -1) + 1;
-    while (existing.length < target) {
-      const number = candidate++;
-      const code = surfaceCode(number);
-      if (codes.has(code)) continue;
-      existing.push(await tx.courtSurface.create({ data: {
-        courtId: court.id, code, name: surfaceName(current.name, number), sortOrder: sortOrder++
-      } }));
-      codes.add(code);
-    }
-    return { ...court, courtCount: target, surfaces: existing };
-  });
+export type NewCourtSurface = { name: string; surface?: string | null; size?: string | null };
+/** A price row typed at registration (the expected prices the admin sees while reviewing). */
+export type NewCourtPrice = { dayType: Prisma.CourtPriceCreateManyInput["dayType"]; startTime: Date; endTime: Date; price: number };
+
+function normalizeDeposit(depositPercent?: number | null) {
+  return depositPercent && depositPercent > 0 ? depositPercent : null;
 }
+
+/**
+ * Creates a court and its sub-courts (codes S01..SNN in the given order) inside the caller's transaction.
+ * courtCount matches the sub-courts (saveCourtSurface/deleteCourtSurface keep it so); one createManyAndReturn keeps a
+ * 30-sub-court court to a couple of round-trips, well inside the 20s Supabase transaction budget.
+ */
+async function createCourtTx(
+  tx: Prisma.TransactionClient,
+  data: Prisma.CourtUncheckedCreateInput,
+  depositPercent: number | null,
+  surfaces: NewCourtSurface[],
+  prices: NewCourtPrice[] = []
+) {
+  const court = await tx.court.create({
+    data: { ...data, courtCount: surfaces.length, deposit_percent: depositPercent },
+    include: { category: true }
+  });
+  const rows = await tx.courtSurface.createManyAndReturn({
+    data: surfaces.map((surface, index) => ({
+      courtId: court.id,
+      code: surfaceCode(index + 1),
+      name: surface.name,
+      surface: surface.surface ?? null,
+      size: surface.size ?? null,
+      sortOrder: index,
+      status: "ACTIVE" as const
+    }))
+  });
+  if (prices.length) await tx.courtPrice.createMany({ data: prices.map((price) => ({ ...price, courtId: court.id })) });
+  return { ...court, surfaces: [...rows].sort((a, b) => a.sortOrder - b.sortOrder), depositPercent };
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** A booking ending at midnight is stored with end_time 00:00. */
+const MIDNIGHT = new Date("1970-01-01T00:00:00.000Z");
+/** Not a booking anyone will play: refused, cancelled, or a QR hold that was never paid. */
+export const NOT_BOOKED: BookingStatus[] = ["CANCELLED", "REJECTED", "EXPIRED", "PENDING_PAYMENT"];
+/** Open bookings the venue may still serve (sell services to, check in, finish). */
+const OPEN_FOR_SERVICE: BookingStatus[] = ["PENDING", "CONFIRMED", "DEPOSIT_PAID", "IN_PROGRESS", "CHECKOUT_PENDING"];
+/** Checked in and not yet checked out: still at the venue whatever the clock says. */
+const CHECKED_IN: BookingStatus[] = ["IN_PROGRESS", "CHECKOUT_PENDING"];
+
+/**
+ * "Sân đang phục vụ" at a Vietnam date and clock time: an open booking whose hours have started and not ended, or a
+ * guest checked in and not yet checked out (today, or a late session from yesterday). An older booking nobody closed is
+ * overdue, not being served: the overdue list shows it.
+ */
+export function servingClauses(date: Date, time: Date): Prisma.BookingWhereInput[] {
+  return [
+    { bookingStatus: { in: OPEN_FOR_SERVICE } },
+    { bookingDate: { gte: new Date(date.getTime() - DAY_MS), lte: date } },
+    { OR: [{ bookingDate: { lt: date } }, { bookingDate: date, startTime: { lte: time } }] },
+    { OR: [{ bookingStatus: { in: CHECKED_IN } }, { bookingDate: date, OR: [{ endTime: { gt: time } }, { endTime: MIDNIGHT }] }] }
+  ];
+}
+
+/** The bookings list's search box: booking code, customer name or phone. */
+export function bookingSearchClauses(search: string): Prisma.BookingWhereInput[] {
+  return [
+    { bookingCode: { contains: search, mode: "insensitive" } },
+    { user: { fullName: { contains: search, mode: "insensitive" } } },
+    { user: { phone: { contains: search, mode: "insensitive" } } }
+  ];
+}
+
+export type UpcomingBooking = {
+  id: string;
+  bookingCode: string;
+  bookingDate: Date;
+  startTime: string;
+  endTime: string;
+  bookingStatus: string;
+  userId: string;
+  customerName: string;
+  customerPhone: string | null;
+  surfaceName: string | null;
+};
 
 export const partnerRepository = {
   profileByUser(userId: string) {
@@ -130,31 +181,32 @@ export const partnerRepository = {
     });
   },
 
-  dashboard(partnerId: string) {
-    const now = new Date();
-    const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const previousMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+  /**
+   * The dashboard's booking figures on `today` (a Vietnam date) at `time` (a Vietnam clock time). Money is not read
+   * here: the dashboard takes it from the settlement ledger, like the Doanh thu page.
+   */
+  dashboard(partnerId: string, today: Date, time: Date) {
     return Promise.all([
       prisma.court.count({ where: { partnerId, activeStatus: "ACTIVE" } }),
-      prisma.booking.count({ where: { court: { partnerId }, bookingDate: today } }),
-      prisma.commissionTransaction.aggregate({
-        where: { partnerId, createdAt: { gte: monthStart } },
-        _sum: { netAmount: true }
-      }),
+      prisma.booking.count({ where: { court: { partnerId }, bookingDate: today, bookingStatus: { notIn: NOT_BOOKED } } }),
       prisma.booking.count({ where: { court: { partnerId }, bookingStatus: "PENDING" } }),
-      prisma.booking.findMany({
-        where: { court: { partnerId }, bookingDate: { gte: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 6)) } },
-        select: { bookingDate: true },
-        orderBy: { bookingDate: "asc" }
+      prisma.booking.groupBy({
+        by: ["bookingDate"],
+        where: { court: { partnerId }, bookingDate: { gte: new Date(today.getTime() - 6 * DAY_MS), lte: today }, bookingStatus: { notIn: NOT_BOOKED } },
+        _count: { _all: true }
       }),
+      // Each court's next booking still to be played today (or the guest on it now).
       prisma.court.findMany({
         where: { partnerId, activeStatus: "ACTIVE" },
         select: {
           id: true,
           name: true,
           bookings: {
-            where: { bookingDate: today, bookingStatus: { in: ["PENDING", "CONFIRMED"] } },
+            where: {
+              bookingDate: today,
+              bookingStatus: { in: OPEN_FOR_SERVICE },
+              OR: [{ bookingStatus: { in: CHECKED_IN } }, { endTime: { gt: time } }, { endTime: MIDNIGHT }]
+            },
             select: { bookingStatus: true, startTime: true, endTime: true },
             orderBy: { startTime: "asc" },
             take: 1
@@ -168,12 +220,16 @@ export const partnerRepository = {
         include: { user: { select: { fullName: true } }, court: { select: { name: true } } },
         orderBy: { createdAt: "desc" },
         take: 5
-      }),
-      prisma.commissionTransaction.aggregate({
-        where: { partnerId, createdAt: { gte: previousMonthStart, lt: monthStart } },
-        _sum: { netAmount: true }
       })
     ]);
+  },
+
+  latestModeration(partnerId: string) {
+    return prisma.moderationHistory.findFirst({
+      where: { entityType: "PARTNER", entityId: partnerId },
+      orderBy: { createdAt: "desc" },
+      select: { action: true, reason: true, createdAt: true }
+    });
   },
 
   updateProfile(id: string, data: Prisma.PartnerProfileUpdateInput) {
@@ -184,12 +240,14 @@ export const partnerRepository = {
     });
   },
 
+  /** The partner's courts with what an admin said about each (rejection, update request, lock) and their figures. */
   async listCourts(partnerId: string) {
     const courts = await prisma.court.findMany({
       where: { partnerId },
       select: {
         id: true,
         name: true,
+        ward: true,
         district: true,
         city: true,
         openingTime: true,
@@ -197,13 +255,84 @@ export const partnerRepository = {
         approvalStatus: true,
         activeStatus: true,
         verified: true,
+        rejectionReason: true,
+        updateRequestNote: true,
+        updateRequestedAt: true,
+        adminLockedAt: true,
+        adminLockReason: true,
         category: { select: { name: true } },
         images: { select: { imageUrl: true }, take: 1, orderBy: { sortOrder: "asc" } },
+        prices: { select: { price: true } },
         _count: { select: { surfaces: true } }
       },
       orderBy: { createdAt: "desc" }
     });
-    return attachCourtDeposits(courts);
+    // Like the court pages: hidden reviews do not count.
+    const ratings = courts.length
+      ? await prisma.review.groupBy({
+          by: ["courtId"],
+          where: { courtId: { in: courts.map((court) => court.id) }, displayStatus: "VISIBLE" },
+          _avg: { rating: true },
+          _count: { _all: true }
+        })
+      : [];
+    const ratingByCourt = new Map(ratings.map((row) => [row.courtId, row]));
+    const withFigures = courts.map(({ prices, ...court }) => ({
+      ...court,
+      minPrice: prices.length ? Math.min(...prices.map((row) => Number(row.price))) : null,
+      averageRating: ratingByCourt.get(court.id)?._avg.rating ?? null,
+      reviewCount: ratingByCourt.get(court.id)?._count._all ?? 0
+    }));
+    return attachCourtDeposits(withFigures);
+  },
+
+  /**
+   * Bookings at a court (or one sub-court) still to be played, optionally only those reaching outside new opening
+   * hours: the customers to warn before a court pauses or changes its hours.
+   */
+  upcomingBookings(courtId: string, filter: { surfaceId?: string | null; outside?: { open: string; close: string } } = {}) {
+    const surfaceId = filter.surfaceId ?? null;
+    const open = filter.outside?.open ?? null;
+    const close = filter.outside?.close ?? null;
+    return prisma.$queryRaw<UpcomingBooking[]>`
+      select b.id, b.booking_code as "bookingCode", b.booking_date as "bookingDate",
+        to_char(b.start_time, 'HH24:MI') as "startTime", to_char(b.end_time, 'HH24:MI') as "endTime",
+        b.booking_status::text as "bookingStatus", b.user_id as "userId",
+        u.full_name as "customerName", u.phone as "customerPhone", s.name as "surfaceName"
+      from bookings b
+      join users u on u.id = b.user_id
+      left join court_surfaces s on s.id = b.court_surface_id
+      where b.court_id = ${courtId}
+        and b.booking_status::text in ('PENDING', 'PENDING_PAYMENT', 'CONFIRMED', 'DEPOSIT_PAID', 'IN_PROGRESS', 'CHECKOUT_PENDING')
+        and (b.booking_date + b.end_time) > (now() at time zone 'Asia/Ho_Chi_Minh')
+        and (
+          ${surfaceId}::text is null
+          or b.court_surface_id = ${surfaceId}
+          or exists (select 1 from booking_slots bs where bs.booking_id = b.id and bs.court_surface_id = ${surfaceId})
+        )
+        and (${open}::time is null or b.start_time < ${open}::time or b.end_time > ${close}::time)
+      order by b.booking_date, b.start_time
+    `;
+  },
+
+  /** Bookings a block over these days and hours would cover (a court-wide block covers every sub-court). */
+  blockConflicts(courtId: string, surfaceId: string | null, dates: string[], startTime: string, endTime: string) {
+    return prisma.$queryRaw<Array<{ bookingCode: string; bookingDate: Date; startTime: string; endTime: string }>>`
+      select distinct b.booking_code as "bookingCode", b.booking_date as "bookingDate",
+        to_char(b.start_time, 'HH24:MI') as "startTime", to_char(b.end_time, 'HH24:MI') as "endTime"
+      from bookings b
+      left join booking_slots bs on bs.booking_id = b.id
+      where b.court_id = ${courtId}
+        and b.booking_status::text in ('PENDING', 'PENDING_PAYMENT', 'CONFIRMED', 'DEPOSIT_PAID', 'IN_PROGRESS', 'CHECKOUT_PENDING')
+        and (
+          (b.booking_date = any(${dates}::date[]) and b.start_time < ${endTime}::time and b.end_time > ${startTime}::time
+            and (${surfaceId}::text is null or b.court_surface_id is null or b.court_surface_id = ${surfaceId}))
+          or (bs.id is not null and bs.booking_date = any(${dates}::date[]) and bs.start_time < ${endTime}::time and bs.end_time > ${startTime}::time
+            and (${surfaceId}::text is null or bs.court_surface_id is null or bs.court_surface_id = ${surfaceId}))
+        )
+      order by "bookingDate", "startTime"
+      limit 10
+    `;
   },
 
   async courtByPartner(courtId: string, partnerId: string) {
@@ -211,23 +340,32 @@ export const partnerRepository = {
       where: { id: courtId, partnerId },
       include: { category: true, images: true, prices: true, services: true, surfaces: { orderBy: [{ sortOrder: "asc" }, { code: "asc" }] } }
     });
+    // Read only: sub-courts are created by registration or the partner's sub-court page, never by opening a court.
     if (!court) return null;
-    return attachCourtDeposit(await ensureCourtSurfaces(court));
+    return attachCourtDeposit(court);
   },
 
   async createCourt(data: Prisma.CourtUncheckedCreateInput, depositPercent?: number | null) {
     await ensureCourtDepositColumn();
-    const normalized = depositPercent && depositPercent > 0 ? depositPercent : null;
-    return prisma.$transaction(async (tx) => {
-      const court = await tx.court.create({
-        data: { ...data, courtCount: 1, deposit_percent: normalized },
-        include: { category: true }
-      });
-      const surface = await tx.courtSurface.create({
-        data: { courtId: court.id, code: surfaceCode(1), name: surfaceName(court.name, 1), sortOrder: 0, status: "ACTIVE" }
-      });
-      return { ...court, surfaces: [surface], depositPercent: normalized };
-    });
+    return prisma.$transaction((tx) => createCourtTx(tx, data, normalizeDeposit(depositPercent), [{ name: surfaceName(data.name, 1) }]));
+  },
+
+  /** A venue registered with several sports: one court per sport plus its sub-courts, all or nothing. */
+  async createCourts(entries: Array<{ data: Prisma.CourtUncheckedCreateInput; surfaces: NewCourtSurface[]; prices?: NewCourtPrice[] }>, depositPercent?: number | null) {
+    await ensureCourtDepositColumn();
+    const deposit = normalizeDeposit(depositPercent);
+    return prisma.$transaction(
+      async (tx) => {
+        const courts = [];
+        for (const entry of entries) courts.push(await createCourtTx(tx, entry.data, deposit, entry.surfaces, entry.prices));
+        return courts;
+      },
+      { maxWait: 10000, timeout: 20000 }
+    );
+  },
+
+  activeCategoriesByIds(ids: string[]) {
+    return prisma.courtCategory.findMany({ where: { id: { in: ids }, status: "ACTIVE" }, select: { id: true, name: true, slug: true } });
   },
 
   async updateCourt(id: string, data: Prisma.CourtUpdateInput, depositPercent?: number | null) {
@@ -244,6 +382,24 @@ export const partnerRepository = {
       set deposit_percent = ${normalized}
       where id = ${id}
     `;
+  },
+
+  courtTimeChargePolicy(courtId: string, partnerId: string) {
+    return prisma.court.findFirst({
+      where: { id: courtId, partnerId },
+      select: { earlyFreeMinutes: true, earlyMaxMinutes: true, earlyPricePercent: true, extensionPricePercent: true }
+    });
+  },
+
+  updateCourtTimeChargePolicy(
+    courtId: string,
+    data: { earlyFreeMinutes: number; earlyMaxMinutes: number | null; earlyPricePercent: number; extensionPricePercent: number }
+  ) {
+    return prisma.court.update({
+      where: { id: courtId },
+      data,
+      select: { earlyFreeMinutes: true, earlyMaxMinutes: true, earlyPricePercent: true, extensionPricePercent: true }
+    });
   },
 
   addImage(data: Prisma.CourtImageUncheckedCreateInput) {
@@ -282,6 +438,11 @@ export const partnerRepository = {
     return prisma.courtPrice.create({ data });
   },
 
+  /** Every price row of a court, oldest first (a newer row wins a tie, see priceBands). */
+  courtPrices(courtId: string) {
+    return prisma.courtPrice.findMany({ where: { courtId }, orderBy: { createdAt: "asc" } });
+  },
+
   priceByPartner(priceId: string, partnerId: string) {
     return prisma.courtPrice.findFirst({ where: { id: priceId, court: { partnerId } } });
   },
@@ -294,25 +455,17 @@ export const partnerRepository = {
     return prisma.courtPrice.delete({ where: { id: priceId } });
   },
 
-  addService(data: Prisma.CourtServiceUncheckedCreateInput) {
-    return prisma.courtService.create({ data });
-  },
-
-  serviceByPartner(serviceId: string, partnerId: string) {
-    return prisma.courtService.findFirst({ where: { id: serviceId, court: { partnerId } } });
-  },
-
-  updateService(serviceId: string, data: Prisma.CourtServiceUpdateInput) {
-    return prisma.courtService.update({ where: { id: serviceId }, data });
-  },
-
-  deleteService(serviceId: string) {
-    return prisma.courtService.update({ where: { id: serviceId }, data: { status: "INACTIVE" } });
-  },
-
   bookingWhere(
     partnerId: string,
-    filters: { courtId?: string; status?: BookingStatus; search?: string; fromDate?: Date; toDate?: Date }
+    filters: {
+      courtId?: string;
+      status?: BookingStatus;
+      /** Only bookings being served at this Vietnam date and clock time (servingClauses). */
+      servingAt?: { date: Date; time: Date };
+      search?: string;
+      fromDate?: Date;
+      toDate?: Date;
+    }
   ): Prisma.BookingWhereInput {
     return {
       court: { partnerId },
@@ -322,13 +475,8 @@ export const partnerRepository = {
         filters.fromDate || filters.toDate
           ? { gte: filters.fromDate, lte: filters.toDate }
           : undefined,
-      OR: filters.search
-        ? [
-            { bookingCode: { contains: filters.search, mode: "insensitive" } },
-            { user: { fullName: { contains: filters.search, mode: "insensitive" } } },
-            { user: { phone: { contains: filters.search, mode: "insensitive" } } }
-          ]
-        : undefined
+      OR: filters.search ? bookingSearchClauses(filters.search) : undefined,
+      AND: filters.servingAt ? servingClauses(filters.servingAt.date, filters.servingAt.time) : undefined
     };
   },
 
@@ -340,6 +488,14 @@ export const partnerRepository = {
     });
   },
 
+  /** Bill columns of every booking in the given list groups (whole orders, like bookingsByOrderIds). */
+  bookingBillRows(partnerId: string, orderIds: string[], ids: string[]) {
+    return prisma.booking.findMany({
+      where: { court: { partnerId }, OR: [{ bookingOrderId: { in: orderIds } }, { id: { in: ids } }] },
+      select: bookingBillSelect
+    });
+  },
+
   async bookingsByOrderIds(partnerId: string, orderIds: string[]) {
     const bookings = await prisma.booking.findMany({
       where: { court: { partnerId }, bookingOrderId: { in: orderIds } },
@@ -347,11 +503,11 @@ export const partnerRepository = {
         user: { select: { id: true, fullName: true, email: true, phone: true } },
         court: true,
         courtSurface: { select: { id: true, name: true, code: true } },
-        bookingServices: { include: { service: true, courtService: true } }
+        ...bookingBillInclude
       },
       orderBy: [{ bookingDate: "asc" }, { startTime: "asc" }]
     });
-    return bookings.map(normalizeBookingServices);
+    return bookings.map((booking) => normalizeBookingServices(withBookingBill(booking)));
   },
 
   async bookingsByIds(partnerId: string, ids: string[]) {
@@ -361,10 +517,10 @@ export const partnerRepository = {
         user: { select: { id: true, fullName: true, email: true, phone: true } },
         court: true,
         courtSurface: { select: { id: true, name: true, code: true } },
-        bookingServices: { include: { service: true, courtService: true } }
+        ...bookingBillInclude
       }
     });
-    return bookings.map(normalizeBookingServices);
+    return bookings.map((booking) => normalizeBookingServices(withBookingBill(booking)));
   },
 
   bookingByPartner(bookingId: string, partnerId: string) {
@@ -403,8 +559,9 @@ export const partnerRepository = {
     });
   },
 
-  updateCourtSurfaceStatus(surfaceId: string, status: "ACTIVE" | "INACTIVE") {
-    return prisma.courtSurface.update({ where: { id: surfaceId }, data: { status } });
+  /** Records who paused it: staff may reopen only a sub-court staff paused. */
+  updateCourtSurfaceStatus(surfaceId: string, status: "ACTIVE" | "INACTIVE", by: "PARTNER" | "RECIPIENT") {
+    return prisma.courtSurface.update({ where: { id: surfaceId }, data: { status, pausedByRole: status === "INACTIVE" ? by : null } });
   },
 
   async saveCourtSurface(courtId: string, surfaceId: string | null, data: Pick<Prisma.CourtSurfaceUncheckedCreateInput, "code" | "name" | "capacity" | "surface" | "size" | "openingTime" | "closingTime">) {
@@ -446,9 +603,10 @@ export const partnerRepository = {
     });
   },
 
-  courtBlocks(courtId: string) {
+  /** Blocks still to come (from today, Vietnam time); past ones stay in the database but leave the list. */
+  courtBlocks(courtId: string, fromDate: Date) {
     return prisma.courtAvailabilityBlock.findMany({
-      where: { courtId, status: "ACTIVE" },
+      where: { courtId, status: "ACTIVE", blockDate: { gte: fromDate } },
       include: { courtSurface: { select: { id: true, name: true, code: true } } },
       orderBy: [{ blockDate: "asc" }, { startTime: "asc" }]
     });
@@ -528,102 +686,6 @@ export const partnerRepository = {
     return prisma.court.update({ where: { id }, data: { approvalStatus } });
   },
 
-  async listBlogs(userId: string) {
-    const allowCommentsSelect = await columnExists("blog_posts", "allow_comments")
-      ? Prisma.sql`coalesce(allow_comments, true)`
-      : Prisma.sql`true`;
-
-    return prisma.$queryRaw<any[]>(Prisma.sql`
-      select b.id, b.title, b.slug, b.excerpt, b.content, b.cover_image_url as "coverImageUrl",
-        b.status::text, b.visibility::text, b.created_at as "createdAt", b.updated_at as "updatedAt",
-        b.published_at as "publishedAt", ${allowCommentsSelect} as "allowComments",
-        reject_reason.reason as "rejectionReason"
-      from blog_posts b
-      left join lateral (
-        select mh.reason from moderation_history mh
-        where mh.entity_type = 'BLOG' and mh.entity_id = b.id and mh.action = 'REJECTED'
-        order by mh.created_at desc
-        limit 1
-      ) reject_reason on true
-      where b.author_id = ${userId} order by b.created_at desc
-    `);
-  },
-
-  async findBlog(id: string, userId: string) {
-    const allowCommentsSelect = await columnExists("blog_posts", "allow_comments")
-      ? Prisma.sql`coalesce(allow_comments, true)`
-      : Prisma.sql`true`;
-
-    return prisma.$queryRaw<any[]>(Prisma.sql`
-      select b.id, b.title, b.slug, b.excerpt, b.content, b.cover_image_url as "coverImageUrl",
-        b.status::text, b.visibility::text, b.created_at as "createdAt", b.updated_at as "updatedAt",
-        b.published_at as "publishedAt", ${allowCommentsSelect} as "allowComments",
-        reject_reason.reason as "rejectionReason"
-      from blog_posts b
-      left join lateral (
-        select mh.reason from moderation_history mh
-        where mh.entity_type = 'BLOG' and mh.entity_id = b.id and mh.action = 'REJECTED'
-        order by mh.created_at desc
-        limit 1
-      ) reject_reason on true
-      where b.id = ${id} and b.author_id = ${userId} limit 1
-    `);
-  },
-
-  async createBlog(userId: string, input: any) {
-    await ensureAllowCommentsColumn();
-
-    return prisma.$queryRaw<any[]>`
-      insert into blog_posts (author_id, title, slug, excerpt, content, cover_image_url, visibility, status, allow_comments)
-      values (${userId}, ${input.title}, ${input.slug}, ${input.excerpt ?? null},
-        ${input.content}, ${input.coverImageUrl || null}, ${input.visibility}::blog_visibility, 'DRAFT'::blog_post_status,
-        ${input.allowComments ?? true})
-      returning id, title, slug, excerpt, content, cover_image_url as "coverImageUrl",
-        status::text, visibility::text, coalesce(allow_comments, true) as "allowComments",
-        created_at as "createdAt", updated_at as "updatedAt"
-    `;
-  },
-
-  async updateBlog(id: string, userId: string, input: any) {
-    await ensureAllowCommentsColumn();
-
-    return prisma.$queryRaw<any[]>`
-      update blog_posts set title = ${input.title}, slug = ${input.slug}, excerpt = ${input.excerpt ?? null},
-        content = ${input.content}, cover_image_url = ${input.coverImageUrl || null},
-        visibility = ${input.visibility}::blog_visibility, allow_comments = ${input.allowComments ?? true}, updated_at = now()
-      where id = ${id} and author_id = ${userId} and status = 'DRAFT'::blog_post_status
-      returning id, title, slug, excerpt, content, cover_image_url as "coverImageUrl",
-        status::text, visibility::text, coalesce(allow_comments, true) as "allowComments",
-        created_at as "createdAt", updated_at as "updatedAt"
-    `;
-  },
-
-  async updateBlogComments(id: string, userId: string, allowComments: boolean) {
-    await ensureAllowCommentsColumn();
-
-    return prisma.$queryRaw<any[]>`
-      update blog_posts set allow_comments = ${allowComments}, updated_at = now()
-      where id = ${id} and author_id = ${userId}
-      returning id, title, slug, excerpt, content, cover_image_url as "coverImageUrl",
-        status::text, visibility::text, coalesce(allow_comments, true) as "allowComments",
-        created_at as "createdAt", updated_at as "updatedAt", published_at as "publishedAt"
-    `;
-  },
-
-  submitBlog(id: string, userId: string) {
-    return prisma.$executeRaw`
-      update blog_posts set status = 'PENDING'::blog_post_status, updated_at = now()
-      where id = ${id} and author_id = ${userId} and status = 'DRAFT'::blog_post_status
-    `;
-  },
-
-  deleteBlog(id: string, userId: string) {
-    return prisma.$executeRaw`
-      delete from blog_posts where id = ${id} and author_id = ${userId}
-        and status = 'DRAFT'::blog_post_status
-    `;
-  },
-
   listRecipients(partnerId: string) {
     return prisma.$queryRaw`
       select
@@ -686,13 +748,14 @@ export const partnerRepository = {
     `.then((rows: any) => rows[0]);
   },
 
-  updateRecipient(id: string, partnerId: string, data: { fullName?: string; passwordHash?: string; phone?: string; managedCourtId?: string }) {
+  /** `phone: null` clears the phone; a new password ends every session the account had (authRepository.revokeAllSessions). */
+  updateRecipient(id: string, partnerId: string, data: { fullName?: string; passwordHash?: string; phone?: string | null; managedCourtId?: string }) {
     return prisma.$queryRaw`
       update users
       set
         full_name = coalesce(${data.fullName ?? null}, full_name),
         password_hash = coalesce(${data.passwordHash ?? null}, password_hash),
-        phone = coalesce(${data.phone ?? null}, phone),
+        phone = case when ${data.phone !== undefined} then ${data.phone ?? null}::varchar else phone end,
         managed_court_id = coalesce(${data.managedCourtId ?? null}, managed_court_id),
         updated_at = now()
       where id = ${id}
@@ -706,6 +769,37 @@ export const partnerRepository = {
         status,
         managed_court_id as "managedCourtId"
     `.then((rows: any) => rows[0] ?? null);
+  },
+
+  setRecipientStatus(id: string, partnerId: string, status: "ACTIVE" | "LOCKED") {
+    return prisma.$queryRaw`
+      update users
+      set status = ${status}::account_status, updated_at = now()
+      where id = ${id}
+        and partner_id = ${partnerId}
+        and role = 'RECIPIENT'::user_role
+      returning
+        id,
+        full_name as "fullName",
+        email,
+        phone,
+        status,
+        managed_court_id as "managedCourtId"
+    `.then((rows: any) => rows[0] ?? null);
+  },
+
+  /** Whether the staff account left a trace someone may need later: bookings it handled, stock orders, audit rows. */
+  recipientUsed(id: string) {
+    return prisma.$queryRaw<Array<{ used: boolean }>>`
+      select (
+        exists (select 1 from booking_services where added_by = ${id})
+        or exists (select 1 from booking_series where created_by_user_id = ${id})
+        or exists (select 1 from bookings where invoice_locked_by = ${id} or user_id = ${id})
+        or exists (select 1 from booking_admin_actions where actor_id = ${id})
+        or exists (select 1 from audit_logs where actor_id = ${id})
+        or exists (select 1 from purchase_orders where ${id} in (created_by, ordered_by, received_by, cancelled_by))
+      ) as used
+    `.then((rows) => Boolean(rows[0]?.used));
   },
 
   deleteRecipient(id: string, partnerId: string) {

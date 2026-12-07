@@ -24,12 +24,13 @@ import { PartnerSection } from "./detail/PartnerSection";
 import { PolicySection } from "./detail/PolicySection";
 import { ReviewSection } from "./detail/ReviewSection";
 import { ReviewAnalytics } from "./detail/ReviewAnalytics";
+import { ReportCourtButton } from "./detail/ReportCourtButton";
 import { NearbyCourts } from "./detail/SimilarCourts";
 import { InteractiveMap } from "./detail/InteractiveMap";
 import { CourtSectionNav } from "./detail/CourtSectionNav";
 import { DetailSection } from "./detail/detailUtils";
 import { CourtDetailBookingSidePanel } from "./detail/CourtDetailBookingSidePanel";
-import { detailImages } from "./detail/detailData";
+import { getSportFallbackImages, resolveCourtGalleryImages } from "../../lib/courtImages";
 import { useBookingContext } from "../../context/BookingContext";
 
 function getDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number) {
@@ -110,8 +111,9 @@ export function CourtDetailPage() {
 
   const activeSurfaceId = activeSurface?.id;
 
-  const schedule = useWeeklySchedule(id, weekStart, activeSurfaceId);
-  usePrefetchAdjacentWeeks(id, weekStart, activeSurfaceId);
+  const scheduleReady = court.isSuccess;
+  const schedule = useWeeklySchedule(id, weekStart, activeSurfaceId, scheduleReady);
+  usePrefetchAdjacentWeeks(id, weekStart, activeSurfaceId, scheduleReady);
 
   const handleToggleSlot = useCallback(
     (slot: WeeklyScheduleSlot) => {
@@ -127,14 +129,11 @@ export function CourtDetailPage() {
 
   // ── Realtime invalidation ──────────────────────────────────────────────────
   useEffect(() => {
-    if (!id) return;
+    if (!id || !token) return;
     const socket = getSocket(token);
     socket.emit("court:subscribe", id);
-    const refresh = () => {
+    const refresh = () =>
       queryClient.invalidateQueries({ queryKey: ["weekly-schedule", id] });
-      queryClient.invalidateQueries({ queryKey: ["court", id] });
-      queryClient.invalidateQueries({ queryKey: ["court-availability", id] });
-    };
     socket.on("court:availability-updated", refresh);
     socket.on("court:availability:updated", refresh);
     socket.on("booking:created", refresh);
@@ -170,7 +169,9 @@ export function CourtDetailPage() {
 
   const view = useMemo(() => {
     const data = court.data;
-    const images = data?.images?.length ? data.images.map((item) => item.imageUrl) : detailImages;
+    const sportHint = [data?.category?.slug, data?.category?.name, data?.name].filter(Boolean).join(" ");
+    const images = resolveCourtGalleryImages(data);
+    const fallbackImages = getSportFallbackImages(sportHint, data?.id ?? id);
     return {
       id: data?.id ?? id ?? "fallback",
       name: data?.name ?? "Sân thể thao",
@@ -183,7 +184,9 @@ export function CourtDetailPage() {
       rating: data?.averageRating ?? 0,
       reviewCount: data?.reviewCount ?? data?.reviews?.length ?? 0,
       bookingCount: data?.reviewCount ?? data?.reviews?.length ?? 0,
-      images
+      surfaceCount: data?.surfaces?.length ?? data?.courtCount ?? 1,
+      images,
+      fallbackImages
     };
   }, [court.data, id]);
 
@@ -191,7 +194,7 @@ export function CourtDetailPage() {
 
   if (court.isLoading) return <div className="px-5 py-16"><LoadingState /></div>;
   if (court.isError) return <div className="px-5 py-16"><ErrorState message={court.error.message} /></div>;
-  if (!court.data && !id) return <div className="px-5 py-16"><EmptyState /></div>;
+  if (!court.data) return <div className="px-5 py-16"><EmptyState /></div>;
 
   return (
     <div className="bg-[#f5f7fb] pb-16 text-[#0b1220]">
@@ -203,7 +206,7 @@ export function CourtDetailPage() {
         selectedSlots={bookingState.selectedSlots}
       />
       <div className="mx-auto max-w-[1600px] space-y-6 px-4 py-6">
-        <HeroGallery images={view.images} />
+        <HeroGallery images={view.images} courtName={view.name} fallbackImages={view.fallbackImages} />
         <CourtInfo
           name={view.name}
           category={view.category}
@@ -213,6 +216,7 @@ export function CourtDetailPage() {
           reviewCount={view.reviewCount}
           bookingCount={view.bookingCount}
           distance={distanceText}
+          actions={<ReportCourtButton courtId={view.id} />}
         />
 
         {court.data?.surfaces && court.data.surfaces.length > 0 && (
@@ -248,7 +252,10 @@ export function CourtDetailPage() {
                         Mã: {sf.code}
                       </span>
                       <h4 className="mt-1 font-black text-slate-900 text-sm">{sf.name}</h4>
-                      <p className="text-xs text-slate-500 font-semibold mt-1">{sf.surface || "Mặt sân tiêu chuẩn"} • {sf.capacity || "7 người"}</p>
+                      {/* Only what the partner actually entered; no made-up defaults. */}
+                      {[sf.surface, sf.size, sf.capacity].some(Boolean) && (
+                        <p className="text-xs text-slate-500 font-semibold mt-1">{[sf.surface, sf.size, sf.capacity].filter(Boolean).join(" • ")}</p>
+                      )}
                     </div>
                     <span className={`h-5 w-5 rounded-full border-2 flex items-center justify-center transition ${isSelected ? "border-[#02712a] bg-[#02712a]" : "border-slate-300"}`}>
                       {isSelected && <div className="h-2 w-2 rounded-full bg-white" />}
@@ -276,15 +283,18 @@ export function CourtDetailPage() {
               <QuickStats
                 price={view.price ? `${view.price.toLocaleString("vi-VN")}đ/giờ` : "Chưa cập nhật"}
                 rating={view.rating}
+                reviewCount={view.reviewCount}
+                openingHours={view.openingHours}
+                surfaceCount={view.surfaceCount}
               />
             </section>
             <section id="ban-do" className="scroll-mt-28">
-              <InteractiveMap address={view.address} latitude={view.latitude} longitude={view.longitude} />
+              <InteractiveMap address={view.address} latitude={view.latitude} longitude={view.longitude} userLocation={userLoc} />
             </section>
             <section id="lich-san" className="scroll-mt-28">
               <DetailSection
                 title="Lịch đặt sân trong tuần"
-                description="Chọn một hoặc nhiều khung giờ còn trống. Giá, dynamic pricing và demand prediction được lấy trực tiếp từ backend."
+                description="Chọn một hoặc nhiều khung giờ còn trống để đặt lịch ngay."
               >
                 {/* Sub-Court (Sân con) Selector */}
                 {surfaces && surfaces.length > 0 && (
@@ -364,7 +374,7 @@ export function CourtDetailPage() {
             <section id="san-gan-day" className="scroll-mt-28">
               <NearbyCourts
                 courts={court.data?.nearbyCourts ?? []}
-                description="Danh sách lấy từ API chi tiết sân, ưu tiên các sân công khai cùng quận và cùng thành phố."
+                description="Gợi ý các sân thể thao khác gần khu vực này."
               />
             </section>
           </main>

@@ -24,3 +24,55 @@ select,
 textarea {
   font: inherit;
 }
+
+.notification-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+
+.notification-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+
+.notification-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.notification-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.38);
+  border-radius: 9999px;
+}
+
+.notification-scrollbar:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(100, 116, 139, 0.55);
+}
+
+@keyframes notification-bell-ring {
+  0%, 100% { transform: rotate(0deg); }
+  20% { transform: rotate(15deg); }
+  45% { transform: rotate(-13deg); }
+  70% { transform: rotate(8deg); }
+  85% { transform: rotate(-4deg); }
+}
+
+@keyframes notification-badge-pop {
+  0% { transform: scale(0.75); }
+  45% { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+
+.animate-notification-bell-ring {
+  animation: notification-bell-ring 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  transform-origin: 50% 15%;
+}
+
+.animate-notification-badge-pop {
+  animation: notification-badge-pop 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-notification-bell-ring,
+  .animate-notification-badge-pop {
+    animation: none;
+  }
+}

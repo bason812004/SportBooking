@@ -1,14 +1,16 @@
 import { lazy, Suspense } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import { PublicLayout } from "../components/layout/PublicLayout";
-import { DashboardLayout } from "../components/layout/DashboardLayout";
 import { ProtectedRoute } from "./ProtectedRoute";
 import { LoadingState } from "../components/common/States";
-import { HomePage } from "../pages/public/HomePage";
-import { CourtsPage } from "../pages/public/CourtsPage";
-import { CourtDetailPage } from "../pages/public/CourtDetailPage";
-import { LoginPage } from "../pages/auth/LoginPage";
-import { RegisterPage } from "../pages/auth/RegisterPage";
+
+const DashboardLayout = lazy(() => import("../components/layout/DashboardLayout").then((m) => ({ default: m.DashboardLayout })));
+const RoleLayout = lazy(() => import("../components/layout/RoleLayout").then((m) => ({ default: m.RoleLayout })));
+const HomePage = lazy(() => import("../pages/public/HomePage").then((m) => ({ default: m.HomePage })));
+const CourtsPage = lazy(() => import("../pages/public/CourtsPage").then((m) => ({ default: m.CourtsPage })));
+const CourtDetailPage = lazy(() => import("../pages/public/CourtDetailPage").then((m) => ({ default: m.CourtDetailPage })));
+const LoginPage = lazy(() => import("../pages/auth/LoginPage").then((m) => ({ default: m.LoginPage })));
+const RegisterPage = lazy(() => import("../pages/auth/RegisterPage").then((m) => ({ default: m.RegisterPage })));
 
 const PartnersLandingPage = lazy(() => import("../pages/public/PartnersLandingPage").then((m) => ({ default: m.PartnersLandingPage })));
 const VouchersPage = lazy(() => import("../pages/public/VouchersPage").then((m) => ({ default: m.VouchersPage })));
@@ -37,7 +39,7 @@ const RecipientDashboardPage = lazy(() => import("../pages/recipient/RecipientDa
 const RecipientBookingsPage = lazy(() => import("../pages/recipient/RecipientBookingsPage").then((m) => ({ default: m.RecipientBookingsPage })));
 const RecipientCourtSurfacesPage = lazy(() => import("../pages/recipient/RecipientCourtSurfacesPage").then((m) => ({ default: m.RecipientCourtSurfacesPage })));
 const RecipientReportPage = lazy(() => import("../pages/recipient/RecipientReportPage").then((m) => ({ default: m.RecipientReportPage })));
-const CashierBookingPosPage = lazy(() => import("../pages/cashier/CashierBookingPosPage").then((m) => ({ default: m.CashierBookingPosPage })));
+const RecipientAccountPage = lazy(() => import("../pages/recipient/RecipientAccountPage").then((m) => ({ default: m.RecipientAccountPage })));
 const PartnerStaffPage = lazy(() => import("../pages/partner/PartnerStaffPage").then((m) => ({ default: m.PartnerStaffPage })));
 const PartnerDashboardPage = lazy(() => import("../pages/partner/PartnerDashboardPage").then((m) => ({ default: m.PartnerDashboardPage })));
 const PartnerCourtsPage = lazy(() => import("../pages/partner/PartnerCourtsPage").then((m) => ({ default: m.PartnerCourtsPage })));
@@ -51,6 +53,8 @@ const PartnerDynamicPricingFormPage = lazy(() => import("../pages/partner/Partne
 const PartnerDemandPredictionPage = lazy(() => import("../pages/partner/PartnerDemandPredictionPage").then((m) => ({ default: m.PartnerDemandPredictionPage })));
 const PartnerVouchersPage = lazy(() => import("../pages/partner/PartnerVouchersPage").then((m) => ({ default: m.PartnerVouchersPage })));
 const PartnerVoucherFormPage = lazy(() => import("../pages/partner/PartnerVoucherFormPage").then((m) => ({ default: m.PartnerVoucherFormPage })));
+const PartnerReviewsPage = lazy(() => import("../pages/partner/PartnerReviewsPage").then((m) => ({ default: m.PartnerReviewsPage })));
+const NotificationsPage = lazy(() => import("../pages/shared/NotificationsPage").then((m) => ({ default: m.NotificationsPage })));
 const PartnerCourtResourcesPage = lazy(() => import("../pages/partner/PartnerCourtResourcesPage").then((m) => ({ default: m.PartnerCourtResourcesPage })));
 const PartnerSettingsPage = lazy(() => import("../pages/partner/PartnerSettingsPage").then((m) => ({ default: m.PartnerSettingsPage })));
 const PartnerBlogsPage = lazy(() => import("../pages/partner/PartnerBlogsPage").then((m) => ({ default: m.PartnerBlogsPage })));
@@ -62,7 +66,6 @@ const PartnerServicesPage = lazy(() => import("../pages/partner/PartnerServicesP
 const PartnerInventoryPage = lazy(() => import("../pages/partner/PartnerInventoryPage").then((m) => ({ default: m.PartnerInventoryPage })));
 const PartnerPurchasesPage = lazy(() => import("../pages/partner/PartnerPurchasesPage").then((m) => ({ default: m.PartnerPurchasesPage })));
 const PartnerCashierPage = lazy(() => import("../pages/partner/PartnerCashierPage").then((m) => ({ default: m.PartnerCashierPage })));
-const PartnerCheckoutsPage = lazy(() => import("../pages/partner/PartnerCheckoutsPage").then((m) => ({ default: m.PartnerCheckoutsPage })));
 const BookingCheckoutPage = lazy(() => import("../pages/user/BookingCheckoutPage").then((m) => ({ default: m.BookingCheckoutPage })));
 const AdminDashboardPage = lazy(() => import("../pages/admin/AdminDashboardPage").then((m) => ({ default: m.AdminDashboardPage })));
 const AdminBookingsPage = lazy(() => import("../pages/admin/AdminBookingsPage").then((m) => ({ default: m.AdminBookingsPage })));
@@ -70,6 +73,7 @@ const AdminUsersPage = lazy(() => import("../pages/admin/AdminUsersPage").then((
 const AdminPartnersPage = lazy(() => import("../pages/admin/AdminPartnersPage").then((m) => ({ default: m.AdminPartnersPage })));
 const AdminCourtsPage = lazy(() => import("../pages/admin/AdminCourtsPage").then((m) => ({ default: m.AdminCourtsPage })));
 const AdminPendingCourtsPage = lazy(() => import("../pages/admin/AdminPendingCourtsPage").then((m) => ({ default: m.AdminPendingCourtsPage })));
+const AdminCourtReviewPage = lazy(() => import("../pages/admin/AdminCourtReviewPage").then((m) => ({ default: m.AdminCourtReviewPage })));
 const AdminCategoriesPage = lazy(() => import("../pages/admin/AdminCategoriesPage").then((m) => ({ default: m.AdminCategoriesPage })));
 const AdminReviewsPage = lazy(() => import("../pages/admin/AdminReviewsPage").then((m) => ({ default: m.AdminReviewsPage })));
 const AdminReportsPage = lazy(() => import("../pages/admin/AdminReportsPage").then((m) => ({ default: m.AdminReportsPage })));
@@ -87,6 +91,19 @@ const AdminBlogModerationPage = lazy(() => import("../pages/admin/AdminBlogModer
 const AdminTournamentModerationPage = lazy(() => import("../pages/admin/AdminTournamentModerationPage").then((m) => ({ default: m.AdminTournamentModerationPage })));
 const AdminSettlementsPage = lazy(() => import("../pages/admin/AdminSettlementsPage").then((m) => ({ default: m.AdminSettlementsPage })));
 const AdminWithdrawalsPage = lazy(() => import("../pages/admin/AdminWithdrawalsPage").then((m) => ({ default: m.AdminWithdrawalsPage })));
+const AdminAccountPage = lazy(() => import("../pages/admin/AdminAccountPage").then((m) => ({ default: m.AdminAccountPage })));
+
+/** The old per-booking POS screen: the counter now opens with that booking selected. */
+function LegacyPosRedirect({ base }: { base: string }) {
+  const { bookingId = "" } = useParams();
+  return <Navigate to={`${base}?bookingId=${encodeURIComponent(bookingId)}`} replace />;
+}
+
+/** A court's services moved to Dịch vụ & Món, which opens on that court. */
+function CourtServicesRedirect() {
+  const { id = "" } = useParams();
+  return <Navigate to={`/partner/services?courtId=${encodeURIComponent(id)}`} replace />;
+}
 
 function RouteFallback() {
   return (
@@ -145,6 +162,13 @@ export function AppRoutes() {
           </Route>
         </Route>
 
+        {/* Every signed-in role reads its notifications in full here, inside its own layout. */}
+        <Route element={<ProtectedRoute />}>
+          <Route element={<RoleLayout />}>
+            <Route path="notifications" element={<NotificationsPage />} />
+          </Route>
+        </Route>
+
         <Route element={<ProtectedRoute roles={["PARTNER"]} />}>
           <Route element={<DashboardLayout />}>
             <Route path="partner/dashboard" element={<PartnerDashboardPage />} />
@@ -153,13 +177,14 @@ export function AppRoutes() {
             <Route path="partner/courts/:id/edit" element={<PartnerCourtFormPage />} />
             <Route path="partner/courts/:id/surfaces" element={<PartnerCourtSurfacesPage />} />
             <Route path="partner/courts/:id/prices" element={<PartnerCourtResourcesPage mode="prices" />} />
-            <Route path="partner/courts/:id/services" element={<PartnerCourtResourcesPage mode="services" />} />
+            <Route path="partner/courts/:id/services" element={<CourtServicesRedirect />} />
             <Route path="partner/courts/:id/images" element={<PartnerCourtResourcesPage mode="images" />} />
             <Route path="partner/courts/:id/blocks" element={<PartnerCourtResourcesPage mode="blocks" />} />
             <Route path="partner/bookings" element={<PartnerBookingsPage />} />
             <Route path="partner/vouchers" element={<PartnerVouchersPage />} />
             <Route path="partner/vouchers/create" element={<PartnerVoucherFormPage />} />
             <Route path="partner/vouchers/:id/edit" element={<PartnerVoucherFormPage />} />
+            <Route path="partner/reviews" element={<PartnerReviewsPage />} />
             <Route path="partner/tournaments" element={<PartnerTournamentsPage />} />
             <Route path="partner/tournaments/create" element={<PartnerTournamentFormPage />} />
             <Route path="partner/tournaments/:id/edit" element={<PartnerTournamentFormPage />} />
@@ -178,8 +203,7 @@ export function AppRoutes() {
             <Route path="partner/inventory" element={<PartnerInventoryPage />} />
             <Route path="partner/purchases" element={<PartnerPurchasesPage />} />
             <Route path="partner/cashier" element={<PartnerCashierPage />} />
-            <Route path="partner/pos/:bookingId" element={<CashierBookingPosPage />} />
-            <Route path="partner/checkouts" element={<PartnerCheckoutsPage />} />
+            <Route path="partner/pos/:bookingId" element={<LegacyPosRedirect base="/partner/cashier" />} />
             <Route path="partner/settings" element={<PartnerSettingsPage />} />
             <Route path="partner/staff" element={<PartnerStaffPage />} />
           </Route>
@@ -190,14 +214,15 @@ export function AppRoutes() {
             <Route path="recipient/dashboard" element={<RecipientDashboardPage />} />
             <Route path="recipient/report" element={<RecipientReportPage />} />
             <Route path="recipient/cashier" element={<PartnerCashierPage />} />
-            <Route path="recipient/pos/:bookingId" element={<CashierBookingPosPage />} />
+            <Route path="recipient/pos/:bookingId" element={<LegacyPosRedirect base="/recipient/cashier" />} />
             <Route path="recipient/services" element={<PartnerServicesPage />} />
             <Route path="recipient/inventory" element={<PartnerInventoryPage />} />
-            <Route path="recipient/purchases" element={<PartnerPurchasesPage />} />
-            <Route path="recipient/checkouts" element={<PartnerCheckoutsPage />} />
+            {/* Buying stock in is the partner's: staff only look at stock. */}
+            <Route path="recipient/purchases" element={<Navigate to="/recipient/inventory" replace />} />
             <Route path="recipient/bookings" element={<RecipientBookingsPage />} />
             <Route path="recipient/calendar" element={<Navigate to="/recipient/bookings?view=calendar" replace />} />
             <Route path="recipient/court-surfaces" element={<RecipientCourtSurfacesPage />} />
+            <Route path="recipient/account" element={<RecipientAccountPage />} />
           </Route>
         </Route>
 
@@ -210,6 +235,7 @@ export function AppRoutes() {
             <Route path="admin/partners/:id/commission" element={<AdminPartnerCommissionPage />} />
             <Route path="admin/courts" element={<AdminCourtsPage />} />
             <Route path="admin/courts/pending" element={<AdminPendingCourtsPage />} />
+            <Route path="admin/courts/pending/:id" element={<AdminCourtReviewPage />} />
             <Route path="admin/categories" element={<AdminCategoriesPage />} />
             <Route path="admin/reviews" element={<AdminReviewsPage />} />
             <Route path="admin/vouchers" element={<AdminVouchersPage />} />
@@ -227,6 +253,7 @@ export function AppRoutes() {
             <Route path="admin/business-report" element={<AdminBusinessReportPage />} />
             <Route path="admin/audit-logs" element={<AdminAuditLogsPage />} />
             <Route path="admin/blockchain-logs" element={<AdminBlockchainLogsPage />} />
+            <Route path="admin/account" element={<AdminAccountPage />} />
           </Route>
         </Route>
 

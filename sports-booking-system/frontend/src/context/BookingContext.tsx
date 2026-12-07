@@ -36,6 +36,10 @@ export interface BookingState {
   weekStart: Date;
   focusedDate: Date;
   note: string;
+  /** Weekly series: the selection repeats on the same weekdays for this many weeks; null = a one-off booking. */
+  repeatWeeks: number | null;
+  /** Weekly series: occurrences the customer leaves out (taken ones are always left out). */
+  skipDates: string[];
 }
 
 interface BookingContextValue {
@@ -68,6 +72,10 @@ interface BookingContextValue {
   setPaymentType: (type: PaymentType) => void;
   setAgreedToPolicies: (agreed: boolean) => void;
   setNote: (note: string) => void;
+
+  // Weekly series
+  setRepeatWeeks: (weeks: number | null) => void;
+  setSkipDates: (dates: string[]) => void;
 
   // Computed (derived)
   subtotal: number;
@@ -147,7 +155,9 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
     agreedToPolicies: false,
     weekStart: startOfWeek(today),
     focusedDate: today,
-    note: ""
+    note: "",
+    repeatWeeks: null,
+    skipDates: []
   });
 
   // Track previously selected week to preserve slots when navigating
@@ -162,7 +172,8 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
       if (exists) {
         return {
           ...prev,
-          selectedSlots: prev.selectedSlots.filter((s) => slotKey(s) !== key)
+          selectedSlots: prev.selectedSlots.filter((s) => slotKey(s) !== key),
+          skipDates: []
         };
       }
       // Add new slot, sorted by date + time
@@ -170,7 +181,7 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
         const dc = a.date.localeCompare(b.date);
         return dc !== 0 ? dc : compareTime(a.startTime, b.startTime);
       });
-      return { ...prev, selectedSlots: next };
+      return { ...prev, selectedSlots: next, skipDates: [] };
     });
   }, []);
 
@@ -182,19 +193,20 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
         const dc = a.date.localeCompare(b.date);
         return dc !== 0 ? dc : compareTime(a.startTime, b.startTime);
       });
-      return { ...prev, selectedSlots: next };
+      return { ...prev, selectedSlots: next, skipDates: [] };
     });
   }, []);
 
   const removeSlot = useCallback((slot: WeeklyScheduleSlot) => {
     setState((prev) => ({
       ...prev,
-      selectedSlots: prev.selectedSlots.filter((s) => slotKey(s) !== slotKey(slot))
+      selectedSlots: prev.selectedSlots.filter((s) => slotKey(s) !== slotKey(slot)),
+      skipDates: []
     }));
   }, []);
 
   const clearSlots = useCallback(() => {
-    setState((prev) => ({ ...prev, selectedSlots: [], appliedVoucher: null, voucherInput: "", agreedToPolicies: false }));
+    setState((prev) => ({ ...prev, selectedSlots: [], appliedVoucher: null, voucherInput: "", agreedToPolicies: false, repeatWeeks: null, skipDates: [] }));
   }, []);
 
   const restoreSlots = useCallback((slots: WeeklyScheduleSlot[]) => {
@@ -274,6 +286,16 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
 
   const setNote = useCallback((note: string) => {
     setState((prev) => ({ ...prev, note }));
+  }, []);
+
+  // ── Weekly series ───────────────────────────────────────────────────────────
+
+  const setRepeatWeeks = useCallback((repeatWeeks: number | null) => {
+    setState((prev) => ({ ...prev, repeatWeeks, skipDates: [] }));
+  }, []);
+
+  const setSkipDates = useCallback((skipDates: string[]) => {
+    setState((prev) => ({ ...prev, skipDates }));
   }, []);
 
   // ── Computed values ────────────────────────────────────────────────────────
@@ -361,35 +383,70 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
         : 0;
   const remainingAmount = Math.max(0, finalTotal - paymentAmount);
 
-  const value: BookingContextValue = {
-    state,
-    addSlot,
-    removeSlot,
-    toggleSlot,
-    clearSlots,
-    restoreSlots,
-    setCourt,
-    setWeekStart,
-    setFocusedDate,
-    goToNextWeek,
-    goToPrevWeek,
-    goToToday,
-    setVoucherInput,
-    applyVoucher,
-    removeVoucher,
-    setPaymentType,
-    setAgreedToPolicies,
-    setNote,
-    subtotal,
-    totalSlots,
-    totalDays,
-    totalWeeks,
-    discount,
-    finalTotal,
-    paymentAmount,
-    remainingAmount,
-    weekGroups
-  };
+  const value = useMemo<BookingContextValue>(
+    () => ({
+      state,
+      addSlot,
+      removeSlot,
+      toggleSlot,
+      clearSlots,
+      restoreSlots,
+      setCourt,
+      setWeekStart,
+      setFocusedDate,
+      goToNextWeek,
+      goToPrevWeek,
+      goToToday,
+      setVoucherInput,
+      applyVoucher,
+      removeVoucher,
+      setPaymentType,
+      setAgreedToPolicies,
+      setNote,
+      setRepeatWeeks,
+      setSkipDates,
+      subtotal,
+      totalSlots,
+      totalDays,
+      totalWeeks,
+      discount,
+      finalTotal,
+      paymentAmount,
+      remainingAmount,
+      weekGroups
+    }),
+    [
+      state,
+      addSlot,
+      removeSlot,
+      toggleSlot,
+      clearSlots,
+      restoreSlots,
+      setCourt,
+      setWeekStart,
+      setFocusedDate,
+      goToNextWeek,
+      goToPrevWeek,
+      goToToday,
+      setVoucherInput,
+      applyVoucher,
+      removeVoucher,
+      setPaymentType,
+      setAgreedToPolicies,
+      setNote,
+      setRepeatWeeks,
+      setSkipDates,
+      subtotal,
+      totalSlots,
+      totalDays,
+      totalWeeks,
+      discount,
+      finalTotal,
+      paymentAmount,
+      remainingAmount,
+      weekGroups
+    ]
+  );
 
   return (
     <BookingContext.Provider value={value}>

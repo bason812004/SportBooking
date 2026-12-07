@@ -1,6 +1,7 @@
 import { useCourts } from "../../../features/courts/hooks/useCourts";
 import { CourtCard } from "./CourtCard";
 import { Reveal, SectionShell, SkeletonCard } from "./homeUtils";
+import { courtArea } from "../../../lib/format";
 
 const FALLBACK_IMAGES = [
   "https://images.unsplash.com/photo-1579952363873-27f3bade9f55?auto=format&fit=crop&w=900&q=80",
@@ -10,7 +11,7 @@ const FALLBACK_IMAGES = [
 ];
 
 export function TrendingCourtsSection() {
-  const courts = useCourts({ limit: 6 });
+  const courts = useCourts({ limit: 24 });
 
   if (courts.isLoading) {
     return (
@@ -25,7 +26,7 @@ export function TrendingCourtsSection() {
     return (
       <SectionShell eyebrow="Trending courts" title="Top sân được đặt nhiều nhất tuần này" description="Những sân có tốc độ lấp đầy cao, lịch đẹp và được người chơi đánh giá tốt.">
         <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-slate-500">
-          Chưa có sân nào trong cơ sở dữ liệu.
+          Hiện chưa có sân nào để hiển thị.
         </p>
       </SectionShell>
     );
@@ -34,11 +35,11 @@ export function TrendingCourtsSection() {
   const displayItems = items.slice(0, 4).map((court, index) => ({
     id: court.id,
     name: court.name,
-    area: `${court.district}, ${court.city}`,
+    area: courtArea(court),
     price: `${Number(court.minPrice ?? 150000).toLocaleString("vi-VN")}đ/giờ`,
     rating: court.averageRating ?? 4.7,
     bookings: court.reviewCount ? court.reviewCount * 32 : 980 + index * 310,
-    image: court.images[0]?.imageUrl || FALLBACK_IMAGES[index % FALLBACK_IMAGES.length],
+    image: court.images?.[0]?.imageUrl || FALLBACK_IMAGES[index % FALLBACK_IMAGES.length],
     badge: "HOT",
     fillRate: `${88 - index * 4}%`
   }));

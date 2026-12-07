@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { getSocket } from "../lib/socket";
 import { useAuth } from "../features/auth/hooks/useAuth";
 import { voucherApi } from "../features/bookings/api/bookingApi";
+import { contentApi } from "../features/content/api/contentApi";
 import type { Voucher } from "../types/api";
 
 const DISMISSED_KEY = "sportbooking:dismissed-voucher-popups";
@@ -36,8 +37,8 @@ export function useVoucherPopup() {
   const canShowPopup = isAuthenticated && user?.role === "USER";
 
   const activeVouchers = useQuery({
-    queryKey: ["active-vouchers"],
-    queryFn: voucherApi.list,
+    queryKey: ["public-vouchers"],
+    queryFn: contentApi.vouchers,
     enabled: canShowPopup,
     staleTime: 60_000
   });
@@ -55,6 +56,7 @@ export function useVoucherPopup() {
     mutationFn: (voucherId: string) => voucherApi.claim(voucherId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["my-vouchers"] });
+      queryClient.invalidateQueries({ queryKey: ["public-vouchers"] });
       queryClient.invalidateQueries({ queryKey: ["active-vouchers"] });
       toast.success("Nhận voucher thành công!");
     },
@@ -130,6 +132,7 @@ export function useVoucherPopup() {
     const socket = getSocket(token);
 
     function handleVoucherNew(voucher: Voucher) {
+      queryClient.invalidateQueries({ queryKey: ["public-vouchers"] });
       queryClient.invalidateQueries({ queryKey: ["active-vouchers"] });
       if (claimedIds.has(voucher.id)) return;
       showVoucher(voucher);

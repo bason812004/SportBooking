@@ -13,5 +13,6 @@ export {
   type BookingSummaryStandaloneProps
 } from "./BookingSummary";
 export { WeeklyCalendarSection, type WeeklyCalendarSectionProps } from "./WeeklyCalendarSection";
+export { RecurringOccurrences, REPEAT_WEEK_OPTIONS } from "./RecurringOccurrences";
 export { useCalendarNavigation, type CalendarView, type CalendarNavigationOptions, type CalendarNavigationResult } from "./useCalendarNavigation";
 export * from "./utils";

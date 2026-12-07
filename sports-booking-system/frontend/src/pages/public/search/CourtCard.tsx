@@ -1,7 +1,8 @@
-import type { KeyboardEvent, MouseEvent } from "react";
+import { useEffect, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { BadgeCheck, MapPin, Star } from "lucide-react";
+import { getSportFallbackImages } from "../../../lib/courtImages";
 
 export type SearchCourtItem = {
   id: string;
@@ -27,6 +28,12 @@ export type SearchCourtItem = {
 export function CourtCard({ court, onHover }: { court: SearchCourtItem; onHover?: (id?: string) => void }) {
   const navigate = useNavigate();
   const detailPath = `/courts/${court.id}`;
+  const fallbackImage = getSportFallbackImages(`${court.category} ${court.name}`, court.id)[0];
+  const [imgSrc, setImgSrc] = useState(court.image || fallbackImage);
+
+  useEffect(() => {
+    setImgSrc(court.image || fallbackImage);
+  }, [court.image, fallbackImage]);
 
   function openDetail() {
     navigate(detailPath);
@@ -58,11 +65,15 @@ export function CourtCard({ court, onHover }: { court: SearchCourtItem; onHover?
       className="flex cursor-pointer flex-col overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-sm transition hover:shadow-2xl hover:shadow-slate-900/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]"
     >
       <div className="relative aspect-[16/10] bg-slate-100">
-        {court.image ? (
-          <img src={court.image} alt={court.name} loading="lazy" className="h-full w-full object-cover" />
-        ) : (
-          <div className="grid h-full place-items-center font-bold text-slate-500">Chưa có ảnh</div>
-        )}
+        <img
+          src={imgSrc}
+          alt={court.name}
+          loading="lazy"
+          onError={() => {
+            if (imgSrc !== fallbackImage) setImgSrc(fallbackImage);
+          }}
+          className="h-full w-full object-cover"
+        />
         <div className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-black text-slate-700 shadow-sm">{court.category}</div>
         <div className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 font-black text-amber-700 shadow-sm">
           <Star className="h-4 w-4 fill-amber-400" aria-hidden="true" /> {court.rating}

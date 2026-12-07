@@ -11,9 +11,7 @@ export const checkoutRoutes = Router();
 
 checkoutRoutes.use(authMiddleware);
 
-checkoutRoutes.get("/booking/:bookingId", asyncHandler(checkoutController.getCheckoutByBooking));
+// POST only: opening the bill creates or recalculates its checkout row, and a GET must never write booking data.
 checkoutRoutes.post("/booking/:bookingId", asyncHandler(checkoutController.getCheckoutByBooking));
 checkoutRoutes.post("/:checkoutId/payment", requireRole(UserRole.PARTNER, UserRole.RECIPIENT, UserRole.ADMIN), validate(checkoutPaymentByIdSchema), asyncHandler(checkoutController.processPayment));
 checkoutRoutes.post("/payment", requireRole(UserRole.PARTNER, UserRole.RECIPIENT, UserRole.ADMIN), validate(checkoutPaymentSchema), asyncHandler(checkoutController.processPayment));
-
-checkoutRoutes.get("/partner/list", requireRole(UserRole.PARTNER, UserRole.RECIPIENT, UserRole.ADMIN), asyncHandler(checkoutController.listCheckouts));

@@ -131,13 +131,13 @@ export function BlogDetailPage() {
           </div>
           <h1 className="mt-5 text-4xl font-black leading-tight md:text-5xl">{item.title}</h1>
           <div className="mt-5 flex flex-wrap gap-4 text-sm font-semibold text-slate-500">
-            <span className="flex items-center gap-2"><UserRound className="h-4 w-4" />{item.author.fullName}</span>
+            <span className="flex items-center gap-2"><UserRound className="h-4 w-4" />{item.author?.fullName || "Tác giả"}</span>
             <span className="flex items-center gap-2"><CalendarDays className="h-4 w-4" />{dateFormat.format(new Date(item.publishedAt ?? item.createdAt))}</span>
             <span className="flex items-center gap-2"><Eye className="h-4 w-4" />{(item.viewCount ?? 0).toLocaleString("vi-VN")} lượt xem</span>
           </div>
           {item.coverImageUrl && <img src={item.coverImageUrl} alt={item.title} className="mt-7 aspect-[16/8] w-full rounded-2xl object-cover" />}
           <div className="mt-8 space-y-5 text-base leading-8 text-slate-700">
-            {item.content.split("\n").filter(Boolean).map((paragraph, idx) => <p key={`${paragraph}-${idx}`}>{paragraph}</p>)}
+            {(item.content || "").split("\n").filter(Boolean).map((paragraph, idx) => <p key={`${paragraph}-${idx}`}>{paragraph}</p>)}
           </div>
         </div>
 
@@ -195,13 +195,13 @@ export function BlogDetailPage() {
               comments.data.map((entry) => (
                 <article key={entry.id} className="rounded-2xl border border-slate-200 p-4">
                   <div className="flex items-center gap-3">
-                    {entry.user.avatarUrl ? (
-                      <img src={entry.user.avatarUrl} alt={entry.user.fullName} className="h-11 w-11 rounded-full object-cover" />
+                    {entry.user?.avatarUrl ? (
+                      <img src={entry.user.avatarUrl} alt={entry.user.fullName || "Người dùng"} className="h-11 w-11 rounded-full object-cover" />
                     ) : (
-                      <span className="grid h-11 w-11 place-items-center rounded-full bg-emerald-50 font-black text-emerald-800">{entry.user.fullName.slice(0, 1)}</span>
+                      <span className="grid h-11 w-11 place-items-center rounded-full bg-emerald-50 font-black text-emerald-800">{(entry.user?.fullName || "?").slice(0, 1)}</span>
                     )}
                     <div>
-                      <p className="font-black text-slate-800">{entry.user.fullName}</p>
+                      <p className="font-black text-slate-800">{entry.user?.fullName || "Người dùng"}</p>
                       <p className="text-xs text-slate-500 mt-0.5">
                         {new Date(entry.createdAt).toLocaleString("vi-VN")}
                         {entry.isEdited && <span className="ml-2 text-slate-400 font-normal italic">(đã chỉnh sửa)</span>}
@@ -237,7 +237,8 @@ export function BlogDetailPage() {
                   ) : (
                     <p className="mt-3 leading-7 text-slate-700 whitespace-pre-wrap">{entry.content}</p>
                   )}
-                  {isAuthenticated && (user?.id === entry.user.id || user?.role === "ADMIN" || item.author?.id === user?.id) && editingId !== entry.id && (
+                  {/* The commenter and the post's author; admins remove comments from the moderation page, with a reason. */}
+                  {isAuthenticated && (user?.id === entry.user.id || item.author?.id === user?.id) && editingId !== entry.id && (
                     <div className="mt-2 flex gap-3 text-xs font-bold text-slate-500 justify-end">
                       {user?.id === entry.user.id && (
                         <button className="hover:text-emerald-700 transition" onClick={() => { setEditingId(entry.id); setEditText(entry.content); }}>Sửa</button>

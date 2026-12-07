@@ -33,7 +33,7 @@ uploadRoutes.post(
   authMiddleware,
   imageUpload.single("image"),
   asyncHandler(async (req, res) => {
-    if (!req.file) throw new ValidationError("Vui long chon mot file anh");
+    if (!req.file) throw new ValidationError("Vui lòng chọn một file ảnh");
     if (!ALLOWED_IMAGE_TYPES.has(req.file.mimetype)) {
       throw new ValidationError("Chi chap nhan anh JPEG, PNG hoac WebP");
     }
@@ -58,7 +58,7 @@ uploadRoutes.post(
   authMiddleware,
   imageUpload.single("image"),
   asyncHandler(async (req, res) => {
-    if (!req.file) throw new ValidationError("Vui long chon mot file anh");
+    if (!req.file) throw new ValidationError("Vui lòng chọn một file ảnh");
     if (!ALLOWED_IMAGE_TYPES.has(req.file.mimetype)) {
       throw new ValidationError("Chi chap nhan anh JPEG, PNG hoac WebP");
     }
@@ -80,7 +80,7 @@ uploadRoutes.post(
   authMiddleware,
   imageUpload.single("image"),
   asyncHandler(async (req, res) => {
-    if (!req.file) throw new ValidationError("Vui long chon mot file anh");
+    if (!req.file) throw new ValidationError("Vui lòng chọn một file ảnh");
     if (!ALLOWED_IMAGE_TYPES.has(req.file.mimetype)) {
       throw new ValidationError("Chi chap nhan anh JPEG, PNG hoac WebP");
     }
@@ -107,7 +107,7 @@ uploadRoutes.post(
   authMiddleware,
   videoUpload.single("video"),
   asyncHandler(async (req, res) => {
-    if (!req.file) throw new ValidationError("Vui long chon mot file video");
+    if (!req.file) throw new ValidationError("Vui lòng chọn một file video");
     if (!ALLOWED_VIDEO_TYPES.has(req.file.mimetype)) {
       throw new ValidationError("Chi chap nhan video MP4, WebM hoac MOV");
     }

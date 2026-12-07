@@ -32,10 +32,14 @@ import { bookingApi } from "../../features/bookings/api/bookingApi";
 import { LoadingState, ErrorState } from "../../components/common/States";
 import { Button } from "../../components/ui/Button";
 import { BookingServiceModal } from "../../features/bookings/components/BookingServiceModal";
+import { SeriesBookingsPanel } from "../../features/bookings/components/SeriesBookingsPanel";
+import { cancelOutlook } from "../../features/bookings/cancelOutlook";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "../../features/auth/hooks/useAuth";
 import { getSocket } from "../../lib/socket";
 import {
   bookingStatusLabel,
+  courtAddress,
   formatCurrency,
   formatDate,
   formatDateTime,
@@ -52,6 +56,7 @@ export function UserBookingDetailPage() {
   const { token } = useAuth();
   const [cancelReason, setCancelReason] = useState("");
   const [isServiceModalOpen, setIsServiceModalOpen] = useState(false);
+  const { t } = useTranslation("booking");
 
   // 1. Fetch Booking Detail
   const booking = useQuery({
@@ -69,8 +74,8 @@ export function UserBookingDetailPage() {
 
   // 3. Realtime Socket Sync
   useEffect(() => {
-    if (!id) return;
-    const socket = getSocket(token || "");
+    if (!id || !token) return;
+    const socket = getSocket(token);
     socket.emit("booking:subscribe", id);
 
     const handleUpdate = () => {
@@ -96,13 +101,46 @@ export function UserBookingDetailPage() {
   }, [id, token, queryClient]);
 
   // Mutations
+  const announceRefund = (amount?: number) => {
+    if (amount && amount > 0) toast.info(t("cancelPolicy.refundPending", { amount: formatCurrency(amount) }));
+  };
+
   const cancel = useMutation({
     mutationFn: (reason?: string) => bookingApi.cancel(id!, reason),
-    onSuccess: () => {
-      toast.success("Đã hủy đơn đặt sân.");
+    onSuccess: (result) => {
+      toast.success(t("cancelPolicy.cancelled"));
+      announceRefund(result.refundPendingAmount);
       queryClient.invalidateQueries({ queryKey: ["booking", id] });
       queryClient.invalidateQueries({ queryKey: ["booking-bill", id] });
       queryClient.invalidateQueries({ queryKey: ["my-bookings"] });
+    },
+    onError: (error: Error) => toast.error(error.message)
+  });
+
+  const refreshSeries = () => {
+    queryClient.invalidateQueries({ queryKey: ["booking"] });
+    queryClient.invalidateQueries({ queryKey: ["booking-bill", id] });
+    queryClient.invalidateQueries({ queryKey: ["my-bookings"] });
+  };
+
+  // A weekly series: one occurrence (by its own id, never the order's), or every one still far enough away.
+  const cancelOccurrence = useMutation({
+    mutationFn: ({ bookingId, reason }: { bookingId: string; reason?: string }) => bookingApi.cancel(bookingId, reason),
+    onSuccess: (result) => {
+      toast.success(t("recurring.cancelledOne"));
+      announceRefund(result.refundPendingAmount);
+      refreshSeries();
+    },
+    onError: (error: Error) => toast.error(error.message)
+  });
+
+  const cancelSeries = useMutation({
+    mutationFn: (reason?: string) => bookingApi.cancelSeries(id!, reason),
+    onSuccess: (result) => {
+      toast.success(t("recurring.cancelledRest", { count: result.cancelled.length }));
+      if (result.refundPendingAmount > 0) toast.info(t("recurring.refundPending", { amount: formatCurrency(result.refundPendingAmount) }));
+      if (result.kept.length > 0) toast.warning(t("recurring.kept", { count: result.kept.length }));
+      refreshSeries();
     },
     onError: (error: Error) => toast.error(error.message)
   });
@@ -115,7 +153,7 @@ export function UserBookingDetailPage() {
       queryClient.invalidateQueries({ queryKey: ["booking-bill", id] });
     },
     onError: (err: any) => {
-      toast.error(err.response?.data?.message || "Lỗi cập nhật số lượng");
+      toast.error(err.message || "Lỗi cập nhật số lượng");
     }
   });
 
@@ -127,22 +165,21 @@ export function UserBookingDetailPage() {
       queryClient.invalidateQueries({ queryKey: ["booking-bill", id] });
     },
     onError: (err: any) => {
-      toast.error(err.response?.data?.message || "Lỗi xóa dịch vụ");
+      toast.error(err.message || "Lỗi xóa dịch vụ");
     }
   });
 
+  // What cancelling now means, by the backend's rule: refunded (paid, 24 hours or more away), not refunded, or too late.
   const cancelState = useMemo(() => {
     const data = booking.data;
-    if (!data) return { canCancel: false, reason: "Không tìm thấy đơn" };
-    if (["COMPLETED", "NO_SHOW", "CANCELLED"].includes(data.bookingStatus)) {
-      return { canCancel: false, reason: "Trạng thái hiện tại không cho phép hủy" };
-    }
-    const datePart = String(data.bookingDate).slice(0, 10);
-    const startAt = new Date(`${datePart}T${timeText(data.startTime)}:00`);
-    if (!Number.isNaN(startAt.getTime()) && Date.now() >= startAt.getTime()) {
-      return { canCancel: false, reason: "Đã quá giờ bắt đầu" };
-    }
-    return { canCancel: true, reason: "" };
+    if (!data) return { canCancel: false, outlook: null };
+    const outlook = cancelOutlook({
+      date: String(data.bookingDate),
+      time: timeText(data.startTime),
+      bookingStatus: data.bookingStatus,
+      paymentStatus: data.paymentStatus
+    });
+    return { canCancel: outlook === "refundable" || outlook === "notRefundable", outlook };
   }, [booking.data]);
 
   const courtSubtotal = useMemo(() => {
@@ -163,7 +200,7 @@ export function UserBookingDetailPage() {
 
   const data = booking.data;
   const court = data.court;
-  const firstImage = court.images?.[0]?.imageUrl;
+  const firstImage = court?.images?.[0]?.imageUrl;
   const voucher = data.bookingVoucher?.voucher;
 
   // Prefer services from live bill query if available
@@ -173,7 +210,7 @@ export function UserBookingDetailPage() {
     : (data.bookingServices ?? []).map((bs) => ({
         id: bs.id,
         serviceId: bs.serviceId,
-        name: bs.service?.name || "Dịch vụ",
+        name: bs.service?.name || bs.courtService?.name || bs.name || "Dịch vụ",
         category: (bs.service as any)?.category,
         imageUrl: (bs.service as any)?.imageUrl || null,
         unit: (bs.service as any)?.unit || "cái",
@@ -208,7 +245,7 @@ export function UserBookingDetailPage() {
   const isCancelled = data.bookingStatus === "CANCELLED";
   const canModifyServices = !["CANCELLED", "NO_SHOW", "COMPLETED"].includes(data.bookingStatus);
   const canPay = remainingAmount > 0 && !isCancelled;
-  const address = [court.address, court.district, court.city].filter(Boolean).join(", ") || "Chưa cập nhật địa chỉ";
+  const address = courtAddress(court) || "Chưa cập nhật địa chỉ";
 
   return (
     <div className="min-h-screen bg-[#f4f8f6] py-8 text-slate-950">
@@ -225,7 +262,24 @@ export function UserBookingDetailPage() {
 
         {/* Payment Status Alert Banner */}
         <div className="mt-4">
-          {paymentStatus === "PAID" ? (
+          {isCancelled ? (
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-100 p-4 shadow-sm">
+              <div className="flex items-center gap-3">
+                <div className="grid h-10 w-10 flex-shrink-0 place-items-center rounded-xl bg-slate-500 text-white">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="font-black text-slate-900">Đơn đặt sân đã bị hủy</h3>
+                  <p className="text-xs text-slate-600">
+                    {data.cancelReason ? `Lý do: ${data.cancelReason}` : "Đơn này đã hủy và không còn hiệu lực thanh toán."}
+                  </p>
+                </div>
+              </div>
+              <span className="rounded-full bg-slate-200 px-3.5 py-1 text-xs font-black text-slate-700">
+                Đã hủy
+              </span>
+            </div>
+          ) : paymentStatus === "PAID" ? (
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 p-4 shadow-sm">
               <div className="flex items-center gap-3">
                 <div className="grid h-10 w-10 flex-shrink-0 place-items-center rounded-xl bg-emerald-600 text-white">
@@ -317,14 +371,14 @@ export function UserBookingDetailPage() {
         {/* Header banner */}
         <header className="mt-4 overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm">
           <div className="relative h-52 bg-slate-900">
-            {firstImage && <img src={firstImage} alt={court.name} className="h-full w-full object-cover opacity-75" />}
+            {firstImage && <img src={firstImage} alt={court?.name || "Sân thể thao"} className="h-full w-full object-cover opacity-75" />}
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/30 to-transparent" />
             <div className="absolute bottom-0 left-0 right-0 p-5">
               <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-200">Chi tiết đặt sân & Dịch vụ</p>
               <div className="mt-2 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
                 <div>
                   <h1 className="text-3xl font-black text-white">#{data.bookingCode}</h1>
-                  <p className="mt-1 text-sm text-slate-200">{court.name}</p>
+                  <p className="mt-1 text-sm text-slate-200">{court?.name || "Sân thể thao"}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <span className={clsx("rounded-full px-3 py-1 text-xs font-black", statusBadgeClass("BOOKING", data.bookingStatus))}>
@@ -683,14 +737,26 @@ export function UserBookingDetailPage() {
               </div>
             </section>
 
-            {/* Cancel policy & Action */}
+            {/* Weekly series: cancel occurrence by occurrence, or the rest */}
+            {data.seriesBookings && data.seriesBookings.length > 0 ? (
+              <SeriesBookingsPanel
+                bookings={data.seriesBookings}
+                currentId={data.id}
+                onCancelOne={(bookingId, reason) => cancelOccurrence.mutate({ bookingId, reason })}
+                onCancelRest={(reason) => cancelSeries.mutate(reason)}
+                cancellingId={cancelOccurrence.isPending ? cancelOccurrence.variables?.bookingId ?? null : null}
+                cancellingRest={cancelSeries.isPending}
+              />
+            ) : (
+            /* Cancel policy & Action */
             <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-              <p className="text-xs font-black uppercase tracking-[0.18em] text-slate-500">Chính sách hủy sân</p>
-              <p className="mt-2 text-xs text-slate-600">
-                Đơn có thể hủy trước giờ bắt đầu ít nhất 2 giờ nếu chưa bắt đầu và chưa bị kết thúc.
-              </p>
+              <p className="text-xs font-black uppercase tracking-[0.18em] text-slate-500">{t("cancelPolicy.title")}</p>
+              <p className="mt-2 text-xs text-slate-600">{t("cancelPolicy.rule")}</p>
               {cancelState.canCancel ? (
                 <div className="mt-4">
+                  <p className={clsx("mb-2 text-xs font-black", cancelState.outlook === "refundable" ? "text-emerald-700" : "text-amber-700")}>
+                    {t(`cancelPolicy.${cancelState.outlook}`)}
+                  </p>
                   <textarea
                     value={cancelReason}
                     onChange={(event) => setCancelReason(event.target.value)}
@@ -701,7 +767,10 @@ export function UserBookingDetailPage() {
                   <Button
                     variant="danger"
                     className="mt-2 h-11 w-full rounded-2xl"
-                    onClick={() => cancel.mutate(cancelReason || undefined)}
+                    onClick={() => {
+                      if (cancelState.outlook === "notRefundable" && !window.confirm(t("cancelPolicy.confirmNoRefund"))) return;
+                      cancel.mutate(cancelReason || undefined);
+                    }}
                     disabled={cancel.isPending}
                   >
                     {cancel.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <XCircle className="h-4 w-4" />}
@@ -709,9 +778,12 @@ export function UserBookingDetailPage() {
                   </Button>
                 </div>
               ) : (
-                <div className="mt-4 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">{cancelState.reason}</div>
+                <div className="mt-4 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
+                  {t(cancelState.outlook === "notCancellable" ? "cancelPolicy.notCancellable" : "cancelPolicy.notAllowed")}
+                </div>
               )}
             </section>
+            )}
           </aside>
         </div>
       </div>

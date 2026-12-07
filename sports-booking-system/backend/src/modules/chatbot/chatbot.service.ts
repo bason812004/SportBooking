@@ -18,7 +18,7 @@ export const chatbotService = {
     if (isAuthenticated) {
       if (input.conversationId) {
         const conversation = await chatbotRepository.findConversationForUser(user!.id, input.conversationId);
-        if (!conversation) throw new NotFoundError("Khong tim thay cuoc hoi thoai");
+        if (!conversation) throw new NotFoundError("Không tìm thấy cuộc hội thoại");
         conversationId = conversation.id;
         history = await chatbotRepository.getConversationMessages(conversationId);
       } else {
@@ -82,7 +82,7 @@ export const chatbotService = {
       state.appendToolResults(results);
     }
 
-    const fallback = "Xin loi, yeu cau nay hoi phuc tap. Ban co the noi ro hon duoc khong?";
+    const fallback = "Xin lỗi, yêu cầu này hơi phức tạp. Bạn có thể nói rõ hơn được không?";
     if (isAuthenticated && conversationId) {
       await chatbotRepository.appendMessage(conversationId, "assistant", fallback);
     }
@@ -95,18 +95,18 @@ export const chatbotService = {
 
   async getConversation(userId: string, conversationId: string) {
     const conversation = await chatbotRepository.findConversationForUser(userId, conversationId);
-    if (!conversation) throw new NotFoundError("Khong tim thay cuoc hoi thoai");
+    if (!conversation) throw new NotFoundError("Không tìm thấy cuộc hội thoại");
     const messages = await chatbotRepository.getConversationMessages(conversationId);
     return { conversation, messages };
   },
 
   async confirmBooking(userId: string, pendingBookingId: string) {
     const pending = await chatbotRepository.findPendingBookingForUser(userId, pendingBookingId);
-    if (!pending) throw new NotFoundError("Khong tim thay de xuat dat san");
-    if (pending.status !== "PENDING") throw new ValidationError("De xuat dat san nay khong con hieu luc");
+    if (!pending) throw new NotFoundError("Không tìm thấy đề xuất đặt sân");
+    if (pending.status !== "PENDING") throw new ValidationError("Đề xuất đặt sân này không còn hiệu lực");
     if (pending.expiresAt.getTime() < Date.now()) {
       await chatbotRepository.markPendingBookingStatus(pending.id, "EXPIRED");
-      throw new ValidationError("De xuat dat san da het han, vui long yeu cau lai");
+      throw new ValidationError("Đề xuất đặt sân đã hết hạn, vui lòng yêu cầu lại");
     }
 
     const quotePayload = pending.quotePayload as any;

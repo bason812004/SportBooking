@@ -57,8 +57,9 @@ export interface CheckoutData {
 }
 
 export const checkoutApi = {
+  /** Opens (creates or recalculates) the booking's bill: a POST, because it writes the checkout row. */
   async getCheckoutByBooking(bookingId: string) {
-    const res = await api.get<ApiResponse<CheckoutData>>(`/checkouts/booking/${bookingId}`);
+    const res = await api.post<ApiResponse<CheckoutData>>(`/checkouts/booking/${bookingId}`);
     return res.data.data;
   },
 
@@ -72,11 +73,6 @@ export const checkoutApi = {
       `/checkouts/${data.checkoutId}/payment`,
       data
     );
-    return res.data.data;
-  },
-
-  async getPartnerCheckouts() {
-    const res = await api.get<ApiResponse<Array<CheckoutData["checkout"] & { booking: any }>>>("/checkouts/partner/list");
     return res.data.data;
   }
 };

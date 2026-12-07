@@ -4,7 +4,7 @@ import { DetailSection } from "./detailUtils";
 
 export function PartnerSection({ partner }: { partner?: Court["partner"] }) {
   return (
-    <DetailSection title="Đối tác quản lý sân" description="Thông tin chủ sân được lấy từ hồ sơ đối tác trong cơ sở dữ liệu.">
+    <DetailSection title="Đối tác quản lý sân" description="Thông tin liên hệ của đơn vị vận hành sân.">
       {partner ? (
         <div className="flex flex-wrap items-center justify-between gap-5 rounded-[1.5rem] border border-emerald-100 bg-emerald-50 p-5">
           <div className="min-w-0">
@@ -35,7 +35,7 @@ export function PartnerSection({ partner }: { partner?: Court["partner"] }) {
         </div>
       ) : (
         <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-5 font-semibold text-slate-600">
-          Sân này chưa có hồ sơ đối tác công khai.
+          Chưa có thông tin liên hệ đối tác.
         </p>
       )}
     </DetailSection>

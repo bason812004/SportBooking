@@ -31,9 +31,9 @@ export const availabilityDays = ["Hôm nay", "Thứ 4", "Thứ 5", "Thứ 6", "T
 export const availabilitySlots = ["06:00", "08:00", "10:00", "14:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00"];
 
 export const policies = [
-  { title: "Hủy sân", content: "Miễn phí hủy trước 6 giờ. Hủy sát giờ có thể áp dụng phí theo chính sách đối tác." },
+  { title: "Hủy sân", content: "Hủy trước giờ chơi ít nhất 24 giờ được hoàn 100% tiền đã thanh toán online; từ 2 đến 24 giờ không hoàn (khoản đã trả chuyển cho chủ sân); dưới 2 giờ không hủy được." },
   { title: "Hoàn tiền", content: "Tiền hoàn được xử lý về phương thức thanh toán ban đầu hoặc ví tài khoản." },
-  { title: "Thanh toán", content: "Hỗ trợ tiền mặt, chuyển khoản, ví điện tử và thanh toán demo." },
+  { title: "Thanh toán", content: "Hỗ trợ thanh toán tại quầy hoặc chuyển khoản trực tuyến qua mã VietQR." },
   { title: "Nội quy", content: "Đến trước giờ chơi 10 phút, giữ vệ sinh khu vực sân và tuân thủ quy định của cơ sở." }
 ];
 

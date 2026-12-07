@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../../lib/axios";
 import type { ApiResponse, WeeklyScheduleResponse } from "../../../types/api";
 
@@ -25,10 +25,10 @@ export function useWeeklySchedule(courtId?: string, weekStart?: string, surfaceI
     queryKey: weeklyScheduleQueryKey(courtId, weekStart, surfaceId),
     queryFn: () => bookingScheduleApi.weekly(courtId!, weekStart, surfaceId),
     enabled: Boolean(courtId) && enabled,
-    staleTime: 10_000,    // 10s — snappy cached rendering while staying fresh
-    gcTime: 5 * 60_000,   // 5 min — keep cached data for instant back/forth navigation
+    staleTime: 30_000,    // 30s — data is relatively stable per week
+    gcTime: 5 * 60_000,   // 5 min — keep cached data for faster back navigation
     refetchInterval: false, // disable polling; rely on Socket.IO realtime invalidation
-    refetchOnWindowFocus: true, // auto refetch when user refocuses window
+    refetchOnWindowFocus: false,
     placeholderData: (previousData, previousQuery) => {
       const prevSurfaceId = previousQuery?.queryKey?.[3];
       const targetSurfaceId = surfaceId ?? "ALL";
@@ -40,31 +40,26 @@ export function useWeeklySchedule(courtId?: string, weekStart?: string, surfaceI
   });
 }
 
-/** Prefetch previous and next weeks for instant navigation */
-export function usePrefetchAdjacentWeeks(courtId: string | undefined, currentWeekStart: string, surfaceId?: string) {
+/** Prefetch next week for instant forward navigation (skip past week to cut DB load in half). */
+export function usePrefetchAdjacentWeeks(courtId: string | undefined, currentWeekStart: string, surfaceId?: string, enabled = true) {
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    if (!courtId) return;
+    if (!courtId || !enabled) return;
 
     const current = new Date(`${currentWeekStart}T00:00:00`);
-    const prev = new Date(current);
-    prev.setDate(current.getDate() - 7);
     const next = new Date(current);
     next.setDate(current.getDate() + 7);
 
-    const targets = [formatYmdLocal(prev), formatYmdLocal(next)];
-
-    for (const target of targets) {
-      queryClient.prefetchQuery({
-        queryKey: weeklyScheduleQueryKey(courtId, target, surfaceId),
-        queryFn: () => bookingScheduleApi.weekly(courtId, target, surfaceId),
-        staleTime: 30_000,
-        gcTime: 5 * 60_000
-      });
-    }
+    const target = formatYmdLocal(next);
+    void queryClient.prefetchQuery({
+      queryKey: weeklyScheduleQueryKey(courtId, target, surfaceId),
+      queryFn: () => bookingScheduleApi.weekly(courtId, target, surfaceId),
+      staleTime: 30_000,
+      gcTime: 5 * 60_000
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [courtId, currentWeekStart, surfaceId]);
+  }, [courtId, currentWeekStart, surfaceId, enabled]);
 }
 
 function formatYmdLocal(date: Date) {

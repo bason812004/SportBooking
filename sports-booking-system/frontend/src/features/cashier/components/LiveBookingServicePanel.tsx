@@ -24,7 +24,7 @@ export function LiveBookingServiceCatalog({ services }: { services: LiveServices
 
   return (
     <BookingServiceSelector
-      courtId={detail.booking.court.id}
+      courtId={detail.booking?.court?.id ?? ""}
       selectedServices={selectedServices}
       onUpdateQuantity={updateQuantity}
       onClearServices={clearServices}
@@ -69,9 +69,9 @@ export function LiveBookingBillSummary({
               className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-2 text-xs"
             >
               <div>
-                <p className="font-bold text-slate-900">{item.service.name}</p>
+                <p className="font-bold text-slate-900">{item.service?.name || "Dịch vụ"}</p>
                 <p className="text-[10px] text-slate-500">
-                  {formatMoney(item.service.price)} x {item.quantity}
+                  {formatMoney(item.service?.price ?? 0)} x {item.quantity}
                 </p>
               </div>
               <div className="flex items-center gap-1">

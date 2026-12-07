@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { X } from "lucide-react";
 import { useCourts, useSportTypes } from "../../features/courts/hooks/useCourts";
@@ -12,6 +12,8 @@ import { MapPanel } from "./search/MapPanel";
 import { PaginationSection } from "./search/PaginationSection";
 import type { SearchCourtItem } from "./search/CourtCard";
 import { UserLocationBadge } from "../../components/common/UserLocationBadge";
+import { courtAddress } from "../../lib/format";
+import { resolveCourtCoverImage, resolveCourtGalleryImages } from "../../lib/courtImages";
 
 const PAGE_SIZE = 8;
 
@@ -30,7 +32,8 @@ export function CourtsPage() {
   const [radiusKm, setRadiusKm] = useState<number | undefined>(undefined);
   const [sortBy, setSortBy] = useState("newest");
   const sportTypes = useSportTypes();
-  const userLocation = useUserLocation({ autoRequest: true, enableRealtimeWatch: true });
+  const userLocation = useUserLocation({ autoRequest: true, enableRealtimeWatch: false });
+  const isFirstFilterRun = useRef(true);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedKeyword(keyword), 350);
@@ -49,6 +52,10 @@ export function CourtsPage() {
   }, [queryString]);
 
   useEffect(() => {
+    if (isFirstFilterRun.current) {
+      isFirstFilterRun.current = false;
+      return;
+    }
     setPage(1);
   }, [debouncedKeyword, district, sportType, minPrice, maxPrice, radiusKm, sortBy, userLocation.location?.latitude, userLocation.location?.longitude]);
 
@@ -78,17 +85,17 @@ export function CourtsPage() {
       id: court.id,
       name: court.name,
       category: court.category?.name ?? "Sân thể thao",
-      address: [court.address, court.district, court.city].filter(Boolean).join(", "),
+      address: courtAddress(court),
       distance: court.distanceKm != null ? `Cách bạn ${Number(court.distanceKm).toFixed(1)} km` : "",
       price: court.minPrice ?? 0,
       rating: court.averageRating ?? 0,
       reviews: court.reviewCount ?? 0,
       bookings: court.reviewCount ?? 0,
       badge: "",
-      status: "Xem chi tiết để chọn lịch sân thật",
+      status: "Xem chi tiết để chọn khung giờ trống",
       occupancy: 0,
-      image: court.images[0]?.imageUrl,
-      gallery: court.images.slice(1, 3).map((item) => item.imageUrl),
+      image: resolveCourtCoverImage(court),
+      gallery: resolveCourtGalleryImages(court).slice(1, 3),
       slots: [],
       amenities: court.amenities?.map((item) => item.name) ?? [],
       lat: court.latitude,

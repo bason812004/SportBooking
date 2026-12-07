@@ -1,228 +1,346 @@
-import { type FormEvent, type ReactNode, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CalendarDays, Check, ChevronDown, Clock3, MapPin, Search, SlidersHorizontal, Trophy } from "lucide-react";
-import { motion } from "framer-motion";
+import {
+  CalendarDays,
+  Check,
+  ChevronDown,
+  Clock3,
+  MapPin,
+  QrCode,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Trophy,
+  Zap
+} from "lucide-react";
 import { useSportTypes } from "../../../features/courts/hooks/useCourts";
-import { heroSlides, trustStats } from "./homeData";
-import { CountUp, Reveal } from "./homeUtils";
+import { localDateKey } from "../../../lib/format";
+import { heroImage } from "./homeData";
 
-type PickerName = "location" | "sport" | "time" | "price" | null;
+type PickerName = "location" | "sport" | "time" | null;
 type Option = { value: string; label: string; hint?: string };
 
 const locationSuggestions: Option[] = [
-  { label: "Thành phố Hồ Chí Minh", value: "Hồ Chí Minh", hint: "Quận 1, Thủ Đức, Phú Nhuận" },
-  { label: "Thành phố Hà Nội", value: "Hà Nội", hint: "Cầu Giấy, Mỹ Đình, Thanh Xuân" },
-  { label: "Thành phố Đà Nẵng", value: "Đà Nẵng", hint: "Hải Châu, Sơn Trà, Ngũ Hành Sơn" },
-  { label: "Thành phố Thủ Đức", value: "Thủ Đức", hint: "Riverside, Sala, Linh Trung" },
+  { label: "TP. Hồ Chí Minh", value: "Hồ Chí Minh", hint: "Quận 1, Thủ Đức, Phú Nhuận, Gò Vấp" },
+  { label: "Hà Nội", value: "Hà Nội", hint: "Cầu Giấy, Mỹ Đình, Thanh Xuân" },
+  { label: "Đà Nẵng", value: "Đà Nẵng", hint: "Hải Châu, Sơn Trà, Ngũ Hành Sơn" },
+  { label: "TP. Thủ Đức", value: "Thủ Đức", hint: "Thảo Điền, Sala, Linh Trung" },
   { label: "Quận Phú Nhuận", value: "Phú Nhuận", hint: "Cầu lông, bóng đá, tennis" },
-  { label: "Quận Gò Vấp", value: "Gò Vấp", hint: "Cầu lông, pickleball" }
+  { label: "Quận Gò Vấp", value: "Gò Vấp", hint: "Cầu lông, pickleball, bóng đá" }
 ];
 
 const timeOptions: Option[] = [
-  { value: "06:00-09:00", label: "06:00 - 09:00", hint: "Buổi sáng" },
-  { value: "09:00-12:00", label: "09:00 - 12:00", hint: "Giờ nhẹ" },
+  { value: "", label: "Mọi khung giờ", hint: "Hiển thị toàn bộ lịch trống" },
+  { value: "06:00-09:00", label: "06:00 - 09:00", hint: "Sáng sớm" },
+  { value: "09:00-12:00", label: "09:00 - 12:00", hint: "Buổi sáng" },
   { value: "14:00-17:00", label: "14:00 - 17:00", hint: "Buổi chiều" },
-  { value: "18:00-22:00", label: "18:00 - 22:00", hint: "Giờ vàng" }
+  { value: "18:00-22:00", label: "18:00 - 22:00", hint: "Giờ vàng buổi tối" }
 ];
 
-const priceOptions: Option[] = [
-  { value: "", label: "Mọi mức giá", hint: "Không giới hạn" },
-  { value: "0-150000", label: "Dưới 150k", hint: "Tiết kiệm" },
-  { value: "150000-300000", label: "150k - 300k", hint: "Phổ biến" },
-  { value: "300000-500000", label: "300k - 500k", hint: "Sân tốt" },
-  { value: "500000-", label: "Trên 500k", hint: "Cao cấp" }
+const quickTagSpecs = [
+  { label: "Cầu lông tối nay", match: ["cầu lông", "badminton"], extra: "timeRange=18:00-22:00", fallbackKeyword: "Cầu lông" },
+  { label: "Bóng đá sân 7", match: ["bóng đá", "football", "futsal"], extra: "", fallbackKeyword: "Bóng đá" },
+  { label: "Pickleball gần đây", match: ["pickleball"], extra: "", fallbackKeyword: "Pickleball" },
+  { label: "Tennis cuối tuần", match: ["tennis"], extra: "", fallbackKeyword: "Tennis" }
 ];
 
 export function HeroSection() {
   const navigate = useNavigate();
   const sportTypes = useSportTypes();
+  const searchBoxRef = useRef<HTMLDivElement>(null);
+
   const [openPicker, setOpenPicker] = useState<PickerName>(null);
-  const [district, setDistrict] = useState("");
+  const [keyword, setKeyword] = useState("");
   const [sportType, setSportType] = useState("");
   const [date, setDate] = useState("");
-  const [timeRange, setTimeRange] = useState("18:00-22:00");
-  const [priceRange, setPriceRange] = useState("100000-500000");
+  const [timeRange, setTimeRange] = useState("");
+  const todayStr = useMemo(() => localDateKey(), []);
+
+  useEffect(() => {
+    if (!openPicker) return;
+    function handleOutside(event: MouseEvent) {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(event.target as Node)) {
+        setOpenPicker(null);
+      }
+    }
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpenPicker(null);
+    }
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [openPicker]);
 
   const sportOptions = useMemo<Option[]>(() => {
-    const fromApi = (sportTypes.data ?? []).map((item) => ({ value: item.value, label: item.label, hint: "Sân đang mở đặt" }));
-    return [{ value: "", label: "Tất cả loại sân", hint: "Bóng đá, cầu lông, tennis..." }, ...fromApi];
+    const fromApi = (sportTypes.data ?? []).map((item) => ({
+      value: item.value,
+      label: item.label,
+      hint: "Sân đang mở đặt lịch"
+    }));
+    return [{ value: "", label: "Tất cả môn thể thao", hint: "Bóng đá, cầu lông, pickleball, tennis..." }, ...fromApi];
   }, [sportTypes.data]);
 
   const selectedSport = sportOptions.find((item) => item.value === sportType) ?? sportOptions[0];
-  const selectedTime = timeOptions.find((item) => item.value === timeRange) ?? timeOptions[3];
-  const selectedPrice = priceOptions.find((item) => item.value === priceRange) ?? { value: "100000-500000", label: "100k - 500k", hint: "Khoảng giá đề xuất" };
+  const selectedTime = timeOptions.find((item) => item.value === timeRange) ?? timeOptions[0];
+
+  const resolvedQuickTags = useMemo(() => {
+    const apiSports = sportTypes.data ?? [];
+    return quickTagSpecs.map((spec) => {
+      const matched = apiSports.find((s) =>
+        spec.match.some((kw) => s.label.toLowerCase().includes(kw) || s.value.toLowerCase().includes(kw))
+      );
+      const params = new URLSearchParams(spec.extra);
+      if (matched) params.set("sportType", matched.value);
+      else params.set("keyword", spec.fallbackKeyword);
+      return { label: spec.label, query: `?${params.toString()}` };
+    });
+  }, [sportTypes.data]);
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setOpenPicker(null);
     const params = new URLSearchParams();
-    if (district.trim()) params.set("district", district.trim());
+    const trimmed = keyword.trim();
+    if (trimmed) {
+      const matchedSuggestion = locationSuggestions.some(
+        (s) => s.value.toLowerCase() === trimmed.toLowerCase() || s.label.toLowerCase() === trimmed.toLowerCase()
+      );
+      params.set(matchedSuggestion ? "district" : "keyword", trimmed);
+    }
     if (sportType) params.set("sportType", sportType);
     if (date) params.set("date", date);
     if (timeRange) params.set("timeRange", timeRange);
-    if (priceRange) {
-      const [minPrice, maxPrice] = priceRange.split("-");
-      if (minPrice) params.set("minPrice", minPrice);
-      if (maxPrice) params.set("maxPrice", maxPrice);
-    }
     navigate(`/courts${params.toString() ? `?${params.toString()}` : ""}`);
   }
 
-  const panel =
-    openPicker === "location" ? (
-      <ChoicePanel title="Gợi ý địa điểm">
-        {locationSuggestions.map((item) => (
-          <OptionButton key={item.value} active={district === item.value} item={item} onClick={() => { setDistrict(item.value); setOpenPicker(null); }} />
-        ))}
-      </ChoicePanel>
-    ) : openPicker === "sport" ? (
-      <ChoicePanel title="Chọn loại sân">
-        {sportOptions.map((item) => (
-          <OptionButton key={item.value} active={sportType === item.value} item={item} onClick={() => { setSportType(item.value); setOpenPicker(null); }} />
-        ))}
-      </ChoicePanel>
-    ) : openPicker === "time" ? (
-      <ChoicePanel title="Chọn khung giờ">
-        {timeOptions.map((item) => (
-          <OptionButton key={item.value} active={timeRange === item.value} item={item} onClick={() => { setTimeRange(item.value); setOpenPicker(null); }} />
-        ))}
-      </ChoicePanel>
-    ) : openPicker === "price" ? (
-      <ChoicePanel title="Chọn khoảng giá">
-        {priceOptions.map((item) => (
-          <OptionButton key={item.value} active={priceRange === item.value} item={item} onClick={() => { setPriceRange(item.value); setOpenPicker(null); }} />
-        ))}
-      </ChoicePanel>
-    ) : null;
-
   return (
-    <section className="relative min-h-[calc(100vh-80px)] overflow-hidden bg-[#07111f] text-white">
+    <section className="relative overflow-hidden bg-slate-950 text-white">
+      {/* Crisp optimized hero backdrop (single image, no infinite animation overhead) */}
       <div className="absolute inset-0">
-        {heroSlides.map((image, index) => (
-          <motion.img
-            key={image}
-            src={image}
-            alt="Sân thể thao chuyên nghiệp"
-            className="absolute inset-0 h-full w-full object-cover"
-            initial={{ opacity: index === 0 ? 1 : 0, scale: 1.08 }}
-            animate={{ opacity: [0, 1, 1, 0], scale: [1.08, 1.02, 1.02, 1.08] }}
-            transition={{ duration: 14, repeat: Infinity, delay: index * 4.6, ease: "easeInOut" }}
-          />
-        ))}
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_10%,rgba(34,197,94,0.28),transparent_34%),linear-gradient(120deg,rgba(7,17,31,0.94),rgba(7,17,31,0.68)_48%,rgba(7,17,31,0.36))]" />
+        <img
+          src={heroImage}
+          alt="Sân thể thao SportBooking"
+          fetchPriority="high"
+          decoding="async"
+          className="h-full w-full object-cover object-center"
+        />
+        <div className="absolute inset-0 bg-gradient-to-br from-slate-950/85 via-slate-950/60 to-emerald-950/55" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_18%,rgba(16,185,129,0.22),transparent_42%)]" />
       </div>
 
-      <div className="relative mx-auto flex min-h-[calc(100vh-80px)] max-w-7xl flex-col justify-center px-4 py-16 sm:px-6">
-        <Reveal className="max-w-4xl">
-          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm font-bold backdrop-blur">
-            <Trophy className="h-4 w-4 text-emerald-300" />
-            Nền tảng đặt sân thể thao thế hệ mới
-          </div>
-          <h1 className="max-w-4xl text-5xl font-black leading-[0.98] md:text-7xl lg:text-8xl">
-            Đặt sân thể thao dễ dàng chỉ trong vài giây
+      {/* Compact height fits cleanly above-the-fold on 1366x768 laptops */}
+      <div className="relative mx-auto flex min-h-[540px] max-w-7xl flex-col justify-center px-4 py-12 sm:px-6 lg:min-h-[580px] lg:py-16">
+        <div className="max-w-3xl">
+          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3.5 py-1.5 text-xs font-bold tracking-wide text-emerald-200 backdrop-blur-md">
+            <Sparkles className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
+            Đặt sân thể thao trực tuyến • Xác nhận tức thì
+          </span>
+
+          <h1 className="mt-4 text-3xl font-black leading-[1.12] tracking-tight text-white sm:text-5xl lg:text-[54px]">
+            Tìm & đặt sân thể thao
+            <br />
+            <span className="text-emerald-400">chỉ trong vài giây</span>
           </h1>
-          <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-200 md:text-xl">
-            So sánh giá, kiểm tra lịch trống realtime, nhận ưu đãi và giữ chỗ tại các sân uy tín gần bạn.
+
+          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-slate-200 sm:text-base lg:text-[17px]">
+            Kiểm tra chính xác lịch trống từng mặt sân theo thời gian thực, chọn khung giờ phù hợp và thanh toán VietQR an toàn không cần gọi điện hỏi sân.
           </p>
-        </Reveal>
+        </div>
 
-        <Reveal delay={0.12} className="mt-10 rounded-[2rem] border border-white/20 bg-white/95 p-3 text-[#0b1220] shadow-2xl shadow-black/30 backdrop-blur md:p-4">
-          <form onSubmit={submitSearch} className="grid gap-3 md:grid-cols-[1.25fr_1fr_1fr_1fr_1fr_auto]">
-            <SearchField icon={MapPin} label="Địa điểm">
-              <input
-                value={district}
-                onFocus={() => setOpenPicker("location")}
-                onChange={(event) => {
-                  setDistrict(event.target.value);
-                  setOpenPicker("location");
-                }}
-                placeholder="Chọn thành phố, quận..."
-                className="mt-1 w-full bg-transparent font-bold outline-none placeholder:text-slate-400"
+        {/* Floating Airbnb/Traveloka Search Card */}
+        <div
+          ref={searchBoxRef}
+          className="relative mt-7 rounded-2xl border border-white/20 bg-white p-2.5 text-ink shadow-[0_24px_60px_-16px_rgba(2,6,23,0.55)] sm:p-3"
+        >
+          <form onSubmit={submitSearch} className="grid gap-2 lg:grid-cols-[1.35fr_1.05fr_0.9fr_0.95fr_auto] lg:items-center">
+            {/* Location / Keyword */}
+            <div className="flex h-14 items-center gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 transition focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-100">
+              <MapPin className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <label htmlFor="hero-location" className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Khu vực / Tên sân
+                </label>
+                <input
+                  id="hero-location"
+                  value={keyword}
+                  onFocus={() => setOpenPicker("location")}
+                  onChange={(event) => {
+                    setKeyword(event.target.value);
+                    setOpenPicker("location");
+                  }}
+                  placeholder="Nhập quận, thành phố hoặc tên sân..."
+                  className="w-full bg-transparent text-sm font-bold text-ink outline-none placeholder:font-medium placeholder:text-slate-400"
+                />
+              </div>
+            </div>
+
+            {/* Sport Type */}
+            <button
+              type="button"
+              onClick={() => setOpenPicker(openPicker === "sport" ? null : "sport")}
+              aria-expanded={openPicker === "sport"}
+              className={`flex h-14 w-full items-center gap-3 rounded-xl border px-3.5 text-left transition ${
+                openPicker === "sport"
+                  ? "border-emerald-500 bg-white ring-2 ring-emerald-100"
+                  : "border-slate-200/80 bg-slate-50/70 hover:border-slate-300 hover:bg-white"
+              }`}
+            >
+              <Trophy className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Môn thể thao
+                </span>
+                <span className="block truncate text-sm font-bold text-ink">{selectedSport.label}</span>
+              </div>
+              <ChevronDown
+                className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${openPicker === "sport" ? "rotate-180 text-emerald-600" : ""}`}
+                aria-hidden="true"
               />
-            </SearchField>
+            </button>
 
-            <PickerField icon={Trophy} label="Loại sân" value={selectedSport.label} open={openPicker === "sport"} onToggle={() => setOpenPicker(openPicker === "sport" ? null : "sport")} />
+            {/* Date */}
+            <div className="flex h-14 items-center gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 transition focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-100">
+              <CalendarDays className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <label htmlFor="hero-date" className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Ngày chơi
+                </label>
+                <input
+                  id="hero-date"
+                  type="date"
+                  min={todayStr}
+                  value={date}
+                  onFocus={() => setOpenPicker(null)}
+                  onChange={(event) => setDate(event.target.value)}
+                  className="w-full bg-transparent text-sm font-bold text-ink outline-none"
+                />
+              </div>
+            </div>
 
-            <SearchField icon={CalendarDays} label="Ngày">
-              <input type="date" value={date} onChange={(event) => setDate(event.target.value)} className="mt-1 w-full bg-transparent font-bold outline-none" />
-            </SearchField>
+            {/* Time slot */}
+            <button
+              type="button"
+              onClick={() => setOpenPicker(openPicker === "time" ? null : "time")}
+              aria-expanded={openPicker === "time"}
+              className={`flex h-14 w-full items-center gap-3 rounded-xl border px-3.5 text-left transition ${
+                openPicker === "time"
+                  ? "border-emerald-500 bg-white ring-2 ring-emerald-100"
+                  : "border-slate-200/80 bg-slate-50/70 hover:border-slate-300 hover:bg-white"
+              }`}
+            >
+              <Clock3 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Khung giờ
+                </span>
+                <span className="block truncate text-sm font-bold text-ink">{selectedTime.label}</span>
+              </div>
+              <ChevronDown
+                className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${openPicker === "time" ? "rotate-180 text-emerald-600" : ""}`}
+                aria-hidden="true"
+              />
+            </button>
 
-            <PickerField icon={Clock3} label="Khung giờ" value={selectedTime.label} open={openPicker === "time"} onToggle={() => setOpenPicker(openPicker === "time" ? null : "time")} />
-            <PickerField icon={SlidersHorizontal} label="Khoảng giá" value={selectedPrice.label} open={openPicker === "price"} onToggle={() => setOpenPicker(openPicker === "price" ? null : "price")} />
-
-            <button type="submit" className="flex min-h-16 items-center justify-center gap-2 rounded-2xl bg-[#0f766e] px-6 font-black text-white shadow-lg shadow-emerald-900/25 transition hover:-translate-y-0.5 hover:bg-[#115e59] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">
-              <Search className="h-5 w-5" />
-              Tìm sân ngay
+            {/* Primary CTA */}
+            <button
+              type="submit"
+              className="inline-flex h-14 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 text-sm font-extrabold text-white shadow-lg shadow-emerald-700/25 transition hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2"
+            >
+              <Search className="h-4 w-4" aria-hidden="true" />
+              <span>Tìm sân ngay</span>
             </button>
           </form>
 
-          <div className="mt-3 flex flex-wrap gap-2 px-1">
-            {locationSuggestions.slice(0, 4).map((item) => (
-              <button key={item.value} type="button" onClick={() => setDistrict(item.value)} className="rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-xs font-black text-emerald-800 transition hover:border-emerald-300 hover:bg-emerald-100">
-                {item.label}
-              </button>
-            ))}
-          </div>
-
-          {panel}
-        </Reveal>
-
-        <Reveal delay={0.22} className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {trustStats.map((item) => (
-            <div key={item.label} className="rounded-3xl border border-white/15 bg-white/10 p-5 backdrop-blur">
-              <p className="text-3xl font-black"><CountUp value={item.value} /></p>
-              <p className="mt-1 text-sm text-slate-200">{item.label}</p>
+          {/* Picker Popover */}
+          {openPicker && (
+            <div className="mt-2.5 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+              <p className="px-2 pb-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                {openPicker === "location"
+                  ? "Khu vực phổ biến"
+                  : openPicker === "sport"
+                    ? "Chọn môn thể thao"
+                    : "Chọn khung giờ chơi"}
+              </p>
+              <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                {(openPicker === "location"
+                  ? locationSuggestions
+                  : openPicker === "sport"
+                    ? sportOptions
+                    : timeOptions
+                ).map((item) => {
+                  const active =
+                    openPicker === "location"
+                      ? keyword === item.value
+                      : openPicker === "sport"
+                        ? sportType === item.value
+                        : timeRange === item.value;
+                  return (
+                    <button
+                      key={item.value || "all"}
+                      type="button"
+                      onClick={() => {
+                        if (openPicker === "location") setKeyword(item.value);
+                        else if (openPicker === "sport") setSportType(item.value);
+                        else setTimeRange(item.value);
+                        setOpenPicker(null);
+                      }}
+                      className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition ${
+                        active ? "bg-emerald-50 text-emerald-900" : "hover:bg-slate-50"
+                      }`}
+                    >
+                      <span
+                        className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg ${
+                          active ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-500"
+                        }`}
+                      >
+                        {active ? <Check className="h-3.5 w-3.5" /> : <MapPin className="h-3.5 w-3.5" />}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-bold text-ink">{item.label}</span>
+                        {item.hint && <span className="block truncate text-xs text-slate-500">{item.hint}</span>}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+          )}
+        </div>
+
+        {/* Quick Popular Tags */}
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-slate-300">Gợi ý nhanh:</span>
+          {resolvedQuickTags.map((tag) => (
+            <button
+              key={tag.label}
+              type="button"
+              onClick={() => navigate(`/courts${tag.query}`)}
+              className="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold text-white/95 backdrop-blur-sm transition hover:border-emerald-300/60 hover:bg-emerald-500/25"
+            >
+              {tag.label}
+            </button>
           ))}
-        </Reveal>
+        </div>
+
+        {/* Authentic Trust Strip (zero fabricated stats) */}
+        <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-2.5 border-t border-white/10 pt-5 text-xs font-semibold text-slate-200 sm:text-[13px]">
+          <span className="inline-flex items-center gap-2">
+            <Zap className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+            Lịch trống cập nhật tức thì
+          </span>
+          <span className="inline-flex items-center gap-2">
+            <QrCode className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+            Thanh toán VietQR an toàn
+          </span>
+          <span className="inline-flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+            Xác nhận giữ chỗ ngay lập tức
+          </span>
+        </div>
       </div>
     </section>
-  );
-}
-
-function SearchField({ icon: Icon, label, children }: { icon: typeof MapPin; label: string; children: ReactNode }) {
-  return (
-    <div className="flex min-h-16 items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 text-left transition focus-within:border-[#0f766e] focus-within:shadow-md">
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-[#0f766e]"><Icon className="h-5 w-5" /></span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-xs font-black uppercase text-slate-400">{label}</span>
-        {children}
-      </span>
-    </div>
-  );
-}
-
-function PickerField({ icon: Icon, label, value, open, onToggle }: { icon: typeof MapPin; label: string; value: string; open: boolean; onToggle: () => void }) {
-  return (
-    <button type="button" onClick={onToggle} className={`flex min-h-16 w-full items-center gap-3 rounded-2xl border bg-white px-4 text-left transition ${open ? "border-[#0f766e] shadow-md" : "border-slate-200 hover:border-[#0f766e]"}`}>
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-[#0f766e]"><Icon className="h-5 w-5" /></span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-xs font-black uppercase text-slate-400">{label}</span>
-        <span className="mt-1 block truncate font-bold">{value}</span>
-      </span>
-      <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition ${open ? "rotate-180" : ""}`} />
-    </button>
-  );
-}
-
-function ChoicePanel({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="mt-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-inner">
-      <div className="px-2 pb-2 text-xs font-black uppercase text-slate-400">{title}</div>
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
-    </motion.div>
-  );
-}
-
-function OptionButton({ active, item, onClick }: { active: boolean; item: Option; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className={`flex min-h-16 items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${active ? "bg-emerald-50 text-emerald-900" : "hover:bg-slate-50"}`}>
-      <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${active ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-500"}`}>
-        {active ? <Check className="h-4 w-4" /> : <MapPin className="h-4 w-4" />}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-black">{item.label}</span>
-        {item.hint && <span className="mt-0.5 block truncate text-xs font-semibold text-slate-500">{item.hint}</span>}
-      </span>
-    </button>
   );
 }

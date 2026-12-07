@@ -1,11 +1,12 @@
-import { nowWithinPlayWindow } from "./cashier.calculations.js";
+import { nowWithinPlayWindow, playHasStarted, prepaidKind } from "./cashier.calculations.js";
 import { checkoutRepository } from "../checkout/checkout.repository.js";
 import { serviceLineTotal, courtAmount } from "../checkout/checkout.calculations.js";
 import { BookingStatus, Prisma } from "@prisma/client";
 import { prisma } from "../../config/db.js";
-import { NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
+import { ConflictError, NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
 import { ensureServiceTables } from "../services/service.repository.js";
 import type { AddServiceToBookingInput, ReturnRentalItemInput } from "./cashier.types.js";
+import { releaseRentalStock, returnStock, takeStock, type StockAlert, type StockServiceInfo } from "../inventory/inventory.stock.js";
 
 function dbTime(value: any) {
   if (value instanceof Date) return value.toISOString().slice(11, 16);
@@ -13,22 +14,62 @@ function dbTime(value: any) {
   return value;
 }
 
-async function ensureInventoryRowLocked(tx: Prisma.TransactionClient, serviceId: string, unit: string) {
-  await tx.$executeRawUnsafe(
-    `INSERT INTO service_inventories (id, service_id, quantity, minimum_stock, unit)
-     VALUES (gen_random_uuid(), $1, 0, 5, $2)
-     ON CONFLICT (service_id) DO NOTHING;`,
-    serviceId, unit || "cái"
-  );
-  const rows: any = await tx.$queryRawUnsafe(
-    `SELECT quantity, reserved_quantity as "reservedQuantity" FROM service_inventories WHERE service_id::text = $1::text FOR UPDATE;`,
-    serviceId
-  );
-  return rows[0];
+/** Services can no longer change on an invoice locked at the counter. */
+function assertInvoiceOpen(booking: { invoiceLockedAt?: Date | null }) {
+  if (booking.invoiceLockedAt) throw new ConflictError("Hoá đơn đã được khoá, hãy mở khoá trước khi thay đổi dịch vụ", "INVOICE_LOCKED");
 }
 
 export const cashierRepository = {
-  async getActiveBookings(partnerId: string, courtId?: string, search?: string, filter?: string) {
+  /** Who a cashier works for: a partner's own courts, a staff member's court; an admin sees every partner. */
+  async scopeFor(userId: string, role: string): Promise<{ partnerId: string | null; courtId?: string | null; all?: boolean }> {
+    if (role === "PARTNER") {
+      const partner = await prisma.partnerProfile.findUnique({ where: { userId }, select: { id: true } });
+      return { partnerId: partner?.id ?? null };
+    }
+    if (role === "RECIPIENT") {
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { partnerId: true, managedCourtId: true, managedCourt: { select: { partnerId: true } } }
+      });
+      return { partnerId: user?.partnerId || user?.managedCourt?.partnerId || null, courtId: user?.managedCourtId ?? null };
+    }
+    if (role === "ADMIN") return { partnerId: null, all: true };
+    return { partnerId: null };
+  },
+
+  transaction<T>(work: (tx: Prisma.TransactionClient) => Promise<T>) {
+    return prisma.$transaction(work, { timeout: 15_000 });
+  },
+
+  /** A session with its court's partner (what settling a finished booking needs). */
+  sessionBooking(bookingId: string, db: Prisma.TransactionClient | typeof prisma = prisma) {
+    return db.booking.findUnique({ where: { id: bookingId }, include: { court: { include: { partner: true } } } });
+  },
+
+  /** Finishes a session from the status it was read with; false when staff, another tab or a job moved it meanwhile. */
+  async completeSession(bookingId: string, fromStatus: BookingStatus, tx: Prisma.TransactionClient) {
+    const { count } = await tx.booking.updateMany({ where: { id: bookingId, bookingStatus: fromStatus }, data: { bookingStatus: BookingStatus.COMPLETED } });
+    return count > 0;
+  },
+
+  async setInvoiceLock(bookingId: string, lockedBy: string | null) {
+    return prisma.booking.update({
+      where: { id: bookingId },
+      data: lockedBy ? { invoiceLockedAt: new Date(), invoiceLockedBy: lockedBy } : { invoiceLockedAt: null, invoiceLockedBy: null },
+      select: { id: true, invoiceLockedAt: true, invoiceLockedBy: true }
+    });
+  },
+
+  /** The booking a rented piece belongs to, for the access check. */
+  async rentalItemBooking(rentalItemId: string) {
+    const rows: any = await prisma.$queryRawUnsafe(
+      `SELECT bs.booking_id as "bookingId" FROM rental_items ri JOIN booking_services bs ON bs.id = ri.booking_service_id WHERE ri.id::text = $1::text LIMIT 1;`,
+      rentalItemId
+    );
+    return Array.isArray(rows) && rows.length ? (rows[0].bookingId as string) : null;
+  },
+
+  async getActiveBookings(partnerId: string | null, courtId?: string, search?: string, filter?: string) {
     await ensureServiceTables();
 
     // 1. Fetch Courts
@@ -36,7 +77,7 @@ export const cashierRepository = {
       `SELECT c.id, c.name, cc.name as "categoryName"
        FROM courts c
        LEFT JOIN court_categories cc ON c.category_id = cc.id
-       WHERE c.partner_id = $1::text AND ($2::text IS NULL OR c.id = $2::text);`,
+       WHERE ($1::text IS NULL OR c.partner_id = $1::text) AND ($2::text IS NULL OR c.id = $2::text);`,
       partnerId, courtId ?? null
     ).catch(() => [])) as any[];
 
@@ -53,7 +94,7 @@ export const cashierRepository = {
     } else if (filter === "UPCOMING") {
       filterClause = "AND b.booking_status IN ('CONFIRMED', 'DEPOSIT_PAID') AND b.checked_in_at IS NULL";
     } else if (filter === "UNPAID") {
-      filterClause = "AND b.payment_status IN ('UNPAID', 'PARTIALLY_PAID', 'PENDING') AND b.booking_status NOT IN ('CANCELLED', 'REJECTED')";
+      filterClause = "AND b.payment_status IN ('UNPAID', 'PENDING', 'PROCESSING') AND b.booking_status NOT IN ('CANCELLED', 'REJECTED')";
     } else if (filter === "PAID") {
       filterClause = "AND b.payment_status = 'PAID'";
     } else if (filter === "COMPLETED") {
@@ -73,7 +114,7 @@ export const cashierRepository = {
               b.booking_date as "bookingDate", b.start_time as "startTime", b.end_time as "endTime",
               b.base_price as "basePrice", b.dynamic_adjustment_amount as "dynamicAdjustmentAmount", b.voucher_discount_amount as "voucherDiscountAmount", b.checked_in_at as "checkedInAt", b.total_price as "totalPrice", b.deposit_amount as "depositAmount", b.booking_status as "bookingStatus",
               b.payment_status as "paymentStatus", b.payment_method as "paymentMethod",
-              b.checked_in_at as "checkedInAt",
+              b.checked_in_at as "checkedInAt", b.invoice_locked_at as "invoiceLockedAt",
               u.full_name as "userName", u.phone as "userPhone", u.email as "userEmail",
               c.name as "courtName",
               COALESCE(cs.id, cs_slot.id) as "courtSurfaceId",
@@ -110,20 +151,23 @@ export const cashierRepository = {
 
     const bookingIds = uniqueBRows.map((b) => b.id);
 
-    // 4. Fetch Booking Services
-    const bsRows: any[] = (await prisma.$queryRawUnsafe(
-      `SELECT bs.id, bs.booking_id as "bookingId", bs.service_id as "serviceId", bs.court_service_id as "courtServiceId",
-              bs.quantity, bs.price, bs.unit_price as "unitPrice", bs.total_price as "totalPrice", bs.status,
-              COALESCE(s.name, cs.name, 'Dịch vụ') as "name",
-              COALESCE(s.unit, 'đơn vị') as "unit",
-              s.image_url as "imageUrl",
-              s.type as "type", s.track_inventory as "trackInventory"
-       FROM booking_services bs
-       LEFT JOIN services s ON bs.service_id::text = s.id::text
-       LEFT JOIN court_services cs ON bs.court_service_id::text = cs.id::text OR bs.service_id::text = cs.id::text
-       WHERE bs.booking_id = ANY($1::text[]) AND (bs.status = 'ACTIVE' OR bs.status IS NULL);`,
-      bookingIds
-    ).catch(() => [])) as any[];
+    // 4. Fetch Booking Services and Checkouts in parallel
+    const [bsRows, paidRows] = await Promise.all([
+      prisma.$queryRawUnsafe(
+        `SELECT bs.id, bs.booking_id as "bookingId", bs.service_id as "serviceId", bs.court_service_id as "courtServiceId",
+                bs.quantity, bs.price, bs.unit_price as "unitPrice", bs.total_price as "totalPrice", bs.status,
+                COALESCE(s.name, cs.name, 'Dịch vụ') as "name",
+                COALESCE(s.unit, 'đơn vị') as "unit",
+                s.image_url as "imageUrl",
+                s.type as "type", s.track_inventory as "trackInventory"
+         FROM booking_services bs
+         LEFT JOIN services s ON bs.service_id::text = s.id::text
+         LEFT JOIN court_services cs ON bs.court_service_id::text = cs.id::text OR bs.service_id::text = cs.id::text
+         WHERE bs.booking_id = ANY($1::text[]) AND (bs.status = 'ACTIVE' OR bs.status IS NULL);`,
+        bookingIds
+      ).catch(() => []) as Promise<any[]>,
+      prisma.checkout.findMany({ where: { bookingId: { in: bookingIds } }, include: { payments: { where: { status: "PAID" } } } })
+    ]);
 
     const bsGrouped = new Map<string, any[]>();
     if (Array.isArray(bsRows)) {
@@ -154,7 +198,6 @@ export const cashierRepository = {
       }
     }
 
-    const paidRows = await prisma.checkout.findMany({ where: { bookingId: { in: bookingIds } }, include: { payments: { where: { status: "PAID" } } } });
     const paidByBooking = new Map(paidRows.map(row => [row.bookingId, row.payments.reduce((sum, p) => sum + Number(p.amount), 0)]));
     // 5. Construct Response
     return uniqueBRows.map((b) => {
@@ -163,9 +206,11 @@ export const cashierRepository = {
       const courtSubtotal = courtAmount(b);
       const activeServices = bsGrouped.get(b.id) || [];
       const serviceSubtotal = activeServices.reduce((sum, item) => sum + Number(item.totalPrice || item.price || 0), 0);
-      const totalAmount = Math.max(0, courtSubtotal + serviceSubtotal - Number(b.voucherDiscountAmount || 0));
+      const voucherDiscount = Number(b.voucherDiscountAmount || 0);
+      const totalAmount = Math.max(0, courtSubtotal + serviceSubtotal - voucherDiscount);
       const depositPaid = ["UNPAID", "FAILED", "REFUNDED"].includes(b.paymentStatus) ? 0 : Number(b.depositAmount) || 0;
-      const remainingAmount = Math.max(0, totalAmount - depositPaid - (paidByBooking.get(b.id) ?? 0));
+      const paidAtCounter = paidByBooking.get(b.id) ?? 0;
+      const remainingAmount = Math.max(0, totalAmount - depositPaid - paidAtCounter);
 
       const courtObj = courtMap.get(b.courtId) || { id: b.courtId, name: b.courtName || "Sân thể thao" };
 
@@ -180,6 +225,7 @@ export const cashierRepository = {
         totalPrice: b.totalPrice,
         depositAmount: b.depositAmount,
         checkedInAt: b.checkedInAt,
+        invoiceLockedAt: b.invoiceLockedAt ?? null,
         bookingStatus: b.bookingStatus,
         paymentStatus: b.paymentStatus,
         paymentMethod: b.paymentMethod,
@@ -201,8 +247,11 @@ export const cashierRepository = {
         bookingServices: activeServices,
         courtSubtotal,
         serviceSubtotal,
+        voucherDiscount,
         totalAmount,
         depositPaid,
+        paidAtCounter,
+        prepaidKind: prepaidKind(depositPaid, courtSubtotal, voucherDiscount),
         remainingAmount,
         services: activeServices
       };
@@ -218,7 +267,7 @@ export const cashierRepository = {
               b.booking_date as "bookingDate", b.start_time as "startTime", b.end_time as "endTime",
               b.base_price as "basePrice", b.dynamic_adjustment_amount as "dynamicAdjustmentAmount", b.voucher_discount_amount as "voucherDiscountAmount", b.checked_in_at as "checkedInAt", b.total_price as "totalPrice", b.deposit_amount as "depositAmount", b.booking_status as "bookingStatus",
               b.payment_status as "paymentStatus", b.payment_method as "paymentMethod", b.admin_note as "adminNote", b.note,
-              b.checked_in_at as "checkedInAt",
+              b.checked_in_at as "checkedInAt", b.invoice_locked_at as "invoiceLockedAt",
               u.full_name as "userName", u.phone as "userPhone", u.email as "userEmail",
               c.name as "courtName", c.partner_id as "partnerId",
               COALESCE(cs.id, cs_slot.id) as "courtSurfaceId",
@@ -245,20 +294,23 @@ export const cashierRepository = {
     // partner-level seed wrote services rows with no court_id (and a "partner_01" fallback id
     // that matches no partner), which is what produced duplicate/orphaned catalog rows.
 
-    // 2. Fetch Booking Services
-    const bsRows: any[] = (await prisma.$queryRawUnsafe(
-      `SELECT bs.id, bs.booking_id as "bookingId", bs.service_id as "serviceId", bs.court_service_id as "courtServiceId",
-              bs.quantity, bs.price, bs.unit_price as "unitPrice", bs.total_price as "totalPrice", bs.status,
-              COALESCE(s.name, cs.name, 'Dịch vụ') as "name",
-              COALESCE(s.unit, 'đơn vị') as "unit",
-              s.image_url as "imageUrl",
-              s.type as "type", s.track_inventory as "trackInventory"
-       FROM booking_services bs
-       LEFT JOIN services s ON bs.service_id::text = s.id::text
-       LEFT JOIN court_services cs ON bs.court_service_id::text = cs.id::text OR bs.service_id::text = cs.id::text
-       WHERE bs.booking_id::text = $1::text AND (bs.status = 'ACTIVE' OR bs.status IS NULL);`,
-      b.id
-    ).catch(() => [])) as any[];
+    // 2. Fetch Booking Services and Checkout in parallel
+    const [bsRows, checkout] = await Promise.all([
+      prisma.$queryRawUnsafe(
+        `SELECT bs.id, bs.booking_id as "bookingId", bs.service_id as "serviceId", bs.court_service_id as "courtServiceId",
+                bs.quantity, bs.price, bs.unit_price as "unitPrice", bs.total_price as "totalPrice", bs.status,
+                COALESCE(s.name, cs.name, 'Dịch vụ') as "name",
+                COALESCE(s.unit, 'đơn vị') as "unit",
+                s.image_url as "imageUrl",
+                s.type as "type", s.track_inventory as "trackInventory"
+         FROM booking_services bs
+         LEFT JOIN services s ON bs.service_id::text = s.id::text
+         LEFT JOIN court_services cs ON bs.court_service_id::text = cs.id::text OR bs.service_id::text = cs.id::text
+         WHERE bs.booking_id::text = $1::text AND (bs.status = 'ACTIVE' OR bs.status IS NULL);`,
+        b.id
+      ).catch(() => []) as Promise<any[]>,
+      prisma.checkout.findUnique({ where: { bookingId: b.id }, include: { payments: { where: { status: "PAID" } } } })
+    ]);
 
     const activeServices = Array.isArray(bsRows)
       ? bsRows.map((bs) => ({
@@ -289,7 +341,6 @@ export const cashierRepository = {
     const voucherDiscount = Number(b.voucherDiscountAmount) || 0;
     const grandTotal = Math.max(0, courtSubtotal + serviceSubtotal - voucherDiscount);
     const depositPaid = ["UNPAID", "FAILED", "REFUNDED"].includes(b.paymentStatus) ? 0 : Number(b.depositAmount) || 0;
-    const checkout = await prisma.checkout.findUnique({ where: { bookingId: b.id }, include: { payments: { where: { status: "PAID" } } } });
     const additionalPaid = checkout?.payments.reduce((sum, p) => sum + Number(p.amount), 0) ?? 0;
     const remainingAmount = Math.max(0, grandTotal - depositPaid - additionalPaid);
 
@@ -323,26 +374,32 @@ export const cashierRepository = {
       voucherDiscount,
       grandTotal,
       depositPaid,
+      // Collected at the counter so far (the checkout's PAID payments), on top of what was paid before the session.
+      paidAtCounter: additionalPaid,
+      prepaidKind: prepaidKind(depositPaid, courtSubtotal, voucherDiscount),
       remainingAmount,
       activeServices
     };
   },
 
-  async addServiceToBooking(bookingId: string, input: AddServiceToBookingInput, addedBy: string) {
+  /** `alerts` collects the products this sale took to their reorder level (sent to the partner after commit). */
+  async addServiceToBooking(bookingId: string, input: AddServiceToBookingInput, addedBy: string, alerts?: StockAlert[]) {
     await ensureServiceTables();
 
     const result = await prisma.$transaction(async (tx) => {
       // 1. Get booking
       const bRows: any = await tx.$queryRawUnsafe(
-        `SELECT b.id, b.court_id as "courtId", b.booking_code as "bookingCode", b.booking_date as "bookingDate", b.start_time as "startTime", b.checked_in_at as "checkedInAt", b.end_time as "endTime", b.booking_status as "bookingStatus" FROM bookings b WHERE b.id::text = $1::text LIMIT 1 FOR UPDATE;`,
+        `SELECT b.id, b.court_id as "courtId", b.booking_code as "bookingCode", b.booking_date as "bookingDate", b.start_time as "startTime", b.checked_in_at as "checkedInAt", b.end_time as "endTime", b.booking_status as "bookingStatus", b.invoice_locked_at as "invoiceLockedAt" FROM bookings b WHERE b.id::text = $1::text LIMIT 1 FOR UPDATE;`,
         bookingId
       );
       if (!Array.isArray(bRows) || bRows.length === 0) throw new NotFoundError("Booking không tồn tại");
       const booking = bRows[0];
+      assertInvoiceOpen(booking);
 
       // 2. Get service
       const sRows: any = await tx.$queryRawUnsafe(
-        `SELECT s.id, s.name, s.type, s.price, s.cost_price as "costPrice", s.unit, s.status, s.track_inventory as "trackInventory"
+        `SELECT s.id, s.name, s.type, s.price, s.cost_price as "costPrice", s.unit, s.status, s.track_inventory as "trackInventory",
+                s.court_id as "courtId", s.partner_id as "partnerId"
          FROM services s JOIN courts c ON c.partner_id = s.partner_id WHERE s.id::text = $1::text AND c.id::text = $2::text LIMIT 1;`,
         input.serviceId, booking.courtId
       );
@@ -359,34 +416,17 @@ export const cashierRepository = {
       if (!["CONFIRMED", "DEPOSIT_PAID", "IN_PROGRESS", "CHECKOUT_PENDING", "COMPLETED"].includes(booking.bookingStatus)) {
         throw new ValidationError("Trạng thái booking không cho phép thêm dịch vụ");
       }
-      if (!booking.checkedInAt) {
-        if (!nowWithinPlayWindow(booking)) throw new ValidationError("Booking chưa tới giờ chơi hoặc đã quá giờ phục vụ, không thể thêm dịch vụ");
-        // A COMPLETED booking keeps its status; only an un-started one moves to IN_PROGRESS.
+      if (!booking.checkedInAt && !nowWithinPlayWindow(booking)) {
+        throw new ValidationError("Booking chưa tới giờ chơi hoặc đã quá giờ phục vụ, không thể thêm dịch vụ");
+      }
+      // Selling during the booked time checks the customer in; before it only the check-in button does, which applies
+      // the court's early check-in policy. A COMPLETED booking keeps its status; an un-started one moves to IN_PROGRESS.
+      if (!booking.checkedInAt && playHasStarted(booking)) {
         await tx.$executeRawUnsafe(
           `UPDATE bookings SET checked_in_at = NOW(),
                   booking_status = CASE WHEN booking_status IN ('CONFIRMED', 'DEPOSIT_PAID') THEN 'IN_PROGRESS'::booking_status ELSE booking_status END
            WHERE id::text = $1::text AND checked_in_at IS NULL;`,
           bookingId
-        );
-      }
-
-      // 3. Check inventory if PRODUCT (locked row, atomic with the deduction below)
-      if (service.trackInventory && service.type === "PRODUCT") {
-        const inv = await ensureInventoryRowLocked(tx, service.id, service.unit);
-        const available = Number(inv.quantity) - Number(inv.reservedQuantity);
-        if (available < input.quantity) {
-          throw new ValidationError(`Sản phẩm "${service.name}" không đủ tồn kho (Còn lại: ${Math.max(0, available)})`);
-        }
-
-        await tx.$executeRawUnsafe(
-          `UPDATE service_inventories SET quantity = quantity - $1, updated_at = NOW() WHERE service_id::text = $2::text;`,
-          input.quantity, service.id
-        );
-
-        await tx.$executeRawUnsafe(
-          `INSERT INTO inventory_transactions (id, service_id, type, quantity, unit_cost, reference_type, reference_id, note, created_at)
-           VALUES (gen_random_uuid(), $1, 'SALE', $2, $3, 'BOOKING_SERVICE', $4, $5, NOW());`,
-          service.id, input.quantity, Number(service.costPrice || 0), bookingId, `Bán dịch vụ cho booking ${booking.bookingCode}`
         );
       }
 
@@ -431,16 +471,14 @@ export const cashierRepository = {
         bookingServiceRecord = { id: newBsId, bookingId, serviceId: input.serviceId, quantity: input.quantity, totalPrice };
       }
 
-      // 6. Handle Rental Item creation if RENTAL_SERVICE
-      if (service.type === "RENTAL_SERVICE") {
-        for (let i = 0; i < input.quantity; i++) {
-          await tx.$executeRawUnsafe(
-            `INSERT INTO rental_items (id, booking_service_id, service_id, status, rental_start_time, created_at, updated_at)
-             VALUES (gen_random_uuid(), $1::text, $2, 'RENTED', NOW(), NOW(), NOW());`,
-            bookingServiceRecord.id, service.id
-          );
-        }
-      }
+      // 6. Stock (inventory/inventory.stock.ts): a counted product is taken off stock, rental gear held piece by piece
+      //    on this line; too little free stock refuses the sale and rolls all of it back.
+      await takeStock(
+        tx,
+        [{ serviceId: service.id, quantity: input.quantity, bookingServiceId: bookingServiceRecord.id }],
+        { referenceType: "BOOKING_SERVICE", referenceId: bookingId, note: `Bán dịch vụ cho booking ${booking.bookingCode}` },
+        { services: [service as StockServiceInfo], alerts }
+      );
 
       return bookingServiceRecord;
     }, { maxWait: 10_000, timeout: 20_000 });
@@ -449,12 +487,18 @@ export const cashierRepository = {
     return result;
   },
 
-  async updateBookingServiceQuantity(bookingId: string, serviceId: string, quantity: number) {
+  async updateBookingServiceQuantity(bookingId: string, serviceId: string, quantity: number, alerts?: StockAlert[]) {
     await ensureServiceTables();
 
     const result = await prisma.$transaction(async (tx) => {
+      const lockRows: any = await tx.$queryRawUnsafe(
+        `SELECT invoice_locked_at as "invoiceLockedAt" FROM bookings WHERE id::text = $1::text FOR UPDATE;`,
+        bookingId
+      );
+      if (Array.isArray(lockRows) && lockRows.length) assertInvoiceOpen(lockRows[0]);
       const bsRows: any = await tx.$queryRawUnsafe(
-        `SELECT bs.id, bs.booking_id as "bookingId", bs.service_id as "serviceId", bs.quantity, bs.price, bs.unit_price as "unitPrice", s.unit, s.track_inventory as "trackInventory", s.type
+        `SELECT bs.id, bs.booking_id as "bookingId", bs.service_id as "serviceId", bs.quantity, bs.price, bs.unit_price as "unitPrice", s.unit, s.track_inventory as "trackInventory", s.type, s.name,
+                s.cost_price as "costPrice", s.court_id as "courtId", s.partner_id as "partnerId"
          FROM booking_services bs
          LEFT JOIN services s ON bs.service_id::text = s.id::text
          WHERE bs.booking_id::text = $1::text AND (bs.service_id::text = $2::text OR bs.id::text = $2::text OR bs.court_service_id::text = $2::text)
@@ -472,35 +516,25 @@ export const cashierRepository = {
       const diff = quantity - currentQty;
       if (diff === 0) return item;
 
-      const tracksInventory = Boolean(item.serviceId && item.trackInventory && item.type === "PRODUCT");
+      // Stock follows the line (inventory/inventory.stock.ts): more takes stock (or refuses), less or none gives it back.
+      const services: StockServiceInfo[] = item.serviceId && item.type
+        ? [{ id: item.serviceId, name: item.name, type: item.type, trackInventory: Boolean(item.trackInventory), unit: item.unit, costPrice: item.costPrice, courtId: item.courtId, partnerId: item.partnerId }]
+        : [];
+      const reference = (note: string) => ({ referenceType: "BOOKING_SERVICE", referenceId: bookingId, note });
 
       if (quantity <= 0) {
         await tx.$executeRawUnsafe(
           `UPDATE booking_services SET status = 'CANCELLED', updated_at = NOW() WHERE id::text = $1::text;`,
           item.id
         );
-
-        if (tracksInventory) {
-          await ensureInventoryRowLocked(tx, item.serviceId, item.unit);
-          await tx.$executeRawUnsafe(
-            `UPDATE service_inventories SET quantity = quantity + $1, updated_at = NOW() WHERE service_id::text = $2::text;`,
-            currentQty, item.serviceId
-          );
-          await tx.$executeRawUnsafe(
-            `INSERT INTO inventory_transactions (id, service_id, type, quantity, unit_cost, reference_type, reference_id, note, created_at)
-             VALUES (gen_random_uuid(), $1, 'ADJUSTMENT', $2, 0, 'BOOKING_SERVICE', $3, $4, NOW());`,
-            item.serviceId, currentQty, bookingId, `Hủy dịch vụ khỏi booking ${bookingId}`
-          );
-        }
+        await returnStock(tx, [{ serviceId: item.serviceId, quantity: currentQty, bookingServiceId: item.id }], reference(`Bỏ khỏi hoá đơn booking ${bookingId}`), { services });
         return null;
       }
 
-      if (tracksInventory && diff > 0) {
-        const inv = await ensureInventoryRowLocked(tx, item.serviceId, item.unit);
-        const available = Number(inv.quantity) - Number(inv.reservedQuantity);
-        if (available < diff) {
-          throw new ValidationError(`Tồn kho không đủ (Còn ${available})`);
-        }
+      if (diff > 0) {
+        await takeStock(tx, [{ serviceId: item.serviceId, quantity: diff, bookingServiceId: item.id }], reference(`Tăng số lượng trong booking ${bookingId}`), { services, alerts });
+      } else {
+        await returnStock(tx, [{ serviceId: item.serviceId, quantity: -diff, bookingServiceId: item.id }], reference(`Giảm số lượng trong booking ${bookingId}`), { services });
       }
 
       const unitPrice = Number(item.unitPrice || item.price || 0);
@@ -511,55 +545,11 @@ export const cashierRepository = {
         quantity, totalPrice, item.id
       );
 
-      if (tracksInventory) {
-        if (diff > 0) {
-          await tx.$executeRawUnsafe(
-            `UPDATE service_inventories SET quantity = quantity - $1, updated_at = NOW() WHERE service_id::text = $2::text;`,
-            diff, item.serviceId
-          );
-          await tx.$executeRawUnsafe(
-            `INSERT INTO inventory_transactions (id, service_id, type, quantity, unit_cost, reference_type, reference_id, note, created_at)
-             VALUES (gen_random_uuid(), $1, 'SALE', $2, 0, 'BOOKING_SERVICE', $3, $4, NOW());`,
-            item.serviceId, diff, bookingId, `Tăng số lượng dịch vụ trong booking ${bookingId}`
-          );
-        } else if (diff < 0) {
-          await ensureInventoryRowLocked(tx, item.serviceId, item.unit);
-          await tx.$executeRawUnsafe(
-            `UPDATE service_inventories SET quantity = quantity + $1, updated_at = NOW() WHERE service_id::text = $2::text;`,
-            Math.abs(diff), item.serviceId
-          );
-          await tx.$executeRawUnsafe(
-            `INSERT INTO inventory_transactions (id, service_id, type, quantity, unit_cost, reference_type, reference_id, note, created_at)
-             VALUES (gen_random_uuid(), $1, 'ADJUSTMENT', $2, 0, 'BOOKING_SERVICE', $3, $4, NOW());`,
-            item.serviceId, Math.abs(diff), bookingId, `Giảm số lượng dịch vụ trong booking ${bookingId}`
-          );
-        }
-      }
-
       return { id: item.id, bookingId, serviceId, quantity, totalPrice };
     }, { maxWait: 10_000, timeout: 20_000 });
 
     await checkoutRepository.getOrCreateCheckout(bookingId);
     return result;
-  },
-
-  async checkInBooking(bookingId: string) {
-    await ensureServiceTables();
-    return prisma.$transaction(async (tx) => {
-      const b = await tx.booking.findUnique({ where: { id: bookingId } });
-      if (!b) throw new NotFoundError("Booking không tồn tại");
-      if (["CANCELLED", "REJECTED", "EXPIRED"].includes(b.bookingStatus)) {
-        throw new ValidationError("Booking không thể check-in do đã bị hủy");
-      }
-      const updated = await tx.booking.update({
-        where: { id: bookingId },
-        data: {
-          checkedInAt: new Date(),
-          bookingStatus: b.bookingStatus === "COMPLETED" ? "COMPLETED" : "IN_PROGRESS"
-        }
-      });
-      return updated;
-    });
   },
 
   async removeBookingService(bookingId: string, serviceId: string) {
@@ -575,14 +565,14 @@ export const cashierRepository = {
       });
       if (!item) throw new NotFoundError("Thiết bị thuê không tồn tại");
 
-      const updated = await tx.rentalItem.update({
-        where: { id: input.rentalItemId },
-        data: {
-          status: input.status as any,
-          returnedAt: new Date(),
-          notes: input.notes ?? null
-        }
+      // Only a piece still out: a second click or another counter cannot return it (or write off stock) twice.
+      const { count } = await tx.rentalItem.updateMany({
+        where: { id: input.rentalItemId, status: "RENTED" },
+        data: { status: input.status as any, returnedAt: new Date(), notes: input.notes ?? null }
       });
+      if (!count) throw new ConflictError("Thiết bị này đã được xử lý trả rồi");
+      const updated = await tx.rentalItem.findUniqueOrThrow({ where: { id: input.rentalItemId } });
+      await releaseRentalStock(tx, item.serviceId, 1, input.status === "DAMAGED" || input.status === "LOST" ? 1 : 0);
 
       if (input.status === "DAMAGED" || input.status === "LOST") {
         await tx.inventoryTransaction.create({
@@ -601,74 +591,4 @@ export const cashierRepository = {
       return updated;
     });
   },
-
-  async releaseBookingServices(bookingId: string, reason: string) {
-    await ensureServiceTables();
-
-    const bsRows = await prisma.bookingService
-      .findMany({
-        where: { bookingId, OR: [{ status: "ACTIVE" }, { status: null as any }] },
-        select: {
-          id: true,
-          serviceId: true,
-          quantity: true,
-          service: { select: { type: true, trackInventory: true } }
-        }
-      })
-      .catch(() => []);
-
-    if (!bsRows.length) return;
-
-    await prisma.bookingService
-      .updateMany({
-        where: { id: { in: bsRows.map((bs) => bs.id) } },
-        data: { status: "CANCELLED", updatedAt: new Date() }
-      })
-      .catch(() => {});
-
-    const productRows = bsRows.filter(
-      (bs) => bs.serviceId && bs.service?.trackInventory && bs.service?.type === "PRODUCT"
-    );
-
-    if (productRows.length) {
-      const qtyByService = new Map<string, number>();
-      for (const bs of productRows) {
-        qtyByService.set(bs.serviceId!, (qtyByService.get(bs.serviceId!) ?? 0) + bs.quantity);
-      }
-      await Promise.all(
-        [...qtyByService.entries()].map(([serviceId, qty]) =>
-          prisma.serviceInventory
-            .updateMany({
-              where: { serviceId },
-              data: { quantity: { increment: qty }, updatedAt: new Date() }
-            })
-            .catch(() => {})
-        )
-      );
-
-      await prisma.inventoryTransaction
-        .createMany({
-          data: productRows.map((bs) => ({
-            serviceId: bs.serviceId!,
-            type: "ADJUSTMENT",
-            quantity: bs.quantity,
-            unitCost: 0,
-            referenceType: "BOOKING_SERVICE",
-            referenceId: bookingId,
-            note: reason
-          }))
-        })
-        .catch(() => {});
-    }
-
-    const rentalBsIds = bsRows.filter((bs) => bs.service?.type === "RENTAL_SERVICE").map((bs) => bs.id);
-    if (rentalBsIds.length) {
-      await prisma.rentalItem
-        .updateMany({
-          where: { bookingServiceId: { in: rentalBsIds }, status: "RENTED" },
-          data: { status: "RETURNED", returnedAt: new Date(), notes: reason }
-        })
-        .catch(() => {});
-    }
-  }
 };

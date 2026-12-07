@@ -13,6 +13,7 @@ import { Input } from "../../components/ui/Input";
 import { Select } from "../../components/ui/Select";
 import { EmptyState, ErrorState, LoadingState } from "../../components/common/States";
 import { ConfirmModal } from "../../components/common/ConfirmModal";
+import { AffectedBookingsModal } from "../../features/partner/components/AffectedBookingsModal";
 import { ScheduleLegend } from "../../components/common/ScheduleLegend";
 import { DateNavigator } from "../../components/common/DateNavigator";
 import { CourtScheduleGrid, type PartnerBlockSelection, type ScheduleRow } from "../../components/booking/CourtScheduleGrid";
@@ -22,14 +23,15 @@ import { BlockHistoryList } from "../../components/partner/BlockHistoryList";
 import { PriceScheduleGrid, type PriceRule, type PriceScheduleRow } from "../../components/partner/PriceScheduleGrid";
 import { PricePopover } from "../../components/partner/PricePopover";
 import { partnerApi, type PartnerSurfaceSlot } from "../../features/partner/api/partnerApi";
-import { timeText } from "../../lib/format";
+import { CourtTimeChargePolicyCard } from "../../features/partner/components/CourtTimeChargePolicyCard";
+import { localDateKey, timeText } from "../../lib/format";
 
 type PriceForm = { dayType: string; startTime: string; endTime: string; price: number; note?: string };
-type ServiceForm = { name: string; description?: string; price: number; status: string };
-type RemoveTarget = { type: "price" | "service" | "image"; resourceId: string };
+type RemoveTarget = { type: "price" | "image"; resourceId: string };
 
+// Today in the browser's time zone: toISOString gives yesterday before 7am in Vietnam.
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return localDateKey();
 }
 function mondayOf(dateStr: string) {
   const d = new Date(`${dateStr}T00:00:00.000Z`);
@@ -60,7 +62,6 @@ function mergeContiguousSlots(selection: PartnerBlockSelection[]) {
 
 const removeConfirmCopy: Record<RemoveTarget["type"], { title: string; message: string }> = {
   price: { title: "Xác nhận xoá bảng giá", message: "Mức giá này sẽ bị xoá vĩnh viễn và không thể hoàn tác." },
-  service: { title: "Xác nhận ẩn dịch vụ", message: "Dịch vụ sẽ bị ẩn khỏi trang đặt sân, khách hàng sẽ không còn thấy dịch vụ này." },
   image: { title: "Xác nhận xoá ảnh", message: "Ảnh này sẽ bị xoá vĩnh viễn khỏi sân và không thể hoàn tác." }
 };
 
@@ -70,10 +71,9 @@ const dayTypeTone: Record<string, string> = {
   WEEKEND: "bg-blue-100 text-blue-700",
   HOLIDAY: "bg-amber-100 text-amber-700"
 };
-const serviceStatusTone: Record<string, string> = { ACTIVE: "bg-emerald-100 text-emerald-700", INACTIVE: "bg-slate-100 text-slate-500" };
-const serviceStatusLabel: Record<string, string> = { ACTIVE: "Hoạt động", INACTIVE: "Tạm ẩn" };
 
-export function PartnerCourtResourcesPage({ mode }: { mode: "prices" | "services" | "images" | "blocks" }) {
+/** A court's prices, images and closures. Its services live on Dịch vụ & Món (the catalog customers and the cashier sell from). */
+export function PartnerCourtResourcesPage({ mode }: { mode: "prices" | "images" | "blocks" }) {
   const { id = "" } = useParams();
   const queryClient = useQueryClient();
   const { t } = useTranslation("partner");
@@ -92,7 +92,6 @@ export function PartnerCourtResourcesPage({ mode }: { mode: "prices" | "services
   });
   const blocks = useQuery({ queryKey: ["partner-court-blocks", id], queryFn: () => partnerApi.courtBlocks(id), enabled: mode === "blocks" });
   const priceForm = useForm<PriceForm>({ defaultValues: { dayType: "WEEKDAY", startTime: "06:00", endTime: "07:00", price: 0 } });
-  const serviceForm = useForm<ServiceForm>({ defaultValues: { price: 0, status: "ACTIVE" } });
   const bulkForm = useForm<BulkForm>({ defaultValues: { courtSurfaceId: "", date: todayIso(), month: todayIso().slice(0, 7), startTime: "06:00", endTime: "23:00", reason: "" } });
   const [editingId, setEditingId] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] = useState<RemoveTarget | null>(null);
@@ -108,7 +107,6 @@ export function PartnerCourtResourcesPage({ mode }: { mode: "prices" | "services
   const [priceCellPopover, setPriceCellPopover] = useState<{ dayType: string; rule: PriceRule; anchor: PopoverAnchor } | null>(null);
   const [manualPriceOpen, setManualPriceOpen] = useState(false);
   const [priceListOpen, setPriceListOpen] = useState(false);
-  const [serviceFormOpen, setServiceFormOpen] = useState(false);
   const [imageDragOver, setImageDragOver] = useState(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const replacementInputRef = useRef<HTMLInputElement>(null);
@@ -150,9 +148,17 @@ export function PartnerCourtResourcesPage({ mode }: { mode: "prices" | "services
     },
     onError: (error: any) => toast.error(error.message || "Không thể tạo lịch nghỉ hàng loạt")
   });
+  // Pausing a sub-court from the grid first shows the upcoming bookings it touches.
+  const [pausingSurfaceId, setPausingSurfaceId] = useState<string | null>(null);
+  const pauseAffected = useQuery({
+    queryKey: ["partner-surface-affected", id, pausingSurfaceId],
+    queryFn: () => partnerApi.affectedBookings(id, { surfaceId: pausingSurfaceId! }),
+    enabled: Boolean(pausingSurfaceId)
+  });
   const toggleSurfaceStatus = useMutation({
     mutationFn: ({ surfaceId, status }: { surfaceId: string; status: "ACTIVE" | "INACTIVE" }) => partnerApi.updateCourtSurfaceStatus(id, surfaceId, status),
     onSuccess: async () => {
+      setPausingSurfaceId(null);
       toast.success("Đã cập nhật trạng thái sân con");
       await refresh();
     },
@@ -178,19 +184,9 @@ export function PartnerCourtResourcesPage({ mode }: { mode: "prices" | "services
     mutationFn: (values: { dayType: string; startTime: string; endTime: string; price: number }) => partnerApi.addPrice(id, values),
     onError: (error: any) => toast.error(error.message || "Không thể thêm giá")
   });
-  const saveService = useMutation({
-    mutationFn: (values: ServiceForm) => editingId ? partnerApi.updateService(editingId, values) : partnerApi.addService(id, values),
-    onSuccess: async () => { toast.success("Đã lưu dịch vụ"); setEditingId(null); setServiceFormOpen(false); serviceForm.reset({ price: 0, status: "ACTIVE" }); await refresh(); },
-    onError: (error) => toast.error(error.message)
-  });
-  const toggleServiceStatus = useMutation({
-    mutationFn: ({ serviceId, status }: { serviceId: string; status: "ACTIVE" | "INACTIVE" }) => partnerApi.updateService(serviceId, { status }),
-    onSuccess: async () => { toast.success("Đã cập nhật trạng thái dịch vụ"); await refresh(); },
-    onError: (error: any) => toast.error(error.message || "Không thể cập nhật trạng thái")
-  });
   const remove = useMutation({
     mutationFn: ({ type, resourceId }: RemoveTarget) =>
-      type === "price" ? partnerApi.deletePrice(resourceId) : type === "service" ? partnerApi.deleteService(resourceId) : partnerApi.deleteCourtImage(resourceId),
+      type === "price" ? partnerApi.deletePrice(resourceId) : partnerApi.deleteCourtImage(resourceId),
     onSuccess: async () => {
       setRemoveTarget(null);
       await refresh();
@@ -385,17 +381,18 @@ export function PartnerCourtResourcesPage({ mode }: { mode: "prices" | "services
       </Link>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h1 className="text-3xl font-bold">{mode === "prices" ? "Bảng giá" : mode === "services" ? "Dịch vụ đi kèm" : mode === "images" ? "Hình ảnh sân" : "Lịch nghỉ / bảo trì"}</h1><p className="text-slate-600">{data.name}</p></div>
+        <div><h1 className="text-3xl font-bold">{mode === "prices" ? "Bảng giá" : mode === "images" ? "Hình ảnh sân" : "Lịch nghỉ / bảo trì"}</h1><p className="text-slate-600">{data.name}</p></div>
         <div className="inline-flex flex-wrap gap-1 rounded-full bg-slate-100 p-1">
           {(
             [
-              { key: "prices", label: "Bảng giá", icon: Tag },
-              { key: "services", label: "Dịch vụ", icon: Sparkles },
-              { key: "images", label: "Ảnh", icon: Star },
-              { key: "blocks", label: "Lịch nghỉ", icon: CalendarClock }
+              { key: "prices", label: "Bảng giá", icon: Tag, to: `/partner/courts/${id}/prices` },
+              // The court's services are kept on Dịch vụ & Món, opened on this court.
+              { key: "services", label: "Dịch vụ", icon: Sparkles, to: `/partner/services?courtId=${encodeURIComponent(id)}` },
+              { key: "images", label: "Ảnh", icon: Star, to: `/partner/courts/${id}/images` },
+              { key: "blocks", label: "Lịch nghỉ", icon: CalendarClock, to: `/partner/courts/${id}/blocks` }
             ] as const
           ).map((tab) => (
-            <Link key={tab.key} to={`/partner/courts/${id}/${tab.key}`}>
+            <Link key={tab.key} to={tab.to}>
               <span className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-bold transition ${mode === tab.key ? "bg-white text-ink shadow-sm" : "text-slate-500 hover:text-slate-700"}`}>
                 <tab.icon className="h-3.5 w-3.5" />
                 {tab.label}
@@ -438,6 +435,11 @@ export function PartnerCourtResourcesPage({ mode }: { mode: "prices" | "services
             </button>
             {manualPriceOpen && (
               <form className="grid gap-3 border-t border-line p-5 md:grid-cols-5" onSubmit={priceForm.handleSubmit((v) => savePrice.mutate(v))}>
+                <p className="text-xs text-slate-500 md:col-span-5">
+                  Mỗi giờ lấy giá của khung hẹp nhất chứa nó (ví dụ khung 06:00-08:00 đặt riêng bên trong khung 06:00-17:00). Hai khung chồng một
+                  phần lên nhau thì không lưu được. Giờ chưa có giá thì khách không đặt được. Giá ngày lễ áp dụng cho các ngày lễ của hệ thống; giờ
+                  nào chưa đặt giá lễ thì dùng giá ngày thường hoặc cuối tuần.
+                </p>
                 <Select label="Loại ngày" options={[{ value: "WEEKDAY", label: "Ngày thường" }, { value: "WEEKEND", label: "Cuối tuần" }, { value: "HOLIDAY", label: "Ngày lễ" }]} {...priceForm.register("dayType")} />
                 <Input label="Từ giờ" type="time" {...priceForm.register("startTime", { required: true })} />
                 <Input label="Đến giờ" type="time" {...priceForm.register("endTime", { required: true })} />
@@ -497,87 +499,8 @@ export function PartnerCourtResourcesPage({ mode }: { mode: "prices" | "services
                 ))}
             </div>
           )}
-        </>
-      )}
 
-      {mode === "services" && (
-        <>
-          <div className="rounded-2xl border border-line bg-white">
-            <button
-              type="button"
-              className="flex w-full items-center justify-between p-4 text-left"
-              onClick={() => {
-                if (serviceFormOpen && editingId) { setEditingId(null); serviceForm.reset({ price: 0, status: "ACTIVE" }); }
-                setServiceFormOpen((v) => !v);
-              }}
-            >
-              <span className="inline-flex items-center gap-2 text-sm font-bold text-slate-500">
-                <Sparkles className="h-3.5 w-3.5" />
-                {editingId ? "Cập nhật dịch vụ" : "Thêm dịch vụ đi kèm"}
-              </span>
-              {serviceFormOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-            </button>
-            {serviceFormOpen && (
-              <form className="grid gap-3 border-t border-line p-5 md:grid-cols-2" onSubmit={serviceForm.handleSubmit((v) => saveService.mutate(v))}>
-                <Input label="Tên dịch vụ" {...serviceForm.register("name", { required: true })} />
-                <Input label="Giá (đ)" type="number" {...serviceForm.register("price", { valueAsNumber: true, min: 0 })} />
-                <Input className="md:col-span-2" label="Mô tả (không bắt buộc)" placeholder="Vd: Vợt Yonex chính hãng, đủ size" {...serviceForm.register("description")} />
-                <Select label="Trạng thái" options={[{ value: "ACTIVE", label: "Hoạt động" }, { value: "INACTIVE", label: "Tạm ẩn" }]} {...serviceForm.register("status")} />
-                <div className="flex items-end gap-2">
-                  <Button className="w-full">{editingId ? "Cập nhật" : "Thêm dịch vụ"}</Button>
-                  {editingId && (
-                    <Button type="button" variant="secondary" onClick={() => { setEditingId(null); serviceForm.reset({ price: 0, status: "ACTIVE" }); }}>
-                      Hủy
-                    </Button>
-                  )}
-                </div>
-              </form>
-            )}
-          </div>
-
-          {data.services.length === 0 ? (
-            <EmptyState title="Chưa có dịch vụ đi kèm nào." description={'Bấm "Thêm dịch vụ đi kèm" ở trên (nước uống, thuê vợt, áo bib...) để khách hàng chọn thêm khi đặt sân.'} />
-          ) : (
-            <div className="overflow-hidden rounded-2xl border border-line bg-white">
-              {[...data.services].sort((a, b) => (a.status === b.status ? 0 : a.status === "ACTIVE" ? -1 : 1)).map((item) => (
-                <div key={item.id} className={clsx("flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3.5 transition last:border-0 hover:bg-slate-50", item.status !== "ACTIVE" && "opacity-60")}>
-                  <div className="flex min-w-0 items-center gap-3">
-                    <Sparkles className="h-4 w-4 shrink-0 text-slate-300" />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-bold text-ink">{item.name}</span>
-                        <span className="text-sm font-black text-emerald-700">{Number(item.price).toLocaleString("vi-VN")} đ</span>
-                      </div>
-                      {item.description && <p className="truncate text-sm text-slate-500">{item.description}</p>}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={toggleServiceStatus.isPending}
-                      className={`rounded-full px-2.5 py-1 text-xs font-bold transition ${serviceStatusTone[item.status] ?? "bg-slate-100 text-slate-600"} hover:brightness-95`}
-                      title={item.status === "ACTIVE" ? "Bấm để ẩn dịch vụ" : "Bấm để kích hoạt lại"}
-                      onClick={() =>
-                        item.status === "ACTIVE"
-                          ? setRemoveTarget({ type: "service", resourceId: item.id })
-                          : toggleServiceStatus.mutate({ serviceId: item.id, status: "ACTIVE" })
-                      }
-                    >
-                      {serviceStatusLabel[item.status] ?? item.status}
-                    </button>
-                    <button
-                      type="button"
-                      className="rounded-full p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-                      title="Sửa"
-                      onClick={() => { setEditingId(item.id); setServiceFormOpen(true); serviceForm.reset({ name: item.name, description: item.description, price: Number(item.price), status: item.status }); }}
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          <CourtTimeChargePolicyCard courtId={id} />
         </>
       )}
 
@@ -730,7 +653,9 @@ export function PartnerCourtResourcesPage({ mode }: { mode: "prices" | "services
               selection={selection}
               onToggleSelect={toggleSlot}
               onBlockedCellClick={handleBlockedCellClick}
-              onToggleSurfaceStatus={(surfaceId, status) => toggleSurfaceStatus.mutate({ surfaceId, status })}
+              onToggleSurfaceStatus={(surfaceId, status) =>
+                status === "INACTIVE" ? setPausingSurfaceId(surfaceId) : toggleSurfaceStatus.mutate({ surfaceId, status })
+              }
               toggleSurfaceStatusPending={toggleSurfaceStatus.isPending}
             />
           )}
@@ -773,6 +698,18 @@ export function PartnerCourtResourcesPage({ mode }: { mode: "prices" | "services
         </>
       )}
 
+      <AffectedBookingsModal
+        open={Boolean(pausingSurfaceId)}
+        title="Tạm ngưng sân con?"
+        description="Sân con không nhận đặt mới cho đến khi bạn mở lại."
+        bookings={pauseAffected.data}
+        loading={pauseAffected.isLoading}
+        confirmLabel="Tạm ngưng"
+        danger
+        pending={toggleSurfaceStatus.isPending}
+        onClose={() => setPausingSurfaceId(null)}
+        onConfirm={() => pausingSurfaceId && toggleSurfaceStatus.mutate({ surfaceId: pausingSurfaceId, status: "INACTIVE" })}
+      />
       <ConfirmModal
         open={Boolean(removeTarget)}
         title={removeTarget ? removeConfirmCopy[removeTarget.type].title : ""}

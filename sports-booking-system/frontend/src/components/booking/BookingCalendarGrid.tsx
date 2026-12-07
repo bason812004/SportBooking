@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import clsx from "clsx";
+import { localDateKey } from "../../lib/format";
 
 const PX_PER_MINUTE = 1.2;
 const UNASSIGNED_COLUMN_ID = "__unassigned";
@@ -53,7 +54,8 @@ export function BookingCalendarGrid<T extends CalendarGridBooking>({
   const openMin = toMinutes(opening);
   const closeMin = toMinutes(closing);
   const totalMinutes = Math.max(60, closeMin - openMin);
-  const isToday = date === new Date().toISOString().slice(0, 10);
+  // The browser's day: toISOString gives yesterday before 7am in Vietnam.
+  const isToday = date === localDateKey();
 
   const hourMarks = useMemo(() => {
     const marks: number[] = [];

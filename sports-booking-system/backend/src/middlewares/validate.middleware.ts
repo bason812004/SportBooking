@@ -1,18 +1,18 @@
 import type { NextFunction, Request, Response } from "express";
-import type { AnyZodObject } from "zod";
-import { ZodError, z } from "zod";
+import type { ZodObject } from "zod";
+import { ZodError } from "zod";
 import { ValidationError } from "../shared/errors/AppError.js";
 
 /**
  * Detects whether a schema is wrapped (has body/query/params) or flat.
  * A wrapped schema has keys that match exactly "body", "query", "params".
  */
-function isWrappedSchema(schema: AnyZodObject): boolean {
+function isWrappedSchema(schema: ZodObject<any>): boolean {
   const keys = Object.keys(schema.shape);
   return keys.includes("body") || keys.includes("query") || keys.includes("params");
 }
 
-export function validate(schema: AnyZodObject) {
+export function validate(schema: ZodObject<any>) {
   return (req: Request, _res: Response, next: NextFunction) => {
     try {
       if (isWrappedSchema(schema)) {

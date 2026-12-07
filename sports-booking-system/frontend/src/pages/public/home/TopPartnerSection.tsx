@@ -12,7 +12,7 @@ type PartnerSummary = {
 };
 
 export function TopPartnerSection() {
-  const courts = useCourts({ limit: 100 });
+  const courts = useCourts({ limit: 24 });
   const partners = useMemo(() => {
     const grouped = new Map<string, PartnerSummary>();
 
@@ -44,8 +44,8 @@ export function TopPartnerSection() {
   return (
     <SectionShell
       eyebrow="Top đối tác"
-      title="Chủ sân nổi bật từ dữ liệu thật"
-      description="Danh sách được gom từ các sân công khai trong cơ sở dữ liệu, ưu tiên đối tác có nhiều sân đang hoạt động."
+      title="Chủ sân nổi bật"
+      description="Các đối tác được người chơi tin chọn và đánh giá cao."
     >
       {courts.isLoading ? (
         <div className="grid gap-5 lg:grid-cols-3">{Array.from({ length: 3 }).map((_, index) => <SkeletonCard key={index} />)}</div>
@@ -69,7 +69,7 @@ export function TopPartnerSection() {
                 </div>
                 <p className="mt-5 flex items-center gap-2 text-sm font-bold text-emerald-700">
                   {partner.rating ? <Star className="h-4 w-4 fill-amber-400 text-amber-400" /> : <TrendingUp className="h-4 w-4" />}
-                  Dữ liệu lấy từ sân đang hoạt động
+                  Đối tác đang hoạt động tích cực
                 </p>
               </article>
             </Reveal>
@@ -77,7 +77,7 @@ export function TopPartnerSection() {
         </div>
       ) : (
         <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-6 font-semibold text-slate-600">
-          Chưa có đối tác công khai nào trong cơ sở dữ liệu.
+          Hiện chưa có đối tác nổi bật để hiển thị.
         </div>
       )}
     </SectionShell>

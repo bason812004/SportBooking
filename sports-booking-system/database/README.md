@@ -18,12 +18,11 @@ Run in this order:
 1. `01_existing_db_migrations.sql`
 2. `03_diagnose_court_search.sql` to inspect visibility problems
 3. Your own insert/update script, based on `04_insert_court_template.sql`
-4. `05_seed_test_bookings_old_status.sql` if you need sample booking schedules for availability testing
-5. `06_user_voucher_wallet.sql` if your current DB is missing or has an old `user_vouchers` table
-6. `07_blog_moderation_comments_search.sql` if your current DB is missing blog comment toggles/search indexes
-7. `08_team_post_group_chat.sql` if your current DB is missing team chat member/message tables
-8. `09_court_deposit_percent.sql` if your current DB is missing court-level deposit percent settings
-9. `10_recipient_role_seed.sql` if your current DB is missing the Recipient role/columns or you want the demo Recipient account
+4. `06_user_voucher_wallet.sql` if your current DB is missing or has an old `user_vouchers` table
+5. `07_blog_moderation_comments_search.sql` if your current DB is missing blog comment toggles/search indexes
+6. `08_team_post_group_chat.sql` if your current DB is missing team chat member/message tables
+7. `09_court_deposit_percent.sql` if your current DB is missing court-level deposit percent settings
+8. `10_recipient_role_seed.sql` if your current DB is missing the Recipient role/columns or you want the demo Recipient account
 
 `01_existing_db_migrations.sql` already includes the user voucher wallet fix. The standalone `06_user_voucher_wallet.sql` is useful when you only want to patch voucher claiming on an existing database.
 
@@ -71,24 +70,6 @@ This transaction repairs six text fields per post only when their values still m
 ## Voucher Vietnamese text
 
 Run `npx prisma db execute --schema prisma/schema.prisma --file ../database/repair_voucher_vietnamese_text.sql` from `backend/` to add Vietnamese accents to the known WELCOME50, SPORT10, WEEKEND15, NIGHT30 and SUMMER20 seed titles/descriptions. Exact old-value guards make it safe to rerun and preserve customized text. Codes, discount amounts and eligibility rules are unchanged. The corresponding SQL and Prisma seed sources also use accented text.
-
-## Test bookings
-
-`05_seed_test_bookings_old_status.sql` only uses the older enum values:
-
-- booking status: `PENDING`, `CONFIRMED`, `COMPLETED`, `CANCELLED`, `NO_SHOW`
-- payment status: `UNPAID`, `PAID`, `PARTIALLY_REFUNDED`, `REFUNDED`
-
-It seeds bookings on `2026-06-24`. Use:
-
-```txt
-GET /api/courts/:courtId/availability?date=2026-06-24
-```
-
-Expected behavior:
-
-- `PENDING`, `CONFIRMED`, `COMPLETED` block slots.
-- `CANCELLED`, `NO_SHOW` do not block slots.
 
 ## Why a court may not appear in search
 

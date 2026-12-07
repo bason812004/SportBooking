@@ -5,6 +5,7 @@ import { prisma } from "./config/db.js";
 import { initRealtime } from "./modules/realtime/realtime.server.js";
 import { startPaymentExpirySweep, startPaymentPoller } from "./modules/payments/payment.poller.js";
 import { startBookingReminderScheduler } from "./modules/booking-reminders/bookingReminder.scheduler.js";
+import { startBookingOverdueScheduler } from "./modules/booking-overdue/bookingOverdue.scheduler.js";
 import { ensureTeamChatTables } from "./modules/team-posts/teamPost.repository.js";
 import { ensureReviewTables } from "./modules/reviews/review.repository.js";
 import { ensureBookingTables } from "./modules/bookings/booking.repository.js";
@@ -17,10 +18,12 @@ initRealtime(server);
 server.listen(env.PORT, "0.0.0.0", async () => {
   console.log(`API listening on http://0.0.0.0:${env.PORT} (LAN: http://192.168.1.12:${env.PORT})`);
   try {
-    await ensureTeamChatTables().catch((e) => console.warn("[DB Init] teamChat:", e?.message));
-    await ensureReviewTables().catch((e) => console.warn("[DB Init] review:", e?.message));
-    await ensureBookingTables().catch((e) => console.warn("[DB Init] booking:", e?.message));
-    await ensureServiceTables().catch((e) => console.warn("[DB Init] service:", e?.message));
+    await Promise.all([
+      ensureTeamChatTables().catch((e) => console.warn("[DB Init] teamChat:", e?.message)),
+      ensureReviewTables().catch((e) => console.warn("[DB Init] review:", e?.message)),
+      ensureBookingTables().catch((e) => console.warn("[DB Init] booking:", e?.message)),
+      ensureServiceTables().catch((e) => console.warn("[DB Init] service:", e?.message))
+    ]);
     console.log("Database schema helpers ready");
   } catch (err) {
     console.error("Failed to initialize database tables:", err);
@@ -28,6 +31,7 @@ server.listen(env.PORT, "0.0.0.0", async () => {
     startPaymentPoller();
     startPaymentExpirySweep();
     startBookingReminderScheduler();
+    startBookingOverdueScheduler();
     startAdminNotificationWorker();
   }
 });
@@ -36,9 +40,6 @@ process.on("SIGINT", async () => {
   await prisma.$disconnect();
   server.close(() => process.exit(0));
 });
-
-// Trigger reload for Google Auth configuration
-// Reloaded at 2026-10-22 21:02:00
 
 
 

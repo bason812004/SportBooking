@@ -7,7 +7,7 @@ mock.module("../../config/db.js", { namedExports: { prisma: fake.client } });
 let ensureCalls = 0;
 mock.module("../services/service.repository.js", { namedExports: { ensureServiceTables: async () => { ensureCalls += 1; } } });
 const collections: any[] = [];
-mock.module("../settlements/settlement.service.js", { namedExports: { settlementService: { settleForBooking: async () => null, createFromCounterCollection: async (...args: any[]) => collections.push(args) } } });
+mock.module("../settlements/settlement.service.js", { namedExports: { settlementService: { settleForBooking: async () => null, chargePartnerCollected: async (...args: any[]) => collections.push(args) } } });
 const { checkoutRepository } = await import("./checkout.repository.js");
 
 function setup(overrides: any = {}) {
@@ -19,7 +19,8 @@ function setup(overrides: any = {}) {
   fake.setModels({
     booking: { findUnique: async () => booking, update: async ({ data }: any) => Object.assign(booking, data) },
     checkout: {
-      findUnique: async () => checkout,
+      // processPayment reads the checkout with its booking (include: { booking: true }).
+      findUnique: async () => (checkout ? { ...checkout, booking } : null),
       create: async ({ data }: any) => (checkout = { id: "co1", ...data, payments: [] }),
       update: async ({ data }: any) => Object.assign(checkout, data)
     },
@@ -69,7 +70,8 @@ describe("open-tab checkout", () => {
     assert.equal(collections.length, 0);
     await checkoutRepository.processPayment({ checkoutId: "co1", amount: 150000, paymentMethod: "CASH" });
     assert.equal(state.booking.bookingStatus, "COMPLETED");
-    assert.equal(collections[0][1], 300000);
+    // The commission base (court money only) is computed by the settlement service itself.
+    assert.deepEqual(collections.map((args) => args[0]), ["bk1"]);
     state.booking.bookingServices.push({ quantity: 1, price: 10000, unitPrice: 10000, totalPrice: 10000 });
     const reopened = await checkoutRepository.getOrCreateCheckout("bk1");
     assert.equal(reopened.checkout.status, "PENDING");
@@ -79,8 +81,31 @@ describe("open-tab checkout", () => {
     state.checkout().status = "COMPLETED"; // stale status must not block a positive balance
     const result = await checkoutRepository.processPayment({ checkoutId: "co1", amount: 10000, paymentMethod: "CASH" });
     assert.equal(result.isCompleted, true);
-    assert.equal(collections[1][1], 310000);
+    assert.deepEqual(collections.map((args) => args[0]), ["bk1", "bk1"]);
     await checkoutRepository.getOrCreateCheckout("bk1");
+    assert.equal(state.booking.bookingStatus, "COMPLETED");
+  });
+
+  it("takes no money for a booking that will not be played or is still held for an online QR", async () => {
+    for (const bookingStatus of ["CANCELLED", "REJECTED", "EXPIRED", "PENDING_PAYMENT"]) {
+      const state = setup();
+      await checkoutRepository.getOrCreateCheckout("bk1");
+      state.booking.bookingStatus = bookingStatus;
+      await assert.rejects(
+        () => checkoutRepository.processPayment({ checkoutId: "co1", amount: 50000, paymentMethod: "CASH" }),
+        (error: any) => error.statusCode === 409 && error.code === "BOOKING_NOT_PAYABLE"
+      );
+      assert.equal(state.checkout().payments.length, 0);
+      assert.equal(state.booking.bookingStatus, bookingStatus);
+      assert.equal(collections.length, 0);
+    }
+  });
+
+  it("still takes money for a booking recorded as a no-show", async () => {
+    const state = setup({ bookingStatus: "NO_SHOW" });
+    await checkoutRepository.getOrCreateCheckout("bk1");
+    const result = await checkoutRepository.processPayment({ checkoutId: "co1", amount: 200000, paymentMethod: "CASH" });
+    assert.equal(result.isCompleted, true);
     assert.equal(state.booking.bookingStatus, "COMPLETED");
   });
 

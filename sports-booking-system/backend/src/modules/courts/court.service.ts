@@ -6,6 +6,18 @@ import { calculateDistanceKm } from "../bookings/booking.calculations.js";
 import { reviewRepository } from "../reviews/review.repository.js";
 import { courtRepository } from "./court.repository.js";
 import type { CourtListQuery } from "./court.types.js";
+import { holidayRepository } from "../holidays/holiday.repository.js";
+import { MemoryTtlCache } from "../../shared/utils/memoryCache.js";
+
+const courtListCache = new MemoryTtlCache<unknown>(100);
+const courtDetailCache = new MemoryTtlCache<unknown>(100);
+const COURT_CACHE_TTL_MS = 20_000;
+
+export function invalidateCourtsCache(_courtId?: string) {
+  courtListCache.clear();
+  // Clear detail cache completely so slug-keyed lookups and embedded nearbyCourts stay fresh.
+  courtDetailCache.clear();
+}
 
 type CourtWithReviews<T> = T & { reviews: { rating: number }[] };
 
@@ -53,77 +65,97 @@ function timeText(value: Date) {
 
 export const courtService = {
   async list(query: CourtListQuery) {
-    const page = parsePage(query.page);
-    const limit = parseLimit(query.limit);
-    const latitude = Number(query.latitude);
-    const longitude = Number(query.longitude);
-    const radiusKmInput = query.radiusKm ? Number(query.radiusKm) : undefined;
-    const hasRadiusFilter = Number.isFinite(radiusKmInput) && (radiusKmInput as number) > 0;
-    const radiusKm = hasRadiusFilter ? (radiusKmInput as number) : undefined;
+    const cacheKey = JSON.stringify(query);
+    return courtListCache.getOrSet(cacheKey, COURT_CACHE_TTL_MS, async () => {
+      const page = parsePage(query.page);
+      const limit = parseLimit(query.limit);
+      const latitude = Number(query.latitude);
+      const longitude = Number(query.longitude);
+      const radiusKmInput = query.radiusKm ? Number(query.radiusKm) : undefined;
+      const hasRadiusFilter = Number.isFinite(radiusKmInput) && (radiusKmInput as number) > 0;
+      const radiusKm = hasRadiusFilter ? (radiusKmInput as number) : undefined;
 
-    const userLocation = Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } : undefined;
-    const { items, total } = await courtRepository.list(query, page, limit);
+      const userLocation = Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } : undefined;
+      const { items, total } = await courtRepository.list(query, page, limit);
 
-    // Lightweight in-memory distance calculation and summary
-    let summarized = items.map((item) => summarizeCourt(item, userLocation));
+      const sortMode = query.sort || query.sortBy;
+      const needsRatingSort = sortMode === "popular" || sortMode === "rating" || sortMode === "averageRating";
+      const ratingSummaryMap = needsRatingSort
+        ? await reviewRepository.ratingSummaryByCourts(items.map((item) => item.id))
+        : null;
 
-    // Only filter by distance radius IF explicitly passed by user
-    if (userLocation && hasRadiusFilter && radiusKm) {
-      summarized = summarized.filter((item) => item.distanceKm === null || item.distanceKm <= radiusKm);
-    }
-
-    const sortMode = query.sort || query.sortBy;
-    if (sortMode === "distance" && userLocation) {
-      summarized.sort((left, right) => (left.distanceKm ?? Number.MAX_SAFE_INTEGER) - (right.distanceKm ?? Number.MAX_SAFE_INTEGER));
-    } else if (sortMode === "price_asc") {
-      summarized.sort((left, right) => (left.minPrice || 0) - (right.minPrice || 0));
-    } else if (sortMode === "price_desc") {
-      summarized.sort((left, right) => (right.minPrice || 0) - (left.minPrice || 0));
-    } else if (sortMode === "popular" || sortMode === "rating") {
-      summarized.sort((left, right) => {
-        const ratingDiff = (right.averageRating || 0) - (left.averageRating || 0);
-        if (Math.abs(ratingDiff) > 0.1) return ratingDiff;
-        return (right.reviewCount || 0) - (left.reviewCount || 0);
+      // Lightweight in-memory distance calculation and summary
+      let summarized = items.map((item) => {
+        const base = summarizeCourt(item, userLocation);
+        if (ratingSummaryMap) {
+          const stats = ratingSummaryMap.get(item.id);
+          if (stats) {
+            return { ...base, averageRating: stats.averageRating, reviewCount: stats.reviewCount };
+          }
+        }
+        return base;
       });
-    }
 
-    const needsCustomPagination = Boolean(
-      userLocation ||
-      hasRadiusFilter ||
-      ["distance", "price_asc", "price_desc", "popular", "rating"].includes(sortMode || "")
-    );
-    const effectiveTotal = needsCustomPagination ? summarized.length : total;
-    const start = (page - 1) * limit;
-    const pagedCandidates = needsCustomPagination ? summarized.slice(start, start + limit) : summarized;
+      // Only filter by distance radius IF explicitly passed by user
+      if (userLocation && hasRadiusFilter && radiusKm) {
+        summarized = summarized.filter((item) => item.distanceKm === null || item.distanceKm <= radiusKm);
+      }
 
-    // Attach reviews ONLY to the paged items (dramatically faster!)
-    const itemsWithReviews = await attachReviewsList(pagedCandidates);
-    const paged = itemsWithReviews.map((item) => summarizeCourt(item, userLocation));
+      if (sortMode === "distance" && userLocation) {
+        summarized.sort((left, right) => (left.distanceKm ?? Number.MAX_SAFE_INTEGER) - (right.distanceKm ?? Number.MAX_SAFE_INTEGER));
+      } else if (sortMode === "price_asc") {
+        summarized.sort((left, right) => (left.minPrice || 0) - (right.minPrice || 0));
+      } else if (sortMode === "price_desc") {
+        summarized.sort((left, right) => (right.minPrice || 0) - (left.minPrice || 0));
+      } else if (needsRatingSort) {
+        summarized.sort((left, right) => {
+          const ratingDiff = (right.averageRating || 0) - (left.averageRating || 0);
+          if (Math.abs(ratingDiff) > 0.1) return ratingDiff;
+          return (right.reviewCount || 0) - (left.reviewCount || 0);
+        });
+      }
 
-    return { items: paged, meta: paginationMeta(page, limit, effectiveTotal) };
+      const needsCustomPagination = Boolean(
+        userLocation ||
+        hasRadiusFilter ||
+        ["distance", "price_asc", "price_desc", "popular", "rating", "averageRating"].includes(sortMode || "")
+      );
+      const effectiveTotal = needsCustomPagination ? summarized.length : total;
+      const start = (page - 1) * limit;
+      const pagedCandidates = needsCustomPagination ? summarized.slice(start, start + limit) : summarized;
+
+      // Attach reviews ONLY to the paged items (dramatically faster!)
+      const itemsWithReviews = await attachReviewsList(pagedCandidates);
+      const paged = itemsWithReviews.map((item) => summarizeCourt(item, userLocation));
+
+      return { items: paged, meta: paginationMeta(page, limit, effectiveTotal) };
+    });
   },
 
   async detail(id: string) {
-    const court = await courtRepository.findPublicById(id);
-    if (!court) throw new NotFoundError("Khong tim thay san hoac san chua duoc duyet");
-    const [courtWithReviews, nearby] = await Promise.all([
-      attachReviews(court),
-      courtRepository.nearby(court.id, court.city, court.district).then(attachReviewsList)
-    ]);
-    return {
-      ...summarizeCourt(courtWithReviews),
-      ratingBreakdown: ratingBreakdown(courtWithReviews.reviews),
-      nearbyCourts: nearby.map((item) => summarizeCourt(item))
-    };
+    return courtDetailCache.getOrSet(id, COURT_CACHE_TTL_MS, async () => {
+      const court = await courtRepository.findPublicById(id);
+      if (!court) throw new NotFoundError("Không tìm thấy sân hoặc sân chưa được duyệt");
+      const [courtWithReviews, nearby] = await Promise.all([
+        attachReviews(court),
+        courtRepository.nearby(court.id, court.city, court.district ?? undefined).then(attachReviewsList)
+      ]);
+      return {
+        ...summarizeCourt(courtWithReviews),
+        ratingBreakdown: ratingBreakdown(courtWithReviews.reviews),
+        nearbyCourts: nearby.map((item) => summarizeCourt(item))
+      };
+    });
   },
 
   async availability(id: string, date: string) {
     const court = await courtRepository.findPublicById(id);
-    if (!court) throw new NotFoundError("Khong tim thay san");
-    const [bookings, bookingSlots, blocks] = await Promise.all([
+    if (!court) throw new NotFoundError("Không tìm thấy sân");
+    const [bookings, bookingSlots, blocks, holidays] = await Promise.all([
       courtRepository.availability(id, date),
       courtRepository.bookingSlots(id, date),
-      courtRepository.availabilityBlocks(id, date)
+      courtRepository.availabilityBlocks(id, date),
+      holidayRepository.all()
     ]);
     const slots = buildSlotGrid({
       date,
@@ -132,7 +164,8 @@ export const courtService = {
       bookings,
       bookingSlots,
       blocks,
-      prices: court.prices
+      prices: court.prices,
+      holidays
     });
 
     return {

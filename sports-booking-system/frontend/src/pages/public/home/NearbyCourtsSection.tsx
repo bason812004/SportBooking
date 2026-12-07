@@ -4,6 +4,7 @@ import { useUserLocation } from "../../../features/courts/hooks/useUserLocation"
 import { CourtCard } from "./CourtCard";
 import { Reveal, SectionShell, SkeletonCard } from "./homeUtils";
 import { UserLocationBadge } from "../../../components/common/UserLocationBadge";
+import { courtArea } from "../../../lib/format";
 
 const FALLBACK_IMAGES = [
   "https://images.unsplash.com/photo-1579952363873-27f3bade9f55?auto=format&fit=crop&w=900&q=80",
@@ -13,15 +14,21 @@ const FALLBACK_IMAGES = [
 ];
 
 export function NearbyCourtsSection() {
-  const userLocation = useUserLocation({ autoRequest: true, enableRealtimeWatch: true });
-  const courts = useCourts({
-    limit: 6,
-    latitude: userLocation.location?.latitude,
-    longitude: userLocation.location?.longitude,
-    radiusKm: userLocation.location ? 10 : undefined,
-    sortBy: userLocation.location ? "distance" : undefined,
-    sortOrder: "asc"
-  });
+  const userLocation = useUserLocation({ autoRequest: true, enableRealtimeWatch: false });
+  const hasLoc = Boolean(userLocation.location);
+  const baseCourts = useCourts({ limit: 24 }, { enabled: !hasLoc });
+  const nearbyCourts = useCourts(
+    {
+      limit: 6,
+      latitude: userLocation.location?.latitude,
+      longitude: userLocation.location?.longitude,
+      radiusKm: 10,
+      sortBy: "distance",
+      sortOrder: "asc"
+    },
+    { enabled: hasLoc }
+  );
+  const courts = hasLoc ? nearbyCourts : baseCourts;
 
   const description = userLocation.location
     ? "Đang ưu tiên sân gần vị trí của bạn."
@@ -40,12 +47,12 @@ export function NearbyCourtsSection() {
     ? items.slice(0, 4).map((court, index) => ({
         id: court.id,
         name: court.name,
-        area: `${court.district}, ${court.city}`,
+        area: courtArea(court),
         distance: court.distanceKm != null ? `${Number(court.distanceKm).toFixed(1)} km` : `${(index + 1) * 1.8} km`,
         price: `${Number(court.minPrice ?? 120000).toLocaleString("vi-VN")}đ/giờ`,
         rating: court.averageRating ?? 4.8,
         bookings: court.reviewCount ? court.reviewCount * 32 : 700 + index * 120,
-        image: court.images[0]?.imageUrl || FALLBACK_IMAGES[index % FALLBACK_IMAGES.length]
+        image: court.images?.[0]?.imageUrl || FALLBACK_IMAGES[index % FALLBACK_IMAGES.length]
       }))
     : null;
 
@@ -62,7 +69,7 @@ export function NearbyCourtsSection() {
       </div>
       {!displayItems ? (
         <p className="mt-5 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-slate-500">
-          Chưa có sân nào trong cơ sở dữ liệu.
+          Hiện chưa có sân nào để hiển thị.
         </p>
       ) : (
         <div className="mt-5 grid gap-5 md:grid-cols-2 xl:grid-cols-4">

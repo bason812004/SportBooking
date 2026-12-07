@@ -9,6 +9,7 @@ sportTypeRoutes.get(
   "/",
   asyncHandler(async (_req, res) => {
     const categories = await categoryService.list();
+    res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
     sendSuccess(
       res,
       categories.map((category) => ({

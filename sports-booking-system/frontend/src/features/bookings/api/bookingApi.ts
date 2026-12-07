@@ -32,10 +32,25 @@ export type BookingQuotePayload = {
   services?: Array<{ serviceId: string; quantity: number }>;
   voucherId?: string;
   voucherCode?: string;
+  /** Weekly series: `days` is the first week, repeated on the same weekdays for this many weeks (2-4). */
+  repeatWeeks?: number;
+  /** Weekly series: occurrences left out (the customer's choice, or seen as taken). */
+  skipDates?: string[];
+};
+
+export type RecurringOccurrenceStatus = "AVAILABLE" | "BOOKED" | "BLOCKED" | "NO_PRICE";
+
+export type RecurringOccurrence = {
+  bookingDate: string;
+  week: number;
+  templateIndex: number;
+  status: RecurringOccurrenceStatus;
+  skipped: boolean;
 };
 
 export type BookingQuote = {
-  court: { id: string; name: string; address: string; imageUrl?: string | null };
+  /** Null for a weekly series with no occurrence left to book. */
+  court: { id: string; name: string; address: string; imageUrl?: string | null } | null;
   days: Array<{
     bookingDate: string;
     slots: Array<BookingSlotPayload & { price: number }>;
@@ -57,7 +72,9 @@ export type BookingQuote = {
   requiresDeposit: boolean;
   currency: "VND";
   quoteExpiresAt: string;
-  voucherId?: string;
+  voucherId?: string | null;
+  voucherIssue?: { code: string; message: string } | null;
+  recurrence?: { weeks: number; occurrences: RecurringOccurrence[] };
 };
 
 export type BookingCheckoutPayload = BookingQuotePayload & {
@@ -83,6 +100,13 @@ export type BookingCheckoutResult = {
   providerConfigured?: boolean;
   bookingCount?: number;
   isMultiBooking?: boolean;
+  isRecurring?: boolean;
+};
+
+export type CancelSeriesResult = {
+  cancelled: Array<{ bookingId: string; bookingCode: string; bookingDate: string; refundPendingAmount: number }>;
+  refundPendingAmount: number;
+  kept: Array<{ bookingId: string; bookingCode: string; bookingDate: string }>;
 };
 
 export const bookingApi = {
@@ -106,8 +130,14 @@ export const bookingApi = {
     const { data } = await api.get<ApiResponse<Booking>>(`/users/me/bookings/${id}`);
     return data.data;
   },
+  /** `refundPendingAmount`: what an admin will refund (paid online, cancelled at least 24 hours ahead), else 0. */
   async cancel(id: string, cancelReason?: string) {
-    const { data } = await api.put<ApiResponse<Booking>>(`/users/me/bookings/${id}/cancel`, { cancelReason });
+    const { data } = await api.put<ApiResponse<Booking & { refundPendingAmount?: number }>>(`/users/me/bookings/${id}/cancel`, { cancelReason });
+    return data.data;
+  },
+  /** Cancels every occurrence of the booking's weekly series still at least 2 hours away. */
+  async cancelSeries(id: string, cancelReason?: string) {
+    const { data } = await api.put<ApiResponse<CancelSeriesResult>>(`/users/me/bookings/${id}/cancel-series`, { cancelReason });
     return data.data;
   },
   async getBill(bookingId: string) {
@@ -199,6 +229,8 @@ export type AvailableService = {
   trackInventory?: boolean;
   stock?: number;
   inventoryQuantity?: number;
+  /** How many can still be ordered; null when the court does not count this item. */
+  inventory?: { quantity: number } | null;
 };
 
 export const voucherApi = {

@@ -6,5 +6,5 @@ export const paymentIdSchema = z.object({
 
 export const paymentWebhookSchema = z.object({
   params: z.object({ provider: z.string().min(1).max(60) }),
-  body: z.record(z.unknown())
+  body: z.record(z.string(), z.unknown())
 });

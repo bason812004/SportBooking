@@ -1,52 +1,119 @@
-import { Star } from "lucide-react";
-import { motion } from "framer-motion";
+import { memo, useEffect, useState } from "react";
+import { ArrowRight, MapPin, Star } from "lucide-react";
 import { Link } from "react-router-dom";
-import { MapPin } from "lucide-react";
-import { Pill } from "./homeUtils";
+import { getSportFallbackImages } from "../../../lib/courtImages";
 
-type CourtCardProps = {
+export type CourtCardProps = {
   id: string;
   name: string;
   image: string;
   area: string;
+  sportLabel?: string;
   distance?: string;
   price: string;
-  rating: number | string;
-  bookings: number | string;
+  rating?: number | string | null;
+  reviewCount?: number;
+  surfaceCount?: number;
   badge?: string;
+  /** Optional legacy props preserved for unused components */
+  bookings?: number | string;
   fillRate?: string;
 };
 
-export function CourtCard({ id, name, image, area, distance, price, rating, bookings, badge, fillRate }: CourtCardProps) {
+export const CourtCard = memo(function CourtCard({
+  id,
+  name,
+  image,
+  area,
+  sportLabel,
+  distance,
+  price,
+  rating,
+  reviewCount,
+  surfaceCount,
+  badge
+}: CourtCardProps) {
+  const sportFallback = getSportFallbackImages(`${sportLabel ?? ""} ${name}`, id)[0];
+  const [imgSrc, setImgSrc] = useState(image || sportFallback);
+  useEffect(() => {
+    setImgSrc(image || sportFallback);
+  }, [image, sportFallback]);
+  const numericRating = rating != null ? Number(rating) : 0;
+  const hasRating = Number.isFinite(numericRating) && numericRating > 0;
+  const topLeftLabel = sportLabel || badge;
+
   return (
-    <motion.article whileHover={{ y: -7 }} className="group overflow-hidden rounded-[1.75rem] border border-slate-200 bg-white p-2 shadow-sm transition hover:shadow-2xl hover:shadow-slate-900/10">
-      <Link to={`/courts/${id}`} className="block">
-        <div className="relative h-56 overflow-hidden rounded-[1.35rem]">
-          <img src={image} alt={name} loading="lazy" className="h-full w-full object-cover transition duration-700 group-hover:scale-110" />
-          {badge && <div className="absolute left-3 top-3"><Pill tone="amber">{badge}</Pill></div>}
-          {fillRate && <span className="absolute bottom-3 right-3 rounded-full bg-white/95 px-3 py-1 text-xs font-black text-[#0b1220]">{fillRate} lấp đầy</span>}
-        </div>
-        <div className="p-4">
-          <div className="flex items-start justify-between gap-3">
-            <h3 className="line-clamp-2 text-lg font-black text-[#0b1220]">{name}</h3>
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-sm font-black text-amber-700">
-              <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-              {rating}
+    <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200/85 bg-white shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-emerald-200 hover:shadow-xl hover:shadow-slate-900/10">
+      <Link to={`/courts/${id}`} className="flex h-full flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+        {/* Image Frame (fixed 4:3) */}
+        <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-100">
+          <img
+            src={imgSrc}
+            alt={name}
+            loading="lazy"
+            decoding="async"
+            onError={() => {
+              if (imgSrc !== sportFallback) setImgSrc(sportFallback);
+            }}
+            className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+          />
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-slate-950/40 to-transparent" />
+
+          {topLeftLabel && (
+            <span className="absolute left-3 top-3 inline-flex items-center rounded-full bg-slate-950/70 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-md">
+              {topLeftLabel}
             </span>
+          )}
+
+          <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-xs font-bold text-ink shadow-sm backdrop-blur-sm">
+            <Star
+              className={`h-3.5 w-3.5 ${hasRating ? "fill-amber-400 text-amber-400" : "text-slate-300"}`}
+              aria-hidden="true"
+            />
+            {hasRating ? numericRating.toFixed(1) : "Mới"}
+            {hasRating && reviewCount && reviewCount > 0 ? (
+              <span className="font-medium text-slate-400">({reviewCount})</span>
+            ) : null}
+          </span>
+        </div>
+
+        {/* Body */}
+        <div className="flex flex-1 flex-col p-4">
+          <h3 className="line-clamp-1 text-[15.5px] font-bold text-ink transition-colors group-hover:text-emerald-700">
+            {name}
+          </h3>
+
+          <div className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-slate-500">
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+            <span className="line-clamp-1 flex-1">{area || "Đang cập nhật khu vực"}</span>
+            {distance && (
+              <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+                {distance}
+              </span>
+            )}
           </div>
-          <p className="mt-3 flex items-center gap-2 text-sm text-slate-500">
-            <MapPin className="h-4 w-4 text-[#0f766e]" />
-            {area}{distance ? ` • ${distance}` : ""}
-          </p>
-          <div className="mt-5 flex items-end justify-between border-t border-slate-100 pt-4">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-400">Giá từ</p>
-              <p className="mt-1 text-lg font-black text-[#0f766e]">{price}</p>
+
+          {surfaceCount && surfaceCount > 0 ? (
+            <p className="mt-1.5 text-[11.5px] font-medium text-slate-400">
+              {surfaceCount} sân thi đấu đang mở lịch
+            </p>
+          ) : null}
+
+          <div className="mt-auto pt-3.5">
+            <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+              <div className="min-w-0">
+                <p className="truncate text-[14.5px] font-extrabold text-emerald-700">
+                  {price}
+                </p>
+              </div>
+              <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-emerald-700 transition-transform duration-150 group-hover:translate-x-0.5">
+                Đặt ngay
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
             </div>
-            <p className="text-right text-sm font-bold text-slate-600">{Number(bookings).toLocaleString("vi-VN")} lượt đặt</p>
           </div>
         </div>
       </Link>
-    </motion.article>
+    </article>
   );
-}
+});

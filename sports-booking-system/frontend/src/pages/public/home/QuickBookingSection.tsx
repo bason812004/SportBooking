@@ -1,57 +1,24 @@
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { Trophy, Flame } from "lucide-react";
-import { motion } from "framer-motion";
-import { useSportTypes } from "../../../features/courts/hooks/useCourts";
+import { ArrowRight } from "lucide-react";
+import { useCourts, useSportTypes } from "../../../features/courts/hooks/useCourts";
 import { Reveal, SectionShell } from "./homeUtils";
 
-const SPORT_ILLUSTRATIONS: Record<string, { image: string; fallbackBg: string }> = {
-  VOLLEYBALL: {
-    image: "https://images.unsplash.com/photo-1592656094267-764a45160876?auto=format&fit=crop&w=900&q=80",
-    fallbackBg: "from-amber-600 to-orange-900"
-  },
-  BONG_CHUYEN: {
-    image: "https://images.unsplash.com/photo-1592656094267-764a45160876?auto=format&fit=crop&w=900&q=80",
-    fallbackBg: "from-amber-600 to-orange-900"
-  },
-  MINI_FOOTBALL: {
-    image: "https://images.unsplash.com/photo-1579952363873-27f3bade9f55?auto=format&fit=crop&w=900&q=80",
-    fallbackBg: "from-emerald-700 to-green-950"
-  },
-  FOOTBALL: {
-    image: "https://images.unsplash.com/photo-1579952363873-27f3bade9f55?auto=format&fit=crop&w=900&q=80",
-    fallbackBg: "from-emerald-700 to-green-950"
-  },
-  BONG_DA: {
-    image: "https://images.unsplash.com/photo-1579952363873-27f3bade9f55?auto=format&fit=crop&w=900&q=80",
-    fallbackBg: "from-emerald-700 to-green-950"
-  },
-  BASKETBALL: {
-    image: "https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=900&q=80",
-    fallbackBg: "from-orange-600 to-amber-950"
-  },
-  BONG_RO: {
-    image: "https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=900&q=80",
-    fallbackBg: "from-orange-600 to-amber-950"
-  },
-  BADMINTON: {
-    image: "https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?auto=format&fit=crop&w=900&q=80",
-    fallbackBg: "from-teal-700 to-slate-900"
-  },
-  CAU_LONG: {
-    image: "https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?auto=format&fit=crop&w=900&q=80",
-    fallbackBg: "from-teal-700 to-slate-900"
-  },
-  PICKLEBALL: {
-    image: "https://images.unsplash.com/photo-1554068865-24cecd4e34b8?auto=format&fit=crop&w=900&q=80",
-    fallbackBg: "from-blue-600 to-indigo-950"
-  },
-  TENNIS: {
-    image: "https://images.unsplash.com/photo-1622279457486-62dcc4a431d6?auto=format&fit=crop&w=900&q=80",
-    fallbackBg: "from-lime-600 to-emerald-950"
-  }
+const SPORT_ILLUSTRATIONS: Record<string, string> = {
+  VOLLEYBALL: "https://images.unsplash.com/photo-1592656094267-764a45160876?auto=format&fit=crop&w=700&q=75",
+  BONG_CHUYEN: "https://images.unsplash.com/photo-1592656094267-764a45160876?auto=format&fit=crop&w=700&q=75",
+  MINI_FOOTBALL: "https://images.unsplash.com/photo-1579952363873-27f3bade9f55?auto=format&fit=crop&w=700&q=75",
+  FOOTBALL: "https://images.unsplash.com/photo-1579952363873-27f3bade9f55?auto=format&fit=crop&w=700&q=75",
+  BONG_DA: "https://images.unsplash.com/photo-1579952363873-27f3bade9f55?auto=format&fit=crop&w=700&q=75",
+  BASKETBALL: "https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=700&q=75",
+  BONG_RO: "https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=700&q=75",
+  BADMINTON: "https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?auto=format&fit=crop&w=700&q=75",
+  CAU_LONG: "https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?auto=format&fit=crop&w=700&q=75",
+  PICKLEBALL: "https://images.unsplash.com/photo-1554068865-24cecd4e34b8?auto=format&fit=crop&w=700&q=75",
+  TENNIS: "https://images.unsplash.com/photo-1622279457486-62dcc4a431d6?auto=format&fit=crop&w=700&q=75"
 };
 
-function getSportIllustration(sport: { value: string; label: string }) {
+function getSportImage(sport: { value: string; label: string }) {
   const val = (sport.value || "").toUpperCase().replace(/[^A-Z0-9_]/g, "_");
   const label = (sport.label || "").toLowerCase();
 
@@ -63,57 +30,80 @@ function getSportIllustration(sport: { value: string; label: string }) {
   if (label.includes("pickleball")) return SPORT_ILLUSTRATIONS.PICKLEBALL;
   if (label.includes("tennis")) return SPORT_ILLUSTRATIONS.TENNIS;
 
-  return {
-    image: "https://images.unsplash.com/photo-1579952363873-27f3bade9f55?auto=format&fit=crop&w=900&q=80",
-    fallbackBg: "from-emerald-700 to-emerald-950"
-  };
+  return SPORT_ILLUSTRATIONS.FOOTBALL;
 }
 
 export function QuickBookingSection() {
   const sportTypes = useSportTypes();
+  // Shares the already-cached HomePage query to display real active court counts per sport.
+  const courts = useCourts({ limit: 24 });
   const items = sportTypes.data ?? [];
 
+  const countsByCategory = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const court of courts.data?.items ?? []) {
+      const id = court.category?.id;
+      const name = court.category?.name?.toLowerCase();
+      if (id) map.set(id, (map.get(id) ?? 0) + 1);
+      if (name) map.set(name, (map.get(name) ?? 0) + 1);
+    }
+    return map;
+  }, [courts.data?.items]);
+
   return (
-    <SectionShell eyebrow="Đặt nhanh" title="Chọn môn thể thao và vào thẳng lịch trống" description="Các lựa chọn phổ biến nhất được thiết kế như shortcut để giảm số bước trước khi đặt sân.">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        {items.length === 0 && sportTypes.isLoading ? (
+    <SectionShell
+      eyebrow="Danh mục môn thể thao"
+      title="Chọn bộ môn bạn muốn ra sân hôm nay"
+      description="Nhấn vào môn thể thao yêu thích để xem ngay danh sách cơ sở và khung giờ còn trống."
+      className="bg-white"
+      compact
+      action={
+        <Link
+          to="/courts"
+          className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-700 transition hover:text-emerald-800"
+        >
+          Khám phá tất cả
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
+      }
+    >
+      <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
+        {sportTypes.isLoading ? (
           Array.from({ length: 6 }).map((_, index) => (
-            <div key={index} className="h-72 animate-pulse rounded-[1.75rem] bg-slate-200" />
+            <div key={index} className="aspect-[4/3] animate-pulse rounded-2xl bg-slate-200/80" />
           ))
         ) : items.length === 0 ? (
-          <p className="col-span-6 py-8 text-center text-slate-500">Chưa có loại sân nào trong cơ sở dữ liệu.</p>
+          <p className="col-span-full rounded-2xl border border-dashed border-slate-200 bg-field py-8 text-center text-sm text-slate-500">
+            Danh mục môn thể thao đang được cập nhật.
+          </p>
         ) : (
           items.slice(0, 6).map((sport, index) => {
-            const illustration = getSportIllustration(sport);
+            const image = getSportImage(sport);
+            const realCount =
+              (sport.categoryId ? countsByCategory.get(sport.categoryId) : undefined) ??
+              countsByCategory.get(sport.label.toLowerCase()) ??
+              0;
 
             return (
-              <Reveal key={sport.value} delay={index * 0.04}>
-                <Link to={`/courts?sportType=${sport.value}`} className="group block">
-                  <motion.article whileHover={{ y: -8 }} className="relative h-72 overflow-hidden rounded-[1.75rem] bg-slate-900 shadow-xl shadow-slate-900/10">
-                    {/* Background Illustration Image */}
-                    <img
-                      src={illustration.image}
-                      alt={sport.label}
-                      className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
-                    />
-
-                    {/* Dark Overlay Gradient for High Contrast Text */}
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/40 to-black/20 group-hover:from-slate-950/95 transition-all duration-300" />
-
-                    {/* Badge Icon */}
-                    <div className="absolute left-4 top-4 grid h-11 w-11 place-items-center rounded-2xl bg-white/90 backdrop-blur-md text-[#02712a] shadow-lg border border-white/20 group-hover:scale-110 group-hover:bg-white transition-all">
-                      <Trophy className="h-5 w-5" />
-                    </div>
-
-                    {/* Content */}
-                    <div className="absolute inset-x-0 bottom-0 p-5 text-white">
-                      <h3 className="text-xl font-black drop-shadow-sm">{sport.label}</h3>
-                      <p className="mt-1.5 text-xs font-extrabold text-emerald-300 flex items-center gap-1.5">
-                        <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                        Đang mở lịch đặt
-                      </p>
-                    </div>
-                  </motion.article>
+              <Reveal key={sport.value} delay={index * 0.03}>
+                <Link
+                  to={`/courts?sportType=${encodeURIComponent(sport.value)}`}
+                  className="group relative block aspect-[4/3] overflow-hidden rounded-2xl bg-slate-900 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  <img
+                    src={image}
+                    alt={sport.label}
+                    loading="lazy"
+                    decoding="async"
+                    className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-slate-950/10 transition-opacity duration-200 group-hover:from-slate-950/95" />
+                  <div className="absolute inset-x-0 bottom-0 p-3.5 text-white">
+                    <h3 className="truncate text-[15px] font-bold leading-snug">{sport.label}</h3>
+                    <p className="mt-0.5 text-xs font-semibold text-emerald-300">
+                      {realCount > 0 ? `${realCount} sân đang mở` : "Xem lịch trống"}
+                    </p>
+                  </div>
                 </Link>
               </Reveal>
             );

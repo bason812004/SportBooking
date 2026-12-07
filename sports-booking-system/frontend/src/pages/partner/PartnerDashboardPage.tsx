@@ -1,13 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { AlertTriangle, CalendarDays, ClipboardList, TrendingUp, UserRoundCheck, WalletCards } from "lucide-react";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { partnerApi } from "../../features/partner/api/partnerApi";
 import { inventoryApi } from "../../features/inventory/api/inventoryApi";
+import { BarChart } from "../../components/charts/BarChart";
 import { EmptyState, LoadingState, ErrorState } from "../../components/common/States";
 import { PageHero } from "../../components/common/PageHero";
 import { StatCard } from "../../components/common/StatCard";
 import { StatusBadge } from "../../components/common/StatusBadge";
+import { bookingStatusLabel, formatDate, timeText } from "../../lib/format";
 import { bookingStatusTones } from "../../lib/statusTones";
 import { Button } from "../../components/ui/Button";
 import { Table, THead, TBody, Tr, Th, Td } from "../../components/common/Table";
@@ -22,7 +23,7 @@ export function PartnerDashboardPage() {
 
   return (
     <div className="space-y-8">
-      <PageHero eyebrow="Vận hành" title="Tổng quan đối tác" subtitle="Số liệu vận hành được cập nhật trực tiếp từ booking và giao dịch hoa hồng." />
+      <PageHero eyebrow="Vận hành" title="Tổng quan đối tác" subtitle="Lịch đặt cập nhật trực tiếp. Thực nhận lấy từ sổ quyết toán: tiền các buổi chơi trong tháng đã quyết toán, sau hoa hồng." />
 
       {!!lowStock.data?.length && (
         <section className="rounded-2xl border border-amber-200 bg-amber-50 p-6">
@@ -58,7 +59,11 @@ export function PartnerDashboardPage() {
           value={`${data.revenue.toLocaleString("vi-VN")} đ`}
           icon={WalletCards}
           iconBg="bg-emerald-100 text-emerald-700"
-          footnote={data.revenueGrowth === null ? "Chưa có kỳ trước" : `↑ ${data.revenueGrowth.toFixed(1)}% so với tháng trước`}
+          footnote={
+            data.revenueGrowth === null
+              ? "Chưa có kỳ trước"
+              : `${data.revenueGrowth >= 0 ? "↑" : "↓"} ${Math.abs(data.revenueGrowth).toFixed(1)}% so với tháng trước`
+          }
         />
         <StatCard label="Đơn chờ xác nhận" value={data.pendingBookings} icon={ClipboardList} iconBg="bg-amber-100 text-amber-700" to="/partner/bookings?status=PENDING" />
       </div>
@@ -67,15 +72,16 @@ export function PartnerDashboardPage() {
         <section className="rounded-2xl border bg-white p-6">
           <h2 className="text-xl font-bold">Booking 7 ngày gần nhất</h2>
           <div className="mt-5 h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data.trend}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="date" tickFormatter={(v) => v.slice(5)} />
-                <YAxis allowDecimals={false} />
-                <Tooltip />
-                <Bar dataKey="bookings" fill="#16a34a" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            <BarChart
+              title="Booking 7 ngày gần nhất"
+              categoryLabel="Ngày"
+              seriesLabel="Lượt đặt"
+              labels={data.trend.map((point) => formatDate(point.date))}
+              values={data.trend.map((point) => point.bookings)}
+              color="#16a34a"
+              integer
+              tickLabel={(label) => label.slice(0, 5)}
+            />
           </div>
         </section>
 
@@ -86,7 +92,9 @@ export function PartnerDashboardPage() {
               <div key={c.id} className="rounded-xl bg-slate-50 p-3">
                 <b>{c.name}</b>
                 <p className="text-sm text-slate-600">
-                  {c.bookings[0] ? `${c.bookings[0].bookingStatus} · ${c.bookings[0].startTime.slice(11, 16)}-${c.bookings[0].endTime.slice(11, 16)}` : "Không có lịch sắp tới"}
+                  {c.bookings[0]
+                    ? `${bookingStatusLabel(c.bookings[0].bookingStatus)} · ${timeText(c.bookings[0].startTime)}-${timeText(c.bookings[0].endTime)}`
+                    : "Không có lịch sắp tới"}
                 </p>
               </div>
             ))}

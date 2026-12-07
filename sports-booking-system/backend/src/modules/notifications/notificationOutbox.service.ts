@@ -27,7 +27,7 @@ export function startAdminNotificationWorker() {
     catch (error) { console.error("[AdminNotifications] Delivery sweep failed", error); }
     finally { running = false; }
   };
-  const timer = setInterval(() => void run(), 3000);
+  const timer = setInterval(() => void run(), 10_000);
   timer.unref();
   void run();
   return () => clearInterval(timer);

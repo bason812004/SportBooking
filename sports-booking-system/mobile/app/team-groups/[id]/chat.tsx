@@ -281,9 +281,9 @@ export default function TeamGroupChatScreen() {
               <View style={styles.memberItem}>
                 <View style={styles.inline}>
                   <View style={styles.memberAvatar}>
-                    <Text style={styles.avatarLetter}>{item.fullName.charAt(0).toUpperCase()}</Text>
+                    <Text style={styles.avatarLetter}>{(item.fullName || "?").charAt(0).toUpperCase()}</Text>
                   </View>
-                  <Text style={styles.memberName}>{item.fullName}</Text>
+                  <Text style={styles.memberName}>{item.fullName || "Thành viên"}</Text>
                 </View>
                 <Text style={item.role === "OWNER" ? styles.ownerBadge : styles.memberBadge}>
                   {item.role === "OWNER" ? "Trưởng nhóm" : "Thành viên"}

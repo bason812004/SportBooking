@@ -1,45 +1,29 @@
 import { HeroSection } from "./home/HeroSection";
 import { QuickBookingSection } from "./home/QuickBookingSection";
-import { NearbyCourtsSection } from "./home/NearbyCourtsSection";
-import { TrendingCourtsSection } from "./home/TrendingCourtsSection";
+import { CourtDiscoverySection } from "./home/CourtDiscoverySection";
 import { PromotionSection } from "./home/PromotionSection";
-import { LiveBookingFeedSection } from "./home/LiveBookingFeedSection";
 import { MapSection } from "./home/MapSection";
-import { TournamentSection } from "./home/TournamentSection";
-import { FindTeammateSection } from "./home/FindTeammateSection";
-import { TopPartnerSection } from "./home/TopPartnerSection";
-import { ReviewSection } from "./home/ReviewSection";
-import { AchievementSection } from "./home/AchievementSection";
+import { CommunitySection } from "./home/CommunitySection";
 import { WhyChooseUsSection } from "./home/WhyChooseUsSection";
-import { PartnerLandingSection } from "./home/PartnerLandingSection";
+import { ReviewSection } from "./home/ReviewSection";
 import { BlogSection } from "./home/BlogSection";
+import { PartnerLandingSection } from "./home/PartnerLandingSection";
 import { FAQSection } from "./home/FAQSection";
-import { AppSection } from "./home/AppSection";
-import { GamificationSection } from "./home/GamificationSection";
-import { AIRecommendationSection } from "./home/AIRecommendationSection";
 
 export function HomePage() {
   return (
     <div className="bg-white">
       <HeroSection />
       <QuickBookingSection />
-      <NearbyCourtsSection />
-      <TrendingCourtsSection />
+      <CourtDiscoverySection />
       <PromotionSection />
-      <LiveBookingFeedSection />
       <MapSection />
-      <TournamentSection />
-      <FindTeammateSection />
-      <TopPartnerSection />
-      <ReviewSection />
-      <AchievementSection />
+      <CommunitySection />
       <WhyChooseUsSection />
-      <GamificationSection />
-      <AIRecommendationSection />
-      <PartnerLandingSection />
+      <ReviewSection />
       <BlogSection />
+      <PartnerLandingSection />
       <FAQSection />
-      <AppSection />
     </div>
   );
 }

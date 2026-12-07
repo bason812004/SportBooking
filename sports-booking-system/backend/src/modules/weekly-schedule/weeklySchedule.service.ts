@@ -1,7 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { NotFoundError } from "../../shared/errors/AppError.js";
-import { calculateDynamicPrice } from "../../shared/utils/businessRules.js";
-import { dayTypeFor, timeToMinutes, vietnamNow } from "../../shared/utils/time.js";
+import { calculateDynamicPrice, PRICE_LIMIT_ADJUSTMENT } from "../../shared/utils/businessRules.js";
+import { coverWithPrices, priceBands, priceDayTypes } from "../../shared/utils/courtPricing.js";
+import { timeToMinutes, vietnamNow } from "../../shared/utils/time.js";
 import { prisma } from "../../config/db.js";
 import {
   WEEKLY_DEFAULT_CLOSE,
@@ -21,43 +22,32 @@ import {
   weeklyScheduleRepository
 } from "./weeklySchedule.repository.js";
 import { voucherRepository, type VoucherRow } from "../vouchers/voucher.repository.js";
+import { voucherService } from "../vouchers/voucher.service.js";
 import { evaluateVoucherEligibility } from "../vouchers/voucher.eligibility.js";
 import { resolveSlotDemand, type DemandHistoryBundle } from "../demand-prediction/demandPrediction.features.js";
+import { MemoryTtlCache } from "../../shared/utils/memoryCache.js";
 
 // ---------------------------------------------------------------------------
-// Short-lived response cache.
+// Short-lived response cache with in-flight request coalescing.
 //
-// The frontend prefetches the previous, current and next weeks in parallel as
-// soon as the calendar mounts. Concurrently fetching the same `(court, week)`
-// from multiple tabs (or double-tap navigation) previously caused the pool to
-// saturate. A tiny in-memory cache collapses those duplicate queries behind a
-// 30-second TTL. Bookings/blocks must stay fresh, so the TTL deliberately
-// stays short — the realtime channel will invalidate everything below.
+// Collapses concurrent duplicate `(court, week, surface)` queries into a single
+// Supabase round-trip and keeps responses warm for 30 seconds until invalidated.
 // ---------------------------------------------------------------------------
-const responseCache = new Map<string, { expiresAt: number; data: WeeklyScheduleResponse }>();
+const scheduleCache = new MemoryTtlCache<WeeklyScheduleResponse>(250);
 const RESPONSE_TTL_MS = 30_000;
 
 function cacheKey(courtId: string, weekStart: string, surfaceId?: string) {
   return `${courtId}__${weekStart}__${surfaceId || "ALL"}`;
 }
 
-function readCache(key: string) {
-  const entry = responseCache.get(key);
-  if (!entry) return null;
-  if (entry.expiresAt < Date.now()) {
-    responseCache.delete(key);
-    return null;
-  }
-  return entry.data;
-}
-
-function writeCache(key: string, data: WeeklyScheduleResponse) {
-  if (responseCache.size > 200) responseCache.clear();
-  responseCache.set(key, { data, expiresAt: Date.now() + RESPONSE_TTL_MS });
-}
-
 export function invalidateWeeklyScheduleCache(courtId?: string, weekStart?: string) {
-  responseCache.clear();
+  if (courtId && weekStart) {
+    scheduleCache.invalidatePrefix(`${courtId}__${weekStart}__`);
+  } else if (courtId) {
+    scheduleCache.invalidatePrefix(`${courtId}__`);
+  } else {
+    scheduleCache.clear();
+  }
 }
 
 
@@ -69,38 +59,16 @@ async function fetchPendingPayments(bookingIds: string[]): Promise<Map<string, {
   if (bookingIds.length === 0) return new Map();
   const rows = await prisma.payment.findMany({
     where: {
-      OR: [
-        { bookingId: { in: bookingIds } },
-        { bookingOrder: { bookings: { some: { id: { in: bookingIds } } } } }
-      ],
+      bookingId: { in: bookingIds },
       status: { in: ["PENDING", "UNPAID"] }
     },
-    select: {
-      bookingId: true,
-      expiresAt: true,
-      status: true,
-      bookingOrder: {
-        select: {
-          bookings: { select: { id: true } }
-        }
-      }
-    }
+    select: { bookingId: true, expiresAt: true, status: true }
   });
   const map = new Map<string, { expiresAt: Date | null; status: string }[]>();
   for (const row of rows) {
-    const paymentInfo = { expiresAt: row.expiresAt, status: row.status };
-    if (row.bookingId) {
-      const list = map.get(row.bookingId) ?? [];
-      list.push(paymentInfo);
-      map.set(row.bookingId, list);
-    }
-    if (row.bookingOrder?.bookings) {
-      for (const b of row.bookingOrder.bookings) {
-        const list = map.get(b.id) ?? [];
-        list.push(paymentInfo);
-        map.set(b.id, list);
-      }
-    }
+    const list = map.get(row.bookingId) ?? [];
+    list.push({ expiresAt: row.expiresAt, status: row.status });
+    map.set(row.bookingId, list);
   }
   return map;
 }
@@ -115,7 +83,13 @@ function hasActivePayment(
   bookingStatus: string,
   paymentMap: Map<string, { expiresAt: Date | null; status: string }[]>
 ): boolean {
-  if (bookingStatus === "CONFIRMED" || bookingStatus === "COMPLETED") {
+  if (
+    bookingStatus === "CONFIRMED" ||
+    bookingStatus === "DEPOSIT_PAID" ||
+    bookingStatus === "IN_PROGRESS" ||
+    bookingStatus === "CHECKOUT_PENDING" ||
+    bookingStatus === "COMPLETED"
+  ) {
     return true;
   }
   if (bookingStatus === "PENDING" || bookingStatus === "PENDING_PAYMENT") {
@@ -172,71 +146,65 @@ function overlaps(start: string, end: string, otherStart: string, otherEnd: stri
   return start < otherEnd && end > otherStart;
 }
 
+/**
+ * The hour's price by the same rule bookings are charged with (see coverWithPrices): the narrowest band covering
+ * each piece, holiday bands first on a holiday, then the dynamic rules. Null when part of the hour has no price:
+ * such an hour cannot be booked.
+ */
 function dynamicPriceForHour(
   bundle: WeekPricingBundle,
   date: string,
   startTime: string,
   endTime: string
 ) {
-  const dayType = dayTypeFor(date);
-  const basePrices = bundle?.basePrices ?? [];
-  const legacyPrices = bundle?.legacyPrices ?? [];
-  const rules = bundle?.rules ?? [];
+  const bands = priceBands([
+    ...(bundle?.basePrices ?? []).map((row) => ({ ...row, price: row.basePrice })),
+    ...(bundle?.legacyPrices ?? [])
+  ]);
+  const holidays = bundle?.holidays ?? [];
+  const { pieces, missing } = coverWithPrices(bands, date, timeToMinutes(startTime), timeToMinutes(endTime), holidays);
+  if (missing.length || !pieces.length) return null;
+  const dayTypes = priceDayTypes(date, holidays);
 
-  const basePriceRow =
-    basePrices.find(
-      (row) =>
-        row.dayType === dayType &&
-        timeToMinutes(row.startTime) <= timeToMinutes(startTime) &&
-        timeToMinutes(row.endTime) >= timeToMinutes(endTime)
-    ) ??
-    legacyPrices.find(
-      (row) =>
-        row.dayType === dayType &&
-        timeToMinutes(row.startTime) <= timeToMinutes(startTime) &&
-        timeToMinutes(row.endTime) >= timeToMinutes(endTime)
-    );
-
-  const basePrice = basePriceRow
-    ? "basePrice" in basePriceRow
-      ? basePriceRow.basePrice
-      : basePriceRow.price
-    : (bundle?.fallbackBasePrice ?? 0);
-  if (basePrice <= 0) {
-    return {
-      basePrice: 0,
-      finalPrice: 0,
-      adjustmentsAmount: 0,
-      adjustments: [] as Array<{ ruleName: string; type: "PERCENTAGE" | "FIXED_AMOUNT"; value: number; amount: number }>,
-      ruleNames: [] as string[]
-    };
+  let basePrice = 0;
+  let finalPrice = 0;
+  const adjustments: Array<{ ruleName: string; type: "PERCENTAGE" | "FIXED_AMOUNT"; value: number; amount: number }> = [];
+  for (const piece of pieces) {
+    const share = (piece.end - piece.start) / (timeToMinutes(endTime) - timeToMinutes(startTime));
+    const result = calculateDynamicPrice({
+      basePrice: piece.price,
+      rules: (bundle?.rules ?? [])
+        .filter((rule) => {
+          if (rule.dayType && !dayTypes.includes(rule.dayType)) return false;
+          if (rule.startTime && rule.endTime) {
+            return timeToMinutes(rule.startTime) <= piece.start && timeToMinutes(rule.endTime) >= piece.end;
+          }
+          return true;
+        })
+        .map((rule) => ({
+          ruleName: rule.name,
+          type: rule.priceAdjustmentType,
+          value: rule.priceAdjustmentValue,
+          minPrice: rule.minPrice,
+          maxPrice: rule.maxPrice
+        }))
+    });
+    basePrice += piece.price * share;
+    finalPrice += result.finalPrice * share;
+    for (const adjustment of result.adjustments) {
+      const same = adjustments.find((item) => item.ruleName === adjustment.ruleName);
+      if (same) same.amount += adjustment.amount * share;
+      else adjustments.push({ ...adjustment, amount: adjustment.amount * share });
+    }
   }
 
-  const applicableRules = rules.filter((rule) => {
-    if (rule.dayType && rule.dayType !== dayType) return false;
-    if (rule.startTime && rule.endTime) {
-      return timeToMinutes(rule.startTime) <= timeToMinutes(startTime) && timeToMinutes(rule.endTime) >= timeToMinutes(endTime);
-    }
-    return true;
-  });
-
-  const result = calculateDynamicPrice({
-    basePrice,
-    rules: applicableRules.map((rule) => ({
-      ruleName: rule.name,
-      type: rule.priceAdjustmentType,
-      value: rule.priceAdjustmentValue,
-      minPrice: rule.minPrice,
-      maxPrice: rule.maxPrice
-    }))
-  });
-
   return {
-    basePrice: result.basePrice,
-    finalPrice: result.finalPrice,
-    adjustmentsAmount: result.dynamicAdjustmentAmount,
-    adjustments: result.adjustments,
-    ruleNames: result.adjustments.map((a) => a.ruleName).filter(Boolean)
+    basePrice,
+    finalPrice,
+    adjustmentsAmount: finalPrice - basePrice,
+    adjustments,
+    // The limit line keeps the amounts adding up; it is not a rule the customer should see listed.
+    ruleNames: adjustments.map((a) => a.ruleName).filter((name) => name && name !== PRICE_LIMIT_ADJUSTMENT)
   };
 }
 
@@ -314,7 +282,8 @@ async function loadPricingBundle(
     fallbackBasePrice: Number(court.minPrice ?? 0),
     rules: [],
     basePrices: [],
-    legacyPrices: []
+    legacyPrices: [],
+    holidays: []
   } as WeekPricingBundle;
 }
 
@@ -373,42 +342,54 @@ export const weeklyScheduleService = {
     const baseDate = weekStart ?? new Date().toISOString().slice(0, 10);
     const monday = startOfWeek(baseDate);
     const key = cacheKey(courtId, monday, surfaceId);
-    const cached = readCache(key);
-    if (cached) return cached;
 
-    const court = await weeklyScheduleRepository.court(courtId);
-    if (!court) throw new NotFoundError("Sân không tồn tại hoặc chưa được duyệt");
-    const canonicalCourtId = court.id;
-    const sunday = addDays(monday, 6);
-    const slotShape = weeklyScheduleRepository.buildSlots(court, monday, sunday);
+    return scheduleCache.getOrSet(key, RESPONSE_TTL_MS, async () => {
+      const court = await weeklyScheduleRepository.court(courtId);
+      if (!court) throw new NotFoundError("Sân không tồn tại hoặc chưa được duyệt");
+      const sunday = addDays(monday, 6);
+      const slotShape = weeklyScheduleRepository.buildSlots(court, monday, sunday);
 
-    const currentSurfaceId = surfaceId || (court.surfaces?.[0]?.id ?? null);
-    const currentSurfaceName = court.surfaces?.find((s: any) => s.id === currentSurfaceId)?.name || court.name;
+      const currentSurfaceId = surfaceId || (court.surfaces?.[0]?.id ?? null);
+      const currentSurfaceName = court.surfaces?.find((s: any) => s.id === currentSurfaceId)?.name || court.name;
 
-    for (const slot of slotShape.slots) {
-      (slot as any).courtSurfaceId = currentSurfaceId;
-      (slot as any).courtSurfaceName = currentSurfaceName;
-    }
+      for (const slot of slotShape.slots) {
+        (slot as any).courtSurfaceId = currentSurfaceId;
+        (slot as any).courtSurfaceName = currentSurfaceName;
+      }
 
-    const [blocks, bookings, bookingSlots, pricingBundle, demandBundle] = await Promise.all([
-      weeklyScheduleRepository.availabilityBlocks(canonicalCourtId, monday, sunday, surfaceId),
-      weeklyScheduleRepository.bookings(canonicalCourtId, monday, sunday, surfaceId),
-      weeklyScheduleRepository.bookingSlots(canonicalCourtId, monday, sunday, surfaceId),
-      loadPricingBundle(canonicalCourtId, court, monday, sunday, slotShape.openMins, slotShape.closeMins),
-      loadDemandBundle(canonicalCourtId, monday, sunday, slotShape.slots)
-    ]);
+      const [blocks, bookings, bookingSlots, pricingBundle, demandBundle, activeVouchers] = await Promise.all([
+        weeklyScheduleRepository.availabilityBlocks(courtId, monday, sunday, surfaceId),
+        weeklyScheduleRepository.bookings(courtId, monday, sunday, surfaceId),
+        weeklyScheduleRepository.bookingSlots(courtId, monday, sunday, surfaceId),
+        loadPricingBundle(courtId, court, monday, sunday, slotShape.openMins, slotShape.closeMins),
+        loadDemandBundle(courtId, monday, sunday, slotShape.slots),
+        voucherService.list().catch(() => voucherRepository.listActive().catch(() => [] as VoucherRow[]))
+      ]);
 
-    // Batch-fetch payments for all pending bookings in ONE query.
-    // This eliminates N+1: previously each pending booking triggered a nested SELECT.
-    const pendingBookingIds = [
-      ...bookings
-        .filter((b) => b && (b.bookingStatus === "PENDING" || b.bookingStatus === "PENDING_PAYMENT"))
-        .map((b) => b.id),
-      ...bookingSlots
-        .filter((bs) => bs?.booking && (bs.booking.bookingStatus === "PENDING" || bs.booking.bookingStatus === "PENDING_PAYMENT"))
-        .map((bs) => bs.bookingId)
-    ].filter((id): id is string => Boolean(id));
-    const paymentMap = await fetchPendingPayments([...new Set(pendingBookingIds)]);
+      // Seed payment map from payments already loaded with bookings, then only fetch missing slot-booking payments.
+      const paymentMap = new Map<string, { expiresAt: Date | null; status: string }[]>();
+      for (const b of bookings) {
+        if (!b || (b.bookingStatus !== "PENDING" && b.bookingStatus !== "PENDING_PAYMENT")) continue;
+        const rawPayments = (b as { payments?: Array<{ expiresAt: Date | null; status: string }> }).payments;
+        if (Array.isArray(rawPayments)) {
+          paymentMap.set(
+            b.id,
+            rawPayments.filter((p) => p.status === "PENDING" || p.status === "UNPAID")
+          );
+        }
+      }
+      const missingPendingIds = [
+        ...bookings
+          .filter((b) => b && (b.bookingStatus === "PENDING" || b.bookingStatus === "PENDING_PAYMENT") && !paymentMap.has(b.id))
+          .map((b) => b.id),
+        ...bookingSlots
+          .filter((bs) => bs?.booking && (bs.booking.bookingStatus === "PENDING" || bs.booking.bookingStatus === "PENDING_PAYMENT") && !paymentMap.has(bs.bookingId))
+          .map((bs) => bs.bookingId)
+      ].filter((id): id is string => Boolean(id));
+      if (missingPendingIds.length > 0) {
+        const fetched = await fetchPendingPayments([...new Set(missingPendingIds)]);
+        for (const [id, list] of fetched) paymentMap.set(id, list);
+      }
 
     function applyToMatchingSlots(
       dateKey: string,
@@ -485,9 +466,15 @@ export const weeklyScheduleService = {
     for (const slot of slotShape.slots) {
       if (slot.status !== "AVAILABLE") continue;
       const price = dynamicPriceForHour(pricingBundle, slot.date, slot.startTime, slot.endTime);
+      if (!price) {
+        // No price for this hour: it is not for sale (the booking quote would refuse it too).
+        slot.status = "BLOCKED";
+        slot.blockReason = "Chưa có bảng giá";
+        continue;
+      }
       const demand = predictHour(demandBundle, slot.date, slot.startTime, slot.endTime);
-      slot.basePrice = price.basePrice || slotShape.fallbackBasePrice;
-      slot.finalPrice = price.finalPrice || slotShape.fallbackBasePrice;
+      slot.basePrice = price.basePrice;
+      slot.finalPrice = price.finalPrice;
       slot.dynamicAdjustmentAmount = price.adjustmentsAmount;
       slot.adjustments = price.adjustments;
       slot.ruleNames = price.ruleNames;
@@ -538,9 +525,9 @@ export const weeklyScheduleService = {
       }))
       .sort((a, b) => (a.date === b.date ? a.startTime.localeCompare(b.startTime) : a.date.localeCompare(b.date)));
 
-    // Build flat dynamicPricing list (only slots that have adjustments > 0).
+    // Build flat dynamicPricing list (only slots a rule moves, up or down).
     const dynamicPricing: WeeklyDynamicPriceEntry[] = slotShape.slots
-      .filter((s) => s.dynamicAdjustmentAmount > 0)
+      .filter((s) => s.dynamicAdjustmentAmount !== 0)
       .map((s) => ({
         date: s.date,
         startTime: s.startTime,
@@ -569,73 +556,73 @@ export const weeklyScheduleService = {
         userFullName: null
       }));
 
-    // Resolve active vouchers for the week, filtered by court eligibility.
-    const availableVouchers: WeeklyVoucherEntry[] = [];
-    try {
-      const rows = await voucherRepository.listActive();
-      const candidateDays = days;
-      for (const row of rows) {
-        // Court-restricted voucher not for this court -> skip.
-        if (row.courtId && row.courtId !== canonicalCourtId) continue;
+      // Resolve active vouchers for the week, filtered by court eligibility.
+      const availableVouchers: WeeklyVoucherEntry[] = [];
+      try {
+        const rows = activeVouchers as VoucherRow[];
+        const candidateDays = days;
+        for (const row of rows) {
+          // Court-restricted voucher not for this court -> skip; a partner's voucher only shows on that partner's courts.
+          const voucherCourtId = row.courtId ?? row.court?.id ?? null;
+          if (voucherCourtId && voucherCourtId !== courtId) continue;
+          const voucherPartnerId = (row as { partnerId?: string | null }).partnerId ?? row.partner?.id ?? null;
+          if (voucherPartnerId && voucherPartnerId !== court.partnerId) continue;
 
-        let applicableSomewhere = false;
-        let bestSlot: WeeklySlotRow | null = null;
-        for (const day of candidateDays) {
-          for (const slot of day.slots) {
-            if (slot.status !== "AVAILABLE") continue;
-            const result = evaluateVoucherEligibility(row, {
-              bookingDate: slot.date,
-              startTime: slot.startTime,
-              endTime: slot.endTime,
-              courtId: canonicalCourtId,
-              subtotal: slot.finalPrice
-            });
-            if (result.eligible) {
-              applicableSomewhere = true;
-              if (!bestSlot) bestSlot = slot;
-              break;
+          let applicableSomewhere = false;
+          let bestSlot: WeeklySlotRow | null = null;
+          for (const day of candidateDays) {
+            for (const slot of day.slots) {
+              if (slot.status !== "AVAILABLE") continue;
+              const result = evaluateVoucherEligibility(row, {
+                bookingDate: slot.date,
+                startTime: slot.startTime,
+                endTime: slot.endTime,
+                courtId,
+                subtotal: slot.finalPrice
+              });
+              if (result.eligible) {
+                applicableSomewhere = true;
+                if (!bestSlot) bestSlot = slot;
+                break;
+              }
             }
+            if (bestSlot) break;
           }
-          if (bestSlot) break;
+          if (applicableSomewhere || !row.applicableDays) {
+            availableVouchers.push(buildVoucherEntry(row));
+          }
         }
-        if (applicableSomewhere || !row.applicableDays) {
-          availableVouchers.push(buildVoucherEntry(row));
-        }
+        availableVouchers.sort((a, b) => a.endDate.localeCompare(b.endDate));
+      } catch {
+        // If the vouchers module fails to load we still return schedule.
       }
-      availableVouchers.sort((a, b) => a.endDate.localeCompare(b.endDate));
-    } catch {
-      // If the vouchers module fails to load we still return schedule.
-    }
 
-    const response: WeeklyScheduleResponse = {
-      court: {
-        id: court.id,
-        name: court.name,
-        address: court.address ?? null,
-        district: court.district ?? null,
-        city: court.city ?? null,
+      const response: WeeklyScheduleResponse = {
+        court: {
+          id: court.id,
+          name: court.name,
+          address: court.address ?? null,
+          district: court.district ?? null,
+          city: court.city ?? null,
+          openingTime: court.openingTime ? toIsoTime(court.openingTime) : WEEKLY_DEFAULT_OPEN,
+          closingTime: court.closingTime ? toIsoTime(court.closingTime) : WEEKLY_DEFAULT_CLOSE,
+          minPrice: Number(court.minPrice ?? 0),
+          imageUrl: court.images?.[0]?.imageUrl ?? null,
+          category: court.category?.name ?? null
+        },
+        weekStart: monday,
+        weekEnd: sunday,
+        slotMinutes: WEEKLY_SLOT_MINUTES,
         openingTime: court.openingTime ? toIsoTime(court.openingTime) : WEEKLY_DEFAULT_OPEN,
         closingTime: court.closingTime ? toIsoTime(court.closingTime) : WEEKLY_DEFAULT_CLOSE,
-        minPrice: Number(court.minPrice ?? 0),
-        imageUrl: court.images?.[0]?.imageUrl ?? null,
-        category: court.category?.name ?? null
-      },
-      weekStart: monday,
-      weekEnd: sunday,
-      slotMinutes: WEEKLY_SLOT_MINUTES,
-      openingTime: court.openingTime ? toIsoTime(court.openingTime) : WEEKLY_DEFAULT_OPEN,
-      closingTime: court.closingTime ? toIsoTime(court.closingTime) : WEEKLY_DEFAULT_CLOSE,
-      days,
-      dynamicPricing,
-      bookings: bookingEntries,
-      maintenance,
-      availableVouchers
-    };
+        days,
+        dynamicPricing,
+        bookings: bookingEntries,
+        maintenance,
+        availableVouchers
+      };
 
-    writeCache(key, response);
-    if (courtId !== canonicalCourtId) {
-      writeCache(cacheKey(canonicalCourtId, monday, surfaceId), response);
-    }
-    return response;
+      return response;
+    });
   }
 };

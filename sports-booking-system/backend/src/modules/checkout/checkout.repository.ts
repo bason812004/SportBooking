@@ -1,8 +1,8 @@
 import type { Prisma } from "@prisma/client";
 import { settlementService } from "../settlements/settlement.service.js";
-import { serviceLineTotal, courtAmount } from "./checkout.calculations.js";
+import { checkoutBreakdown } from "./checkout.calculations.js";
 import { prisma } from "../../config/db.js";
-import { NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
+import { ConflictError, NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
 import { ensureServiceTables } from "../services/service.repository.js";
 import type { ProcessCheckoutPaymentInput } from "./checkout.types.js";
 
@@ -13,6 +13,17 @@ const CHECKOUT_TX_OPTIONS = {
   maxWait: 10_000,
   timeout: 20_000
 } as const;
+
+/**
+ * Bookings no money is taken for at the counter: never to be played (cancelled, refused, expired), or an online QR
+ * hold that the customer may still pay, which would then be paid twice.
+ */
+const NOT_PAYABLE_AT_COUNTER: Record<string, string> = {
+  CANCELLED: "Đã huỷ",
+  REJECTED: "Bị từ chối",
+  EXPIRED: "Hết hạn",
+  PENDING_PAYMENT: "Chờ thanh toán online"
+};
 
 export const checkoutRepository = {
   async getOrCreateCheckout(bookingId: string, client?: Prisma.TransactionClient) {
@@ -30,16 +41,13 @@ export const checkoutRepository = {
 
       if (!booking) throw new NotFoundError("Booking không tồn tại");
 
-      const courtSubtotal = courtAmount(booking);
-      const serviceSubtotal = booking.bookingServices.reduce(
-        (sum, item) => sum + serviceLineTotal(item),
-        0
-      );
-      const voucherDiscount = Number(booking.voucherDiscountAmount) || 0;
-      const grandTotal = Math.max(0, courtSubtotal + serviceSubtotal - voucherDiscount);
-
-      // Total deposit / paid prior to checkout
-      const depositPaid = ["UNPAID", "FAILED", "REFUNDED"].includes(booking.paymentStatus) || booking.bookingStatus === "PENDING_PAYMENT" ? 0 : Number(booking.depositAmount) || 0;
+      const {
+        subtotalCourt: courtSubtotal,
+        subtotalService: serviceSubtotal,
+        discount: voucherDiscount,
+        totalAmount: grandTotal,
+        depositPaid
+      } = checkoutBreakdown(booking, booking.bookingServices);
 
       let checkout = await tx.checkout.findUnique({
         where: { bookingId },
@@ -122,6 +130,10 @@ export const checkoutRepository = {
       });
 
       if (!checkout) throw new NotFoundError("Thông tin checkout không tồn tại");
+      const notPayable = NOT_PAYABLE_AT_COUNTER[checkout.booking.bookingStatus];
+      if (notPayable) {
+        throw new ConflictError(`Đơn đang ở trạng thái "${notPayable}" nên không thu tiền tại quầy được`, "BOOKING_NOT_PAYABLE");
+      }
       checkout = { ...checkout, ...(await this.getOrCreateCheckout(checkout.bookingId, tx)).checkout };
       if (Number(checkout.remainingAmount) <= 0) {
         throw new ValidationError("Đơn hàng này đã được thanh toán hoàn tất");
@@ -158,8 +170,8 @@ export const checkoutRepository = {
       });
 
       if (isCompleted) {
-        await settlementService.createFromCounterCollection(checkout.bookingId, Number(checkout.totalAmount), tx);
         await settlementService.settleForBooking(checkout.bookingId, tx);
+        await settlementService.chargePartnerCollected(checkout.bookingId, tx);
         await tx.booking.update({
           where: { id: checkout.bookingId },
           data: {
@@ -182,30 +194,5 @@ export const checkoutRepository = {
         isCompleted
       };
     }, CHECKOUT_TX_OPTIONS);
-  },
-
-  async listCheckouts(partnerId: string) {
-    await ensureServiceTables();
-    const courts = await prisma.court.findMany({
-      where: { partnerId },
-      select: { id: true }
-    });
-    const courtIds = courts.map((c) => c.id);
-
-    return prisma.checkout.findMany({
-      where: {
-        booking: { courtId: { in: courtIds } }
-      },
-      include: {
-        booking: {
-          include: {
-            user: { select: { fullName: true, phone: true } },
-            court: { select: { name: true } }
-          }
-        },
-        payments: true
-      },
-      orderBy: { createdAt: "desc" }
-    });
   }
 };

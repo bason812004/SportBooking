@@ -10,7 +10,10 @@ export const tournamentController = {
   partnerCreate: asyncHandler(async (req, res) => sendSuccess(res, await tournamentService.createPartner(req.user!.id, req.body), 201)),
   partnerDetail: asyncHandler(async (req, res) => sendSuccess(res, await tournamentService.getPartner(req.user!.id, req.params.id))),
   partnerUpdate: asyncHandler(async (req, res) => sendSuccess(res, await tournamentService.updatePartner(req.user!.id, req.params.id, req.body))),
-  partnerDelete: asyncHandler(async (req, res) => sendSuccess(res, await tournamentService.deletePartner(req.user!.id, req.params.id))),
+  // "Huỷ giải": the tournament stays on record as cancelled (DELETE kept for the existing client).
+  partnerDelete: asyncHandler(async (req, res) =>
+    sendSuccess(res, await tournamentService.cancelPartner(req.user!.id, req.params.id), 200, "Đã huỷ giải đấu")
+  ),
   partnerRegistrations: asyncHandler(async (req, res) => sendSuccess(res, await tournamentService.registrations(req.user!.id, req.params.id))),
   approveRegistration: asyncHandler(async (req, res) => sendSuccess(res, await tournamentService.updateRegistration(req.user!.id, req.params.id, "APPROVED"))),
   rejectRegistration: asyncHandler(async (req, res) => sendSuccess(res, await tournamentService.updateRegistration(req.user!.id, req.params.id, "REJECTED")))

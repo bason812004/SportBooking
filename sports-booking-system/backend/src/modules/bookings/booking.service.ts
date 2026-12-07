@@ -1,4 +1,4 @@
-import { BookingStatus } from "@prisma/client";
+import { BookingStatus, type PaymentStatus } from "@prisma/client";
 import { env } from "../../config/env.js";
 import { prisma } from "../../config/db.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
@@ -15,11 +15,21 @@ import {
 } from "../../shared/utils/time.js";
 import { courtRepository } from "../courts/court.repository.js";
 import { paymentProvider } from "../payments/providers/index.js";
-import { bookingRepository } from "./booking.repository.js";
-import { calculateBookingQuote, canCreateBookingCheckout, findStartedSlot } from "./booking.calculations.js";
+import { bookingRepository, type WeeklySeriesInput } from "./booking.repository.js";
+import { calculateBookingQuote, canCreateBookingCheckout, customerCancelRefund, customerCancelRefundAdminEvent, findStartedSlot } from "./booking.calculations.js";
+import {
+  assertRepeatTemplate,
+  expandWeeklyDays,
+  seriesTemplateOf,
+  splitAgreedOccurrences,
+  type OccurrenceStatus
+} from "./booking.recurrence.js";
+import { enqueueAdminEvent } from "../notifications/notificationOutbox.repository.js";
+import { dynamicPricingService } from "../dynamic-pricing/dynamicPricing.service.js";
 import type { CreateBookingInput } from "./booking.types.js";
 import { realtimeService } from "../realtime/realtime.service.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
+import { announceCourtAvailability } from "../realtime/courtAvailability.js";
 import { invalidateWeeklyScheduleCache } from "../weekly-schedule/weeklySchedule.service.js";
 import { cashierService } from "../cashier/cashier.service.js";
 import { cashierRepository } from "../cashier/cashier.repository.js";
@@ -39,10 +49,7 @@ function assertSlotsNotStarted(slots: Array<{ date: string; startTime: string }>
 
 function notifyCourtAvailabilityUpdated(courtId: string) {
   invalidateWeeklyScheduleCache(courtId);
-  realtimeService.toCourt(courtId, "court:availability:updated", { courtId });
-  realtimeService.toPublic("court:availability:updated", { courtId });
-  realtimeService.toCourt(courtId, "court:availability-updated", { courtId });
-  realtimeService.toPublic("court:availability-updated", { courtId });
+  announceCourtAvailability(courtId);
   realtimeService.toCourt(courtId, "inventory:updated", { courtId });
   realtimeService.toPublic("inventory:updated", { courtId });
 }
@@ -51,6 +58,7 @@ export type SlotPayload = {
   date?: string;
   startTime: string;
   endTime: string;
+  courtSurfaceId?: string;
 };
 
 export type DayPayload = {
@@ -69,6 +77,10 @@ export type BookingQuoteInput = {
   services?: ServicePayload[];
   voucherId?: string;
   voucherCode?: string;
+  /** Weekly series: `days` is the first week, repeated on the same weekdays for this many weeks (2-4). */
+  repeatWeeks?: number;
+  /** Weekly series: occurrences the customer chose to leave out (or saw were taken). */
+  skipDates?: string[];
 };
 
 export type BookingCheckoutInput = BookingQuoteInput & {
@@ -77,9 +89,177 @@ export type BookingCheckoutInput = BookingQuoteInput & {
 };
 
 import { calculateBookingPrice } from "../pricing/bookingPricing.service.js";
+import { notifyStockAlerts } from "../inventory/inventory.alerts.js";
+import type { StockAlert } from "../inventory/inventory.stock.js";
+import { holidayRepository } from "../holidays/holiday.repository.js";
+import { piecesTotal, priceBands, priceOrThrow } from "../../shared/utils/courtPricing.js";
+
+/**
+ * Runs a booking write whose services take stock, then tells each partner which products it took to their reorder
+ * level or out (only once the booking has committed; a failed booking tells no one).
+ */
+async function withStockAlerts<T>(run: (alerts: StockAlert[]) => Promise<T>): Promise<T> {
+  const alerts: StockAlert[] = [];
+  const result = await run(alerts);
+  void notifyStockAlerts(alerts);
+  return result;
+}
+
+/**
+ * Every occurrence of a customer's weekly series with whether it can be booked: a slot overlapping a booking or a
+ * rest/maintenance block takes its whole day out, and so does an hour without a price (it cannot be sold). Slots
+ * without a sub-court get the court's first one, as pricing and checkout do, so this matches the checkout's check.
+ */
+async function planRecurring(input: BookingQuoteInput & { repeatWeeks: number }) {
+  assertRepeatTemplate(input.days);
+  const defaultSurfaceId = await bookingRepository.defaultSurfaceId(input.courtId);
+  const templateDays = input.days.map((day) => ({
+    bookingDate: day.bookingDate.slice(0, 10),
+    slots: day.slots.map((slot) => ({
+      startTime: slot.startTime.slice(0, 5),
+      endTime: slot.endTime.slice(0, 5),
+      courtSurfaceId: slot.courtSurfaceId || defaultSurfaceId || undefined
+    }))
+  }));
+  const occurrences = expandWeeklyDays(templateDays, input.repeatWeeks);
+  const flatSlots = occurrences.flatMap((occurrence, occurrenceIndex) => occurrence.slots.map((slot) => ({ ...slot, occurrenceIndex })));
+  const [problems, pricing] = await Promise.all([
+    bookingRepository.slotProblems(prisma, input.courtId, flatSlots),
+    dynamicPricingService.prefetch(input.courtId)
+  ]);
+
+  const statuses = occurrences.map((): OccurrenceStatus => "AVAILABLE");
+  flatSlots.forEach((slot, index) => {
+    const problem = problems[index];
+    if (problem && statuses[slot.occurrenceIndex] === "AVAILABLE") statuses[slot.occurrenceIndex] = problem;
+  });
+  occurrences.forEach((occurrence, index) => {
+    if (statuses[index] !== "AVAILABLE") return;
+    const priced = occurrence.slots.every((slot) => {
+      try {
+        dynamicPricingService.resolveFromPrefetched(pricing, { date: occurrence.bookingDate, startTime: slot.startTime, endTime: slot.endTime });
+        return true;
+      } catch (error) {
+        if (error instanceof ValidationError) return false;
+        throw error;
+      }
+    });
+    if (!priced) statuses[index] = "NO_PRICE";
+  });
+  return { templateDays, occurrences: occurrences.map((occurrence, index) => ({ ...occurrence, status: statuses[index] })) };
+}
+
+function recurrenceSummary(weeks: number, occurrences: Awaited<ReturnType<typeof planRecurring>>["occurrences"], skipDates: string[] = []) {
+  const skip = new Set(skipDates.map((date) => date.slice(0, 10)));
+  return {
+    weeks,
+    occurrences: occurrences.map(({ bookingDate, week, templateIndex, status }) => ({
+      bookingDate,
+      week,
+      templateIndex,
+      status,
+      skipped: skip.has(bookingDate)
+    }))
+  };
+}
+
+const OPEN_SERIES_STATUSES: BookingStatus[] = [BookingStatus.PENDING, BookingStatus.PENDING_PAYMENT, BookingStatus.CONFIRMED, BookingStatus.DEPOSIT_PAID];
+const CANCEL_NOTICE_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * A series still waiting for its QR is not cancelled piecemeal: the QR amount would not go down, so the customer
+ * would pay for the cancelled occurrence and wait for an admin refund of it (payment.repository.applyWebhook keeps
+ * it cancelled). They pay first, or let the QR expire and the whole series is cancelled.
+ */
+function assertSeriesNotAwaitingPayment(bookings: Array<{ bookingStatus: BookingStatus }>) {
+  if (bookings.some((booking) => booking.bookingStatus === BookingStatus.PENDING_PAYMENT)) {
+    throw new ValidationError("Lịch lặp đang chờ thanh toán. Hãy thanh toán xong, hoặc để mã QR hết hạn thì các buổi sẽ tự huỷ.");
+  }
+}
+
+function announceSettlement(settlement: { partnerId: string } | null | undefined) {
+  if (!settlement) return;
+  realtimeService.toPartner(settlement.partnerId, realtimeEvents.settlementUpdated, settlement);
+  realtimeService.toAdmin(realtimeEvents.settlementUpdated, settlement);
+  realtimeService.toPartner(settlement.partnerId, realtimeEvents.walletUpdated, { partnerId: settlement.partnerId });
+  realtimeService.toAdmin(realtimeEvents.walletUpdated, { partnerId: settlement.partnerId });
+}
+
+/**
+ * The customer cancels their own bookings (one, or occurrences of their weekly series), all in one transaction, by
+ * the policies page's rule. Each one paid online and cancelled at least 24 hours ahead keeps its PAID status and
+ * admins are told to refund it (as when the court cancels); otherwise nothing is refunded and the court keeps what was
+ * paid online as a cancellation fee. Each booking moves only from the status it was read with: a payment landing or
+ * the partner acting meanwhile makes the customer reload instead.
+ */
+async function cancelCustomerBookings(
+  bookings: Array<{ id: string; courtId: string; bookingOrderId: string | null; depositAmount: unknown; bookingDate: Date; startTime: Date; bookingStatus: BookingStatus; paymentStatus: PaymentStatus }>,
+  cancelReason?: string
+) {
+  const now = new Date();
+  const results = await prisma.$transaction(async (tx) => {
+    const done = [];
+    for (const booking of bookings) {
+      const refund = customerCancelRefund(bookingStartsAt(booking.bookingDate, booking.startTime), await bookingRepository.onlineCollectedAmount(tx, booking), now);
+      const updated = await bookingRepository.cancelInTx(tx, booking.id, {
+        cancelReason,
+        refundAmount: 0,
+        platformRetainedAmount: 0,
+        paymentStatus: refund > 0 ? booking.paymentStatus : "CANCELLED",
+        expectedStatus: booking.bookingStatus,
+        // Not refunded: what was paid online is the court's cancellation fee.
+        keepPaidAsFee: refund === 0
+      });
+      if (!updated) throw new ConflictError("Đơn vừa được cập nhật ở nơi khác, hãy tải lại trang");
+      if (refund > 0) await enqueueAdminEvent(tx, customerCancelRefundAdminEvent(updated, refund));
+      done.push({ ...updated, refundPendingAmount: refund });
+    }
+    return done;
+  });
+  for (const result of results) {
+    announceSettlement(result.settlement);
+    realtimeService.toBooking(result.id, realtimeEvents.bookingCancelled, { bookingId: result.id });
+    realtimeService.toCourt(result.courtId, realtimeEvents.bookingCancelled, { bookingId: result.id, courtId: result.courtId });
+  }
+  for (const courtId of new Set(results.map((result) => result.courtId))) notifyCourtAvailabilityUpdated(courtId);
+  return results;
+}
 
 export const bookingService = {
+  /** Price of a selection; with `repeatWeeks`, of the occurrences of a weekly series still free and not skipped. */
   async quote(userId: string, input: BookingQuoteInput) {
+    if (!input.repeatWeeks) return this.priceQuote(userId, input);
+    const plan = await planRecurring({ ...input, repeatWeeks: input.repeatWeeks });
+    const recurrence = recurrenceSummary(input.repeatWeeks, plan.occurrences, input.skipDates);
+    const { bookable } = splitAgreedOccurrences(plan.occurrences, input.skipDates ?? []);
+    if (!bookable.length) {
+      const depositPercent = Number((await bookingRepository.courtDepositPercent(input.courtId)) ?? 0);
+      return {
+        court: null,
+        days: [],
+        services: [],
+        courtSubtotal: 0,
+        servicesSubtotal: 0,
+        subtotal: 0,
+        voucherDiscountAmount: 0,
+        totalAmount: 0,
+        depositBase: 0,
+        minimumDepositAmount: 0,
+        remainingAmount: 0,
+        depositPercent,
+        requiresDeposit: depositPercent > 0,
+        currency: "VND" as const,
+        quoteExpiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+        voucherId: null,
+        voucherIssue: null,
+        recurrence
+      };
+    }
+    const quote = await this.priceQuote(userId, { ...input, days: bookable.map((occurrence) => ({ bookingDate: occurrence.bookingDate, slots: occurrence.slots })) });
+    return { ...quote, recurrence };
+  },
+
+  async priceQuote(userId: string, input: BookingQuoteInput) {
     const flatSlots = input.days.flatMap((day) =>
       day.slots.map((s) => ({
         courtId: input.courtId,
@@ -98,7 +278,8 @@ export const bookingService = {
       slots: flatSlots,
       services: input.services,
       voucherId: input.voucherId,
-      voucherCode: input.voucherCode
+      voucherCode: input.voucherCode,
+      userId
     });
 
     const daysMap = new Map<string, any[]>();
@@ -145,7 +326,8 @@ export const bookingService = {
       requiresDeposit: calculated.requiresDeposit,
       currency: "VND" as const,
       quoteExpiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-      voucherId: calculated.voucherId
+      voucherId: calculated.voucherId,
+      voucherIssue: calculated.voucherIssue
     };
   },
 
@@ -154,7 +336,36 @@ export const bookingService = {
       throw new ValidationError("Vui lòng chọn ít nhất một ngày và khung giờ đặt sân");
     }
 
-    const quoteData = await this.quote(userId, input);
+    // Weekly series: the customer saw every occurrence's status and chose what to skip; book exactly the rest.
+    let series: WeeklySeriesInput | undefined;
+    let templateIndexByDate: Map<string, number> | undefined;
+    if (input.repeatWeeks) {
+      if (input.paymentType === "PAY_AT_COURT") {
+        throw new ValidationError("Lịch lặp hàng tuần cần đặt cọc hoặc thanh toán trước qua mã QR");
+      }
+      const plan = await planRecurring({ ...input, repeatWeeks: input.repeatWeeks });
+      const { bookable, changed } = splitAgreedOccurrences(plan.occurrences, input.skipDates ?? []);
+      if (changed.length) {
+        const dates = changed.map((occurrence) => occurrence.bookingDate.split("-").reverse().join("/")).join(", ");
+        throw new ConflictError(`Lịch vừa thay đổi: buổi ngày ${dates} không còn đặt được. Hãy xem lại các buổi rồi đặt lại.`, "RECURRING_SCHEDULE_CHANGED");
+      }
+      if (!bookable.length) throw new ConflictError("Không còn buổi nào để đặt trong lịch lặp", "BOOKING_CONFLICT");
+      const contact = await bookingRepository.customerContact(userId);
+      series = {
+        templates: plan.templateDays.map((day) => seriesTemplateOf(day)),
+        occurrencesRequested: input.repeatWeeks,
+        customerName: contact?.fullName ?? "Khách hàng",
+        customerPhone: contact?.phone ?? ""
+      };
+      templateIndexByDate = new Map(bookable.map((occurrence) => [occurrence.bookingDate, occurrence.templateIndex]));
+      input = { ...input, days: bookable.map((occurrence) => ({ bookingDate: occurrence.bookingDate, slots: occurrence.slots })) };
+    }
+
+    const quoteData = await this.priceQuote(userId, input);
+    // A voucher the customer picked but that no longer applies must not silently vanish from the price.
+    if (quoteData.voucherIssue) {
+      throw new ValidationError(quoteData.voucherIssue.message, { voucher: [quoteData.voucherIssue.code] });
+    }
     const { totalAmount, minimumDepositAmount, depositPercent } = quoteData;
 
     if (!canCreateBookingCheckout({ totalAmount, paymentType: input.paymentType, depositPercent })) {
@@ -169,14 +380,15 @@ export const bookingService = {
 
     const remainingAmount = totalAmount - paymentAmount;
 
-    // Single day booking
-    if (input.days.length === 1) {
+    // Single day booking (a weekly series always goes through an order, even with one occurrence left)
+    if (input.days.length === 1 && !series) {
       const day = input.days[0];
       const dayQuote = quoteData.days[0];
       const bCode = bookingCode();
 
       if (input.paymentType === "PAY_AT_COURT" || paymentAmount === 0) {
-        const result = await bookingRepository.createPayAtCourtCheckout({
+        const result = await withStockAlerts((alerts) => bookingRepository.createPayAtCourtCheckout({
+      alerts,
           bookingCode: bCode,
           userId,
           courtId: input.courtId,
@@ -189,7 +401,7 @@ export const bookingService = {
           totalAmount: quoteData.totalAmount,
           voucherId: quoteData.voucherId ?? undefined,
           note: input.note
-        });
+        }));
 
         if ("conflict" in result && result.conflict) {
           throw new ConflictError("Khung giờ này đã có người đặt.", "BOOKING_CONFLICT");
@@ -220,7 +432,10 @@ export const bookingService = {
         description: `Thanh toan booking ${bCode}`,
         expiresAt
       });
-      const result = await bookingRepository.createCheckout({
+      // Pay-at-court returned above: what is left is an online payment (kept narrowed inside the callback).
+      const onlinePaymentType = input.paymentType;
+      const result = await withStockAlerts((alerts) => bookingRepository.createCheckout({
+      alerts,
         bookingCode: bCode,
         userId,
         courtId: input.courtId,
@@ -232,7 +447,7 @@ export const bookingService = {
         voucherDiscountAmount: quoteData.voucherDiscountAmount,
         totalAmount: quoteData.totalAmount,
         depositAmount: minimumDepositAmount,
-        paymentType: input.paymentType,
+        paymentType: onlinePaymentType,
         paymentAmount,
         voucherId: quoteData.voucherId ?? undefined,
         note: input.note,
@@ -242,7 +457,7 @@ export const bookingService = {
         qrPayload: providerResult.qrPayload,
         paymentReference: ref,
         expiresAt
-      });
+      }));
 
       if ("conflict" in result && result.conflict) {
         throw new ConflictError("Khung giờ này đã có người đặt.", "BOOKING_CONFLICT");
@@ -279,17 +494,19 @@ export const bookingService = {
       const subtotal = dayQuote.courtSubtotal + (index === 0 ? quoteData.servicesSubtotal : 0);
       return { bookingCode: bookingCode(), bookingDate: dayQuote.bookingDate, slots: dayQuote.slots,
         services, courtSubtotal: dayQuote.courtSubtotal, subtotal, voucherDiscountAmount: discount,
-        totalAmount: Math.max(0, subtotal - discount) };
+        totalAmount: Math.max(0, subtotal - discount), templateIndex: templateIndexByDate?.get(dayQuote.bookingDate) };
     });
 
     if (input.paymentType === "PAY_AT_COURT" || paymentAmount === 0) {
-      const result = await bookingRepository.createPayAtCourtOrderCheckout({
+      const result = await withStockAlerts((alerts) => bookingRepository.createPayAtCourtOrderCheckout({
+      alerts,
         userId,
         courtId: input.courtId,
         days: daysData,
+        series,
         voucherId: quoteData.voucherId ?? undefined,
         note: input.note
-      });
+      }));
 
       if ("conflict" in result && result.conflict) {
         throw new ConflictError(`Khung giờ ngày ${result.conflictDate} đã có người đặt.`, "BOOKING_CONFLICT");
@@ -308,6 +525,7 @@ export const bookingService = {
         remainingAmount: quoteData.totalAmount,
         bookingCount: result.bookings!.length,
         isMultiBooking: true,
+        isRecurring: Boolean(series),
         providerConfigured: true
       };
     }
@@ -324,14 +542,18 @@ export const bookingService = {
       description: `Thanh toan booking order ${extOrderId}`,
       expiresAt
     });
-    const result = await bookingRepository.createOrderCheckout({
+    // Pay-at-court returned above: what is left is an online payment (kept narrowed inside the callback).
+    const onlinePaymentType = input.paymentType;
+    const result = await withStockAlerts((alerts) => bookingRepository.createOrderCheckout({
+      alerts,
       userId,
       courtId: input.courtId,
       days: daysData,
+      series,
       subtotal: quoteData.subtotal,
       voucherDiscountAmount: quoteData.voucherDiscountAmount,
       totalAmount: quoteData.totalAmount,
-      paymentType: input.paymentType,
+      paymentType: onlinePaymentType,
       paymentAmount,
       voucherId: quoteData.voucherId ?? undefined,
       note: input.note,
@@ -341,14 +563,13 @@ export const bookingService = {
       qrPayload: providerResult.qrPayload,
       paymentReference: ref,
       expiresAt
-    });
+    }));
 
     if ("conflict" in result && result.conflict) {
       throw new ConflictError(`Khung giờ ngày ${result.conflictDate} đã có người đặt.`, "BOOKING_CONFLICT");
     }
 
     notifyCourtAvailabilityUpdated(input.courtId);
-
     return {
       orderId: result.orderId,
       bookingId: result.bookings![0].id,
@@ -366,6 +587,7 @@ export const bookingService = {
       expiresAt: result.payment!.expiresAt?.toISOString() ?? null,
       bookingCount: result.bookings!.length,
       isMultiBooking: true,
+      isRecurring: Boolean(series),
       providerConfigured: providerResult.providerConfigured
     };
   },
@@ -384,36 +606,17 @@ export const bookingService = {
     const court = await bookingRepository.courtWithPricing(input.courtId);
     if (!court) throw new NotFoundError("San khong ton tai hoac chua duoc duyet");
 
-    const dayType = dayTypeFor(input.bookingDate);
-    const startMin = timeToMinutes(input.startTime);
-    const endMin = timeToMinutes(input.endTime);
-
-    const allPrices = court.prices.map((p) => ({
-      dayType: p.dayType,
-      startMin: timeToMinutes(p.startTime.toISOString().slice(11, 16)),
-      endMin: timeToMinutes(p.endTime.toISOString().slice(11, 16)),
-      price: Number(p.price)
-    }));
-
-    let matchingPrice = allPrices.find(
-      (p) => p.dayType === dayType && p.startMin <= startMin && p.endMin >= endMin
+    // Priced piece by piece like every booking (see coverWithPrices); an hour without a price refuses the booking.
+    const pieces = priceOrThrow(
+      priceBands(court.prices),
+      input.bookingDate,
+      timeToMinutes(input.startTime),
+      timeToMinutes(input.endTime),
+      await holidayRepository.all()
     );
-    if (!matchingPrice) {
-      matchingPrice = allPrices.find(
-        (p) => p.dayType === dayType && p.startMin < endMin && p.endMin > startMin
-      );
-    }
-    if (!matchingPrice) {
-      matchingPrice = allPrices.find((p) => p.dayType === dayType);
-    }
-    if (!matchingPrice && allPrices.length > 0) {
-      matchingPrice = allPrices[0];
-    }
-
-    if (!matchingPrice) throw new ValidationError("Khung giờ này chưa có bảng giá. Vui lòng thiết lập bảng giá cho sân.");
 
     const serviceIds = input.services.map((service) => service.serviceId);
-    const services = serviceIds.length ? await bookingRepository.services(serviceIds) : [];
+    const services = serviceIds.length ? await bookingRepository.services(serviceIds, input.courtId) : [];
     if (services.length !== serviceIds.length) throw new ValidationError("Dich vu khong hop le");
 
     const serviceLines = input.services.map((line) => {
@@ -421,10 +624,11 @@ export const bookingService = {
       return { serviceId: line.serviceId, quantity: line.quantity, price: Number(service.price) };
     });
 
-    const courtTotal = matchingPrice.price * durationHours(input.startTime, input.endTime);
+    const courtTotal = Math.round(piecesTotal(pieces));
     const serviceTotal = serviceLines.reduce((sum, line) => sum + line.price * line.quantity, 0);
 
-    return bookingRepository.createWithServices({
+    return withStockAlerts((alerts) => bookingRepository.createWithServices({
+      alerts,
       bookingCode: bookingCode(),
       userId,
       courtId: input.courtId,
@@ -439,14 +643,27 @@ export const bookingService = {
       depositAmount: 0,
       paymentMethod: input.paymentMethod,
       services: serviceLines
-    });
+    }));
   },
 
   async getForUser(userId: string, bookingId: string) {
     const booking = await bookingRepository.findById(bookingId);
     if (!booking) throw new NotFoundError("Khong tim thay don dat san");
     if (booking.userId !== userId) throw new ForbiddenError();
-    return booking;
+    if (!booking.bookingSeriesId) return booking;
+    // A weekly series lists its occurrences, so each can be cancelled on its own from this page.
+    const seriesBookings = (await bookingRepository.seriesSiblings(booking))
+      .filter((item) => item.userId === userId)
+      .map((item) => ({
+        id: item.id,
+        bookingCode: item.bookingCode,
+        bookingDate: item.bookingDate.toISOString().slice(0, 10),
+        startTime: item.startTime.toISOString().slice(11, 16),
+        endTime: item.endTime.toISOString().slice(11, 16),
+        bookingStatus: item.bookingStatus,
+        paymentStatus: item.paymentStatus
+      }));
+    return { ...booking, seriesBookings };
   },
 
   async listForUser(userId: string, query: { page?: string; limit?: string; status?: string }) {
@@ -468,29 +685,41 @@ export const bookingService = {
     }
 
     const startAt = bookingStartsAt(booking.bookingDate, booking.startTime);
-    const minCancelAt = new Date(startAt.getTime() - 2 * 60 * 60 * 1000);
+    const minCancelAt = new Date(startAt.getTime() - CANCEL_NOTICE_MS);
     if (new Date() > minCancelAt) throw new ValidationError("Chi duoc huy truoc gio bat dau it nhat 2 gio");
 
-    const result = await bookingRepository.cancel(bookingId, {
-      cancelReason,
-      refundAmount: 0,
-      platformRetainedAmount: 0,
-      paymentStatus: "CANCELLED"
-    });
+    if (booking.bookingSeriesId) assertSeriesNotAwaitingPayment([booking]);
+    // By the booking's own id: `bookingId` may be the order id or booking code the detail page was opened with.
+    const [cancelled] = await cancelCustomerBookings([booking], cancelReason);
+    return cancelled;
+  },
 
-    if (result.settlement) {
-      const partnerId = result.settlement.partnerId;
-      realtimeService.toPartner(partnerId, realtimeEvents.settlementUpdated, result.settlement);
-      realtimeService.toAdmin(realtimeEvents.settlementUpdated, result.settlement);
-      realtimeService.toPartner(partnerId, realtimeEvents.walletUpdated, { partnerId });
-      realtimeService.toAdmin(realtimeEvents.walletUpdated, { partnerId });
-    }
+  /**
+   * Cancels every occurrence of the customer's weekly series that can still be cancelled (starting at least 2 hours
+   * from now); `kept` lists the open ones too close to their start. Each is refunded as in `cancel`.
+   */
+  async cancelSeries(userId: string, bookingId: string, cancelReason?: string) {
+    const booking = await bookingRepository.findById(bookingId);
+    if (!booking) throw new NotFoundError("Khong tim thay don dat san");
+    if (booking.userId !== userId) throw new ForbiddenError();
+    if (!booking.bookingSeriesId) throw new ValidationError("Đơn này không thuộc lịch lặp hàng tuần");
 
-    notifyCourtAvailabilityUpdated(booking.courtId);
-    realtimeService.toUser(booking.userId, realtimeEvents.bookingCancelled, { bookingId });
-    realtimeService.toBooking(bookingId, realtimeEvents.bookingCancelled, { bookingId });
+    const siblings = (await bookingRepository.seriesSiblings(booking)).filter(
+      (item) => item.userId === userId && OPEN_SERIES_STATUSES.includes(item.bookingStatus)
+    );
+    assertSeriesNotAwaitingPayment(siblings);
+    const cutoff = Date.now() + CANCEL_NOTICE_MS;
+    const targets = siblings.filter((item) => bookingStartsAt(item.bookingDate, item.startTime).getTime() >= cutoff);
+    const kept = siblings.filter((item) => !targets.includes(item));
+    if (!targets.length) throw new ValidationError("Không còn buổi nào huỷ được: chỉ huỷ được trước giờ chơi ít nhất 2 giờ");
 
-    return result;
+    const cancelled = await cancelCustomerBookings(targets, cancelReason);
+    const day = (value: Date) => value.toISOString().slice(0, 10);
+    return {
+      cancelled: cancelled.map((item) => ({ bookingId: item.id, bookingCode: item.bookingCode, bookingDate: day(item.bookingDate), refundPendingAmount: item.refundPendingAmount })),
+      refundPendingAmount: cancelled.reduce((sum, item) => sum + item.refundPendingAmount, 0),
+      kept: kept.map((item) => ({ bookingId: item.id, bookingCode: item.bookingCode, bookingDate: day(item.bookingDate) }))
+    };
   },
 
   async assertBookingAccess(userId: string, bookingId: string, role?: string) {
@@ -558,7 +787,7 @@ export const bookingService = {
         const timeStr = booking.endTime instanceof Date
           ? booking.endTime.toISOString().slice(11, 16)
           : String(booking.endTime).slice(0, 5);
-        const endDateTime = new Date(`${dateStr}T${timeStr}:00`);
+        const endDateTime = new Date(`${dateStr}T${timeStr}:00+07:00`);
         if (!isNaN(endDateTime.getTime()) && new Date() > endDateTime) {
           isOverdue = true;
         }
@@ -623,9 +852,7 @@ export const bookingService = {
       throw new ValidationError("Không thể thêm dịch vụ vào đơn đã hủy hoặc vắng mặt");
     }
 
-    const result = await cashierService.addServiceToBooking(booking.id, input, userId, { id: userId, role: role ?? "USER" });
-    await checkoutRepository.getOrCreateCheckout(booking.id);
-    return result;
+    return cashierService.addServiceToBooking(booking.id, input, userId, { id: userId, role: role ?? "USER" });
   },
 
   async updateBookingServiceQuantity(
@@ -641,9 +868,7 @@ export const bookingService = {
       throw new ValidationError("Không thể cập nhật dịch vụ của đơn đã hủy hoặc vắng mặt");
     }
 
-    const result = await cashierService.updateBookingServiceQuantity(booking.id, serviceId, quantity, { id: userId, role: role ?? "USER" });
-    await checkoutRepository.getOrCreateCheckout(booking.id);
-    return result;
+    return cashierService.updateBookingServiceQuantity(booking.id, serviceId, quantity, { id: userId, role: role ?? "USER" });
   },
 
   async removeBookingService(
@@ -658,9 +883,7 @@ export const bookingService = {
       throw new ValidationError("Không thể xóa dịch vụ của đơn đã hủy hoặc vắng mặt");
     }
 
-    const result = await cashierService.removeBookingService(booking.id, serviceId, { id: userId, role: role ?? "USER" });
-    await checkoutRepository.getOrCreateCheckout(booking.id);
-    return result;
+    return cashierService.removeBookingService(booking.id, serviceId, { id: userId, role: role ?? "USER" });
   },
 
   async checkoutBooking(userId: string, bookingId: string, role?: string) {

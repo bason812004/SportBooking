@@ -1,6 +1,8 @@
+import { type FormEvent, useState } from "react";
 import { Link } from "react-router-dom";
 import { Mail, MapPin, Phone, Send } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 import { APP_NAME } from "../../lib/constants";
 
 const linkGroups = [
@@ -44,7 +46,19 @@ const linkGroups = [
 
 export function SiteFooter() {
   const { t } = useTranslation("footer");
+  const [newsletterEmail, setNewsletterEmail] = useState("");
   const stats = ["stats.courts", "stats.users", "stats.bookings", "stats.partners"];
+
+  function handleNewsletterSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = newsletterEmail.trim();
+    if (!trimmed || !trimmed.includes("@")) {
+      toast.error("Vui lòng nhập địa chỉ email hợp lệ.");
+      return;
+    }
+    toast.success("Cảm ơn bạn đã đăng ký nhận tin khuyến mãi!");
+    setNewsletterEmail("");
+  }
 
   return (
     <footer id="contact" className="border-t border-slate-200 bg-[#07130f] text-white">
@@ -104,12 +118,19 @@ export function SiteFooter() {
           </div>
         </div>
 
-        <form className="mt-10 max-w-2xl rounded-[1.5rem] border border-white/10 bg-white/5 p-5">
+        <form onSubmit={handleNewsletterSubmit} className="mt-10 max-w-2xl rounded-[1.5rem] border border-white/10 bg-white/5 p-5">
           <h3 className="font-black">{t("newsletter.title")}</h3>
           <p className="mt-2 text-sm text-slate-300">{t("newsletter.description")}</p>
           <div className="mt-4 flex rounded-2xl bg-white p-1">
-            <input aria-label={t("newsletter.placeholder")} className="min-w-0 flex-1 rounded-2xl px-3 text-sm font-semibold text-slate-950 outline-none" placeholder={t("newsletter.placeholder")} />
-            <button className="inline-flex items-center gap-2 rounded-xl bg-lime-300 px-4 py-3 text-sm font-black text-slate-950">
+            <input
+              type="email"
+              value={newsletterEmail}
+              onChange={(e) => setNewsletterEmail(e.target.value)}
+              aria-label={t("newsletter.placeholder")}
+              className="min-w-0 flex-1 rounded-2xl px-3 text-sm font-semibold text-slate-950 outline-none"
+              placeholder={t("newsletter.placeholder")}
+            />
+            <button type="submit" className="inline-flex items-center gap-2 rounded-xl bg-lime-300 px-4 py-3 text-sm font-black text-slate-950">
               <Send className="h-4 w-4" aria-hidden="true" />
               {t("newsletter.button")}
             </button>

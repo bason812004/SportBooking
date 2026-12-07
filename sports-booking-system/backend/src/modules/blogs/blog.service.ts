@@ -1,5 +1,6 @@
-import { NotFoundError } from "../../shared/errors/AppError.js";
-import { blogRepository } from "./blog.repository.js";
+import { NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
+import { savedBlogStatus, submittableBlogStatuses, type BlogStatus } from "./blog.calculations.js";
+import { blogRepository, type BlogListSort } from "./blog.repository.js";
 
 type BlogBody = {
   title: string;
@@ -8,12 +9,16 @@ type BlogBody = {
   coverImageUrl?: string | null;
   visibility: "PUBLIC" | "PRIVATE";
   allowComments?: boolean;
+  submit?: boolean;
 };
+
+/** What a save does when the request does not say: users submit right away, partners keep a draft first. */
+export type BlogSaveDefaults = { submit: boolean };
 
 function slugify(value: string) {
   const base = value
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[̀-ͯ]/g, "")
     .replace(/đ/g, "d")
     .replace(/Đ/g, "d")
     .toLowerCase()
@@ -26,17 +31,28 @@ function slugFor(title: string, suffix?: string) {
   return `${slugify(title)}-${suffix ?? Math.random().toString(36).slice(2, 8)}`;
 }
 
+function writeFields(body: BlogBody) {
+  return {
+    title: body.title,
+    excerpt: body.excerpt || null,
+    content: body.content,
+    coverImageUrl: body.coverImageUrl || null,
+    visibility: body.visibility,
+    allowComments: body.allowComments ?? true
+  };
+}
+
+/** One lifecycle for every author's posts; used by /blogs/me (users) and /partner/blogs (partners). */
 export const blogService = {
-  list(query?: { search?: unknown }) {
-    const search = typeof query?.search === "string" ? query.search.trim().slice(0, 160) : undefined;
-    return blogRepository.listPublished(search || undefined);
+  list(query: { search?: string; sort?: BlogListSort; page?: number; limit?: number } = {}) {
+    return blogRepository.listPublished({ ...query, search: query.search || undefined });
   },
 
   async detail(slug: string) {
-    await blogRepository.incrementViewCount(slug);
     const [post] = await blogRepository.findPublishedBySlug(slug);
-    if (!post) throw new NotFoundError("Khong tim thay bai viet");
-    return post;
+    if (!post) throw new NotFoundError("Không tìm thấy bài viết");
+    void blogRepository.incrementViewCount(slug).catch(() => {});
+    return { ...post, viewCount: (post.viewCount ?? 0) + 1 };
   },
 
   listMine(userId: string) {
@@ -45,51 +61,48 @@ export const blogService = {
 
   async detailMine(id: string, userId: string) {
     const [post] = await blogRepository.findMineById(id, userId);
-    if (!post) throw new NotFoundError("Khong tim thay bai viet cua ban");
+    if (!post) throw new NotFoundError("Không tìm thấy bài viết của bạn");
     return post;
   },
 
-  async createMine(userId: string, body: BlogBody) {
-    const [post] = await blogRepository.createMine(userId, {
-      ...body,
-      slug: slugFor(body.title),
-      excerpt: body.excerpt || null,
-      coverImageUrl: body.coverImageUrl || null,
-      allowComments: body.allowComments ?? true
-    });
-    if (!post) throw new NotFoundError("Khong the tao bai viet");
-
-    // The database trigger enqueues the admin notice in the same transaction.
-
+  async createMine(userId: string, body: BlogBody, defaults: BlogSaveDefaults) {
+    const status = savedBlogStatus(null, body.visibility, body.submit ?? defaults.submit);
+    const [post] = await blogRepository.createMine(userId, { ...writeFields(body), slug: slugFor(body.title) }, status);
+    if (!post) throw new NotFoundError("Không thể tạo bài viết");
+    // Submitting (PENDING) makes the database trigger queue the admin notice in the same statement.
     return post;
   },
 
-  async updateMine(id: string, userId: string, body: BlogBody) {
-    await this.detailMine(id, userId);
-    const [post] = await blogRepository.updateMine(id, userId, {
-      ...body,
-      slug: slugFor(body.title),
-      excerpt: body.excerpt || null,
-      coverImageUrl: body.coverImageUrl || null,
-      allowComments: body.allowComments ?? true
-    });
-    if (!post) throw new NotFoundError("Khong the cap nhat bai viet");
-
-    // The database trigger enqueues the admin notice in the same transaction.
-
+  /** Any of the author's posts can be edited; a non-draft edit goes back to review (see savedBlogStatus). */
+  async updateMine(id: string, userId: string, body: BlogBody, defaults: BlogSaveDefaults) {
+    const current = await this.detailMine(id, userId);
+    const status = savedBlogStatus(current.status as BlogStatus, body.visibility, body.submit ?? defaults.submit);
+    const [post] = await blogRepository.updateMine(id, userId, writeFields(body), status);
+    if (!post) throw new NotFoundError("Không thể cập nhật bài viết");
     return post;
+  },
+
+  /** Sends a draft, or a rejected post, (back) for review as it is. */
+  async submitMine(id: string, userId: string) {
+    const current = await this.detailMine(id, userId);
+    const from = current.status as BlogStatus;
+    if (!submittableBlogStatuses.includes(from)) throw new ValidationError("Chỉ gửi duyệt được bài nháp hoặc bài bị từ chối");
+    const to = savedBlogStatus(from, current.visibility as "PUBLIC" | "PRIVATE", true);
+    if (!(await blogRepository.setMineStatus(id, userId, from, to))) throw new ValidationError("Bài viết vừa thay đổi, vui lòng tải lại");
+    return this.detailMine(id, userId);
   },
 
   async updateMineComments(id: string, userId: string, allowComments: boolean) {
     await this.detailMine(id, userId);
     const [post] = await blogRepository.updateMineComments(id, userId, allowComments);
-    if (!post) throw new NotFoundError("Khong the cap nhat binh luan");
+    if (!post) throw new NotFoundError("Không thể cập nhật bình luận");
     return post;
   },
 
+  /** Authors may delete their own post in any status; its comments and likes go with it. */
   async deleteMine(id: string, userId: string) {
     const count = await blogRepository.deleteMine(id, userId);
-    if (!count) throw new NotFoundError("Khong tim thay bai viet cua ban");
+    if (!count) throw new NotFoundError("Không tìm thấy bài viết của bạn");
     return { deleted: true };
   }
 };

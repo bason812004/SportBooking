@@ -3,6 +3,7 @@ import { CalendarDays, MapPin, Trophy, UsersRound } from "lucide-react";
 import { Link } from "react-router-dom";
 import { EmptyState, ErrorState } from "../../components/common/States";
 import { useTournaments } from "../../features/content/hooks/useContent";
+import { courtArea } from "../../lib/format";
 
 const currency = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
 const dateFormat = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
@@ -47,7 +48,7 @@ export function TournamentsPage() {
               </div>
               <h1 className="mt-5 text-4xl font-black tracking-tight md:text-5xl">Tham gia giải đấu tại các sân đối tác</h1>
               <p className="mt-4 max-w-2xl text-emerald-50/80">
-                Dữ liệu lấy từ bảng tournaments, hiển thị các giải đang mở đăng ký hoặc đã được duyệt.
+                Khám phá và đăng ký tham gia các giải đấu phong trào đang mở tại các sân đối tác.
               </p>
             </div>
             <div className="rounded-3xl bg-white/10 p-5 text-center">
@@ -59,12 +60,13 @@ export function TournamentsPage() {
 
         {!tournaments.data?.length ? (
           <div className="mt-8">
-            <EmptyState title="Chưa có giải đấu đang mở. Hãy kiểm tra status OPEN hoặc APPROVED trong DB." />
+            <EmptyState title="Hiện chưa có giải đấu nào đang mở đăng ký." />
           </div>
         ) : (
           <div className="mt-8 grid gap-5 lg:grid-cols-2">
             {tournaments.data.map((tournament, index) => {
-              const percent = Math.round((tournament.currentParticipants / tournament.maxParticipants) * 100);
+              const percent = tournament.maxParticipants > 0 ? Math.round((tournament.currentParticipants / tournament.maxParticipants) * 100) : 0;
+              const coverImage = tournament.coverImageUrl ?? tournament.court?.imageUrl ?? null;
               return (
                 <motion.article
                   key={tournament.id}
@@ -75,9 +77,9 @@ export function TournamentsPage() {
                 >
                   <div className="grid md:grid-cols-[220px_1fr]">
                     <div className="h-56 bg-emerald-100 md:h-full">
-                      {(tournament.coverImageUrl ?? tournament.court.imageUrl) ? (
+                      {coverImage ? (
                         <img
-                          src={tournament.coverImageUrl ?? tournament.court.imageUrl ?? ""}
+                          src={coverImage}
                           alt={tournament.title}
                           className="h-full w-full object-cover"
                           loading="lazy"
@@ -106,7 +108,7 @@ export function TournamentsPage() {
                         </p>
                         <p className="flex items-center gap-2">
                           <MapPin className="h-4 w-4 text-emerald-700" />
-                          {tournament.court.district}, {tournament.court.city}
+                          {tournament.court ? courtArea(tournament.court) : "Đang cập nhật"}
                         </p>
                         <p className="flex items-center gap-2">
                           <UsersRound className="h-4 w-4 text-emerald-700" />

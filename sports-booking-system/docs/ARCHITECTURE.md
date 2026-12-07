@@ -27,4 +27,4 @@ Supabase PostgreSQL is the source of truth. The SQL script creates enum types, c
 - Role checks in backend middleware.
 - Partner ownership checked in partner service.
 - Public court listing only returns approved active courts.
-- Uploads use memory storage and Supabase Storage; no local image persistence.
+- Uploads use memory storage and Cloudinary (`shared/services/cloudinary.service.ts`); no local image persistence.

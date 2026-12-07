@@ -24,7 +24,7 @@ function dayTypeText(value: string) {
 
 export function PricingSection({ prices }: { prices: CourtPrice[] }) {
   return (
-    <DetailSection title="Bảng giá" description="Bảng giá đang lấy trực tiếp từ cấu hình giá của sân trong cơ sở dữ liệu.">
+    <DetailSection title="Bảng giá" description="Mức giá thuê sân theo khung giờ ngày thường, cuối tuần và ngày lễ.">
       {prices.length ? (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {prices.map((row) => (

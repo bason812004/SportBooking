@@ -3,8 +3,11 @@ import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { LayoutGrid, Lock, LockOpen, LogIn, LogOut, PhoneCall, User } from "lucide-react";
 import { Overlay } from "../../../components/common/Overlay";
+import { ReasonModal } from "../../../components/common/ReasonModal";
+import { useBalanceDueRedirect } from "../../cashier/hooks/useBalanceDueRedirect";
 import { Button } from "../../../components/ui/Button";
 import { Input } from "../../../components/ui/Input";
+import { bookingStatusBadge, formatCurrency } from "../../../lib/format";
 import { recipientApi } from "../api/recipientApi";
 import type { WeeklyScheduleSlot } from "../../../types/api";
 
@@ -17,16 +20,15 @@ const bookingActionLabel: Record<BookingAction, string> = {
   "no-show": "Khách không đến"
 };
 
+// A guest already checked in can only be finished; finishing needs the bill paid (otherwise the cashier opens).
 const bookingActionsForStatus = (status: string): BookingAction[] =>
-  status === "PENDING" ? ["confirm", "reject"] : status === "CONFIRMED" ? ["complete", "no-show", "reject"] : [];
-
-const bookingStatusMeta: Record<string, { label: string; className: string }> = {
-  PENDING: { label: "Chờ xác nhận", className: "bg-amber-100 text-amber-700" },
-  CONFIRMED: { label: "Đã xác nhận", className: "bg-blue-100 text-blue-700" },
-  COMPLETED: { label: "Hoàn thành", className: "bg-emerald-100 text-emerald-700" },
-  CANCELLED: { label: "Đã huỷ", className: "bg-rose-100 text-rose-700" },
-  NO_SHOW: { label: "Không đến", className: "bg-rose-100 text-rose-700" }
-};
+  status === "PENDING"
+    ? ["confirm", "reject"]
+    : status === "CONFIRMED" || status === "DEPOSIT_PAID"
+      ? ["complete", "no-show", "reject"]
+      : status === "IN_PROGRESS" || status === "CHECKOUT_PENDING"
+        ? ["complete"]
+        : [];
 
 function minutesBetween(startTime: string, endTime: string) {
   const [startHours, startMinutes] = startTime.split(":").map(Number);
@@ -48,35 +50,43 @@ export function SlotManageModal({
   onChanged: () => void;
 }) {
   const [reason, setReason] = useState("");
+  const [rejecting, setRejecting] = useState(false);
+  const openCashierIfOwed = useBalanceDueRedirect("/recipient/cashier");
 
   const onSuccess = (message: string) => {
     toast.success(message);
     onChanged();
     onClose();
   };
-  const onError = (fallback: string) => (error: any) => toast.error(error.message || fallback);
+  // Finishing a booking that still owes money opens the cashier on it instead.
+  const onError = (fallback: string) => (error: any) => {
+    if (slot.bookingId && openCashierIfOwed(error, slot.bookingId)) return;
+    toast.error(error.message || fallback);
+  };
 
   const statusMutation = useMutation({
-    mutationFn: (action: BookingAction) => {
+    mutationFn: ({ action, reason: cancelReason }: { action: BookingAction; reason?: string }) => {
       const id = slot.bookingId!;
       if (action === "confirm") return recipientApi.confirmBooking(id);
-      if (action === "reject") return recipientApi.rejectBooking(id);
+      if (action === "reject") return recipientApi.rejectBooking(id, cancelReason ?? "");
       if (action === "complete") return recipientApi.completeBooking(id);
       return recipientApi.noShowBooking(id);
     },
-    onSuccess: () => onSuccess("Đã cập nhật đơn đặt sân"),
+    onSuccess: (_data, variables) => onSuccess(variables.action === "reject" ? "Đã huỷ đơn và báo lý do cho khách" : "Đã cập nhật đơn đặt sân"),
     onError: onError("Có lỗi xảy ra")
   });
 
   const checkInMutation = useMutation({
     mutationFn: () => recipientApi.checkInBooking(slot.bookingId!),
-    onSuccess: () => onSuccess("Đã check-in"),
+    // Early check-in follows the court's policy; the extra amount is collected at checkout.
+    onSuccess: (result) =>
+      onSuccess(result.extraChargeAmount ? `Đã check-in sớm — cần thu thêm ${formatCurrency(result.extraChargeAmount)} ở Thu ngân` : "Đã check-in, khách bắt đầu chơi"),
     onError: onError("Không thể check-in")
   });
 
   const checkOutMutation = useMutation({
     mutationFn: () => recipientApi.earlyCheckOutBooking(slot.bookingId!),
-    onSuccess: () => onSuccess("Đã check-out"),
+    onSuccess: () => onSuccess("Đã check-out, đơn hoàn thành"),
     onError: onError("Không thể check-out")
   });
 
@@ -139,12 +149,8 @@ export function SlotManageModal({
               </div>
             </div>
             {slot.bookingStatus ? (
-              <span
-                className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                  bookingStatusMeta[slot.bookingStatus]?.className ?? "bg-slate-100 text-slate-600"
-                }`}
-              >
-                {bookingStatusMeta[slot.bookingStatus]?.label ?? slot.bookingStatus}
+              <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${bookingStatusBadge(slot.bookingStatus).tone}`}>
+                {bookingStatusBadge(slot.bookingStatus).label}
               </span>
             ) : null}
           </div>
@@ -172,7 +178,7 @@ export function SlotManageModal({
                     key={action}
                     variant={action === "reject" || action === "no-show" ? "danger" : "secondary"}
                     disabled={pending}
-                    onClick={() => statusMutation.mutate(action)}
+                    onClick={() => (action === "reject" ? setRejecting(true) : statusMutation.mutate({ action }))}
                   >
                     {bookingActionLabel[action]}
                   </Button>
@@ -187,10 +193,16 @@ export function SlotManageModal({
             <p className="text-[11px] font-black uppercase tracking-wide text-slate-500">Lý do khoá</p>
             <p className="mt-1 text-sm text-slate-700">{slot.blockReason || "Không có ghi chú"}</p>
           </div>
-          <Button className="w-full" disabled={pending} onClick={() => unlockMutation.mutate()}>
-            <LockOpen className="h-4 w-4" />
-            Mở khoá khung giờ
-          </Button>
+          {slot.blockedBy === "RECIPIENT" ? (
+            <Button className="w-full" disabled={pending} onClick={() => unlockMutation.mutate()}>
+              <LockOpen className="h-4 w-4" />
+              Mở khoá khung giờ
+            </Button>
+          ) : (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-800">
+              Đối tác đã khoá khung giờ này, chỉ đối tác mới gỡ được.
+            </p>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
@@ -203,6 +215,18 @@ export function SlotManageModal({
           </Button>
         </div>
       )}
+      <ReasonModal
+        open={rejecting}
+        required
+        title="Huỷ đơn đặt sân?"
+        description="Đơn bị huỷ và áp dụng chính sách hoàn tiền. Khách nhận thông báo kèm lý do bạn nhập."
+        label="Lý do huỷ (gửi cho khách)"
+        placeholder="Ví dụ: sân bảo trì đột xuất, xin lỗi vì sự bất tiện"
+        confirmLabel="Huỷ đơn"
+        pending={statusMutation.isPending}
+        onClose={() => setRejecting(false)}
+        onConfirm={(cancelReason) => statusMutation.mutate({ action: "reject", reason: cancelReason })}
+      />
     </Overlay>
   );
 }

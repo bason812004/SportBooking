@@ -5,7 +5,7 @@ export function ReviewAnalytics({ breakdown = [] }: { breakdown?: Court["ratingB
   const rows = [5, 4, 3, 2, 1].map((rating) => breakdown?.find((item) => item.rating === rating) ?? { rating, count: 0, percent: 0 });
 
   return (
-    <DetailSection title="Phân tích review">
+    <DetailSection title="Tổng quan đánh giá">
       <div className="space-y-3">
         {rows.map((row) => (
           <div key={row.rating} className="grid grid-cols-[64px_1fr_88px] items-center gap-3">
