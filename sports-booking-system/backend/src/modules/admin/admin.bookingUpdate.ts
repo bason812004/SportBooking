@@ -30,17 +30,17 @@ export function adminBookingChanges(current: { bookingStatus: string; paymentSta
 
   if (changes.bookingStatus !== undefined) {
     if (FINAL_BOOKING_STATUSES.includes(current.bookingStatus)) {
-      throw new ValidationError("Don da ket thuc, khong the doi trang thai don");
+      throw new ValidationError("Đơn đã kết thúc, không thể đổi trạng thái đơn");
     }
     if (!ADMIN_BOOKING_STATUS_TARGETS.includes(changes.bookingStatus)) {
-      throw new ValidationError("Admin khong the chuyen don sang trang thai nay");
+      throw new ValidationError("Quản trị viên không thể chuyển đơn sang trạng thái này");
     }
   }
   if (changes.paymentStatus !== undefined && !ADMIN_PAYMENT_STATUS_TARGETS.includes(changes.paymentStatus)) {
-    throw new ValidationError("Admin khong the chuyen thanh toan sang trang thai nay");
+    throw new ValidationError("Quản trị viên không thể chuyển thanh toán sang trạng thái này");
   }
   if (!EDITABLE_FIELDS.some((field) => changes[field] !== undefined)) {
-    throw new ValidationError("Khong co thay doi nao de luu");
+    throw new ValidationError("Không có thay đổi nào để lưu");
   }
   return changes;
 }

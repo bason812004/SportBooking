@@ -36,6 +36,17 @@ export type CourtTimeChargePolicy = {
   extensionPricePercent: number;
 };
 
+export type PartnerTournamentRegistration = {
+  id: string;
+  tournamentId: string;
+  teamName: string | null;
+  contactPhone: string;
+  note: string | null;
+  status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+  createdAt: string;
+  user: { id: string; fullName: string; email: string | null; phone: string | null };
+};
+
 export type PartnerCourtSurface = {
   id: string;
   courtId: string;
@@ -64,6 +75,8 @@ export type PartnerCourtRegistrationInput = {
   sports: Array<{
     categoryId: string;
     surfaces: Array<{ name: string; surface?: string | null; size?: string | null }>;
+    /** Expected prices: saved as the court's price rows so the admin sees them before approving. */
+    prices?: Array<{ dayType: "WEEKDAY" | "WEEKEND" | "HOLIDAY"; startTime: string; endTime: string; price: number }>;
   }>;
 };
 
@@ -265,18 +278,6 @@ export const partnerApi = {
     const { data } = await api.delete<ApiResponse<unknown>>(`/partner/prices/${id}`);
     return data.data;
   },
-  async addService(courtId: string, payload: Record<string, unknown>) {
-    const { data } = await api.post<ApiResponse<unknown>>(`/partner/courts/${courtId}/services`, payload);
-    return data.data;
-  },
-  async updateService(id: string, payload: Record<string, unknown>) {
-    const { data } = await api.put<ApiResponse<unknown>>(`/partner/services/${id}`, payload);
-    return data.data;
-  },
-  async deleteService(id: string) {
-    const { data } = await api.delete<ApiResponse<unknown>>(`/partner/services/${id}`);
-    return data.data;
-  },
   async bookings(params: Record<string, string | number | undefined> = {}) {
     const cleanParams = Object.fromEntries(
       Object.entries(params).filter(([, value]) => value !== "" && value !== undefined)
@@ -463,8 +464,17 @@ export const partnerApi = {
     const { data } = await api.put<ApiResponse<PartnerTournament>>(`/partner/tournaments/${id}`, payload);
     return data.data;
   },
-  async deleteTournament(id: string) {
-    const { data } = await api.delete<ApiResponse<{ id: string }>>(`/partner/tournaments/${id}`);
+  /** "Huỷ giải": the tournament stays on record as cancelled and the registrants are told. */
+  async cancelTournament(id: string) {
+    const { data } = await api.delete<ApiResponse<{ id: string; status: string; notified?: number }>>(`/partner/tournaments/${id}`);
+    return data.data;
+  },
+  async tournamentRegistrations(id: string) {
+    const { data } = await api.get<ApiResponse<PartnerTournamentRegistration[]>>(`/partner/tournaments/${id}/registrations`);
+    return data.data;
+  },
+  async decideTournamentRegistration(registrationId: string, decision: "approve" | "reject") {
+    const { data } = await api.put<ApiResponse<{ id: string; status: string }>>(`/partner/tournaments/registrations/${registrationId}/${decision}`);
     return data.data;
   },
   async listRecipients() {

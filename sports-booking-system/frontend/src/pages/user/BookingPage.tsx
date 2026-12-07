@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ChevronLeft, Clock3, Loader2, MapPin, Star, Tag } from "lucide-react";
 import { EmptyState, ErrorState, LoadingState } from "../../components/common/States";
@@ -9,8 +10,13 @@ import { useLanguage } from "../../lib/i18n";
 import { useAuth } from "../../features/auth/hooks/useAuth";
 import { courtAddress, formatCurrency, timeText } from "../../lib/format";
 import { usePrefetchAdjacentWeeks, useWeeklySchedule } from "../../features/bookings/hooks/useBookingSchedule";
-import { bookingApi, type BookingCheckoutPayload, type BookingCheckoutResult } from "../../features/bookings/api/bookingApi";
-import { BookingSummary, WeeklyCalendarSection, startOfWeek, formatYmd } from "../../features/bookings/components/BookingCalendar";
+import {
+  bookingApi,
+  type BookingCheckoutPayload,
+  type BookingCheckoutResult,
+  type BookingDayPayload
+} from "../../features/bookings/api/bookingApi";
+import { BookingSummary, RecurringOccurrences, WeeklyCalendarSection, formatYmd } from "../../features/bookings/components/BookingCalendar";
 import type { WeeklyScheduleSlot, WeeklyScheduleVoucher } from "../../types/api";
 import { getSocket } from "../../lib/socket";
 import { useBookingContext } from "../../context/BookingContext";
@@ -53,6 +59,8 @@ export function BookingPage() {
     setPaymentType,
     setAgreedToPolicies,
     setNote: ctxSetNote,
+    setRepeatWeeks,
+    setSkipDates,
     subtotal: contextSubtotal,
     finalTotal: contextFinalTotal,
     weekGroups
@@ -66,8 +74,11 @@ export function BookingPage() {
     voucherInput,
     paymentType,
     agreedToPolicies,
-    note
+    note,
+    repeatWeeks,
+    skipDates
   } = bookingState;
+  const { t } = useTranslation("booking");
 
   // ── Sync calendar week state with global context ───────────────────────────
   const weekStartDate = bookingState.weekStart;
@@ -221,40 +232,82 @@ export function BookingPage() {
     };
   }, [courtId, queryClient, token]);
 
+  // ── Selection as the API's days (date order) ────────────────────
+  const days = useMemo<BookingDayPayload[]>(() => {
+    const sorted = [...selectedSlots].sort((a, b) => {
+      const dc = a.date.localeCompare(b.date);
+      return dc !== 0 ? dc : a.startTime.localeCompare(b.startTime);
+    });
+    const daysMap = new Map<string, Array<{ startTime: string; endTime: string; courtSurfaceId?: string }>>();
+    for (const s of sorted) {
+      const list = daysMap.get(s.date) ?? [];
+      list.push({
+        startTime: s.startTime.slice(0, 5),
+        endTime: s.endTime.slice(0, 5),
+        courtSurfaceId: s.courtSurfaceId || undefined
+      });
+      daysMap.set(s.date, list);
+    }
+    return Array.from(daysMap.entries()).map(([bookingDate, slots]) => ({ bookingDate, slots }));
+  }, [selectedSlots]);
+
+  const servicesPayload = useMemo(
+    () => Array.from(selectedServices.values()).map((item) => ({ serviceId: item.service.id, quantity: item.quantity })),
+    [selectedServices]
+  );
+
+  // ── Weekly series ───────────────────────────────────────────────
+  // The picked days are the first week: they must fall within 7 days in a row (the backend checks it too).
+  const repeatDisabledReason = useMemo(() => {
+    if (days.length === 0) return t("recurring.needSlots");
+    const first = new Date(`${days[0].bookingDate}T00:00:00Z`).getTime();
+    const last = new Date(`${days[days.length - 1].bookingDate}T00:00:00Z`).getTime();
+    return (last - first) / 86_400_000 > 6 ? t("recurring.needOneWeek") : null;
+  }, [days, t]);
+  const repeating = repeatWeeks !== null && !repeatDisabledReason;
+  const requiresDeposit = Boolean(court.data?.depositPercent && court.data.depositPercent > 0);
+
+  useEffect(() => {
+    if (repeatWeeks !== null && repeatDisabledReason) setRepeatWeeks(null);
+  }, [repeatWeeks, repeatDisabledReason, setRepeatWeeks]);
+
+  // A weekly series is paid upfront by QR: paying at the court is not offered.
+  useEffect(() => {
+    if (repeating && paymentType === "PAY_AT_COURT") setPaymentType(requiresDeposit ? "DEPOSIT" : "FULL_PAYMENT");
+  }, [repeating, paymentType, requiresDeposit, setPaymentType]);
+
+  const seriesQuoteKey = ["booking-quote", courtId, days, servicesPayload, appliedVoucher?.code ?? null, repeatWeeks, skipDates] as const;
+  const seriesQuote = useQuery({
+    queryKey: seriesQuoteKey,
+    queryFn: () =>
+      bookingApi.quote({
+        courtId: courtId!,
+        days,
+        services: servicesPayload,
+        voucherCode: appliedVoucher?.code,
+        repeatWeeks: repeatWeeks!,
+        skipDates
+      }),
+    enabled: Boolean(courtId) && repeating,
+    placeholderData: keepPreviousData,
+    retry: false
+  });
+  const occurrences = repeating ? seriesQuote.data?.recurrence?.occurrences ?? [] : [];
+  const bookableCount = occurrences.filter((item) => item.status === "AVAILABLE" && !skipDates.includes(item.bookingDate)).length;
+  const templateLabels = useMemo(
+    () => days.map((day) => day.slots.map((slot) => `${slot.startTime}–${slot.endTime}`).join(", ")),
+    [days]
+  );
+
+  function toggleSkipDate(date: string) {
+    setSkipDates(skipDates.includes(date) ? skipDates.filter((item) => item !== date) : [...skipDates, date]);
+  }
+
   // ── Checkout ───────────────────────────────────────────────────
-  const checkout = useMutation<BookingCheckoutResult, Error>({
+  const checkout = useMutation<BookingCheckoutResult, Error & { code?: string }>({
     mutationFn: async () => {
       if (!courtId) throw new Error("Không tìm thấy sân.");
       if (selectedSlots.length === 0) throw new Error("Vui lòng chọn ít nhất một khung giờ.");
-
-      const sorted = [...selectedSlots].sort((a, b) => {
-        const dc = a.date.localeCompare(b.date);
-        return dc !== 0 ? dc : a.startTime.localeCompare(b.startTime);
-      });
-
-      const daysMap = new Map<string, Array<{ startTime: string; endTime: string; courtSurfaceId?: string }>>();
-      for (const s of sorted) {
-        const dateStr = s.date;
-        const list = daysMap.get(dateStr) ?? [];
-        const start = s.startTime.length > 5 ? s.startTime.slice(0, 5) : s.startTime;
-        const end = s.endTime.length > 5 ? s.endTime.slice(0, 5) : s.endTime;
-        list.push({
-          startTime: start,
-          endTime: end,
-          courtSurfaceId: s.courtSurfaceId || undefined
-        });
-        daysMap.set(dateStr, list);
-      }
-
-      const days = Array.from(daysMap.entries()).map(([bookingDate, slots]) => ({
-        bookingDate,
-        slots
-      }));
-
-      const servicesPayload = Array.from(selectedServices.values()).map((item) => ({
-        serviceId: item.service.id,
-        quantity: item.quantity
-      }));
 
       const payload: BookingCheckoutPayload = {
         courtId,
@@ -264,17 +317,30 @@ export function BookingPage() {
         voucherCode: appliedVoucher?.code,
         note: note || undefined
       };
+      if (repeating) {
+        // Occurrences seen as taken are left out with the ones the customer unticked.
+        const unavailable = occurrences.filter((item) => item.status !== "AVAILABLE").map((item) => item.bookingDate);
+        payload.repeatWeeks = repeatWeeks!;
+        payload.skipDates = [...new Set([...skipDates, ...unavailable])];
+      }
 
       return bookingApi.checkout(payload);
     },
     onSuccess: (result) => {
       toast.success(`Đặt sân thành công. Tổng: ${formatCurrency(result.totalAmount)}.`);
       clearSlots(); // Clear global context after successful booking
-      if (result.paymentId) navigate(`/payment/${result.paymentId}`);
+      if (result.paymentId) navigate(`/payment/${result.paymentId}`, { state: { bookings: result.bookings ?? [], isRecurring: Boolean(result.isRecurring) } });
       else if (result.bookingId) navigate(`/user/bookings/${result.bookingId}`);
       else navigate("/user/bookings");
     },
-    onError: (error) => toast.error(error.message || "Không thể tạo đơn đặt sân.")
+    onError: (error) => {
+      if (error.code === "RECURRING_SCHEDULE_CHANGED") {
+        toast.error(error.message || t("recurring.scheduleChanged"));
+        void seriesQuote.refetch();
+        return;
+      }
+      toast.error(error.message || "Không thể tạo đơn đặt sân.");
+    }
   });
 
   function clearSelection() {
@@ -363,7 +429,7 @@ export function BookingPage() {
       onRemoveSlot={removeSlot}
       paymentType={paymentType}
       onChangePaymentType={setPaymentType}
-      requiresDeposit={Boolean(c.depositPercent && c.depositPercent > 0)}
+      requiresDeposit={requiresDeposit}
       depositPercent={c.depositPercent ?? 0}
       agreedToPolicies={agreedToPolicies}
       onToggleAgreed={setAgreedToPolicies}
@@ -373,6 +439,21 @@ export function BookingPage() {
       availableVouchers={response.availableVouchers}
       highestDemandSlot={highestDemandSlot}
       servicesSubtotal={servicesSubtotal}
+      recurring={repeating ? { quote: seriesQuote.data, bookableCount, ready: seriesQuote.isSuccess && !seriesQuote.isFetching } : null}
+      recurringPanel={
+        <RecurringOccurrences
+          repeatWeeks={repeating ? repeatWeeks : null}
+          onChangeRepeatWeeks={setRepeatWeeks}
+          disabledReason={repeatDisabledReason}
+          occurrences={occurrences}
+          templateLabels={templateLabels}
+          skipDates={skipDates}
+          onToggleSkip={toggleSkipDate}
+          loading={seriesQuote.isFetching}
+          error={seriesQuote.isError ? seriesQuote.error.message : null}
+          language={language}
+        />
+      }
     />
   ) : null;
 

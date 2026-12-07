@@ -9,5 +9,8 @@ export const userController = {
   bookingDetail: asyncHandler(async (req, res) => sendSuccess(res, await userService.bookingDetail(req.user!.id, req.params.id))),
   cancelBooking: asyncHandler(async (req, res) =>
     sendSuccess(res, await userService.cancelBooking(req.user!.id, req.params.id, req.body.cancelReason))
+  ),
+  cancelBookingSeries: asyncHandler(async (req, res) =>
+    sendSuccess(res, await userService.cancelBookingSeries(req.user!.id, req.params.id, req.body.cancelReason))
   )
 };

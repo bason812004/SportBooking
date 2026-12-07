@@ -194,6 +194,71 @@ describe("settlement.service cancelForBooking", () => {
   });
 });
 
+describe("settlement.service keepAsCancellationFee", () => {
+  function setup(settlement: any) {
+    const earnings: any[] = [];
+    const transitions: any[] = [];
+    let walletCall: any = null;
+    fakePrisma.setModels(
+      {
+        settlement: {
+          findUnique: async () => settlement,
+          updateMany: async (args: any) => {
+            transitions.push(args);
+            return { count: 1 };
+          }
+        },
+        commissionTransaction: {
+          findFirst: async () => null,
+          create: async ({ data }: any) => (earnings.push(data), data)
+        },
+        partnerWallet: {
+          updateMany: async (args: any) => {
+            walletCall = args;
+            return { count: 1 };
+          }
+        }
+      },
+      { executeRaw: async () => 1 }
+    );
+    return { earnings, transitions, wallet: () => walletCall };
+  }
+
+  it("releases the pending online money to the partner and records the fee in the commission ledger", async () => {
+    const state = setup({ id: "st1", status: "PENDING", partnerId: "partner1", grossAmount: 100000, netAmount: 90000 });
+
+    const result = await settlementService.keepAsCancellationFee(bookingFixture({ depositAmount: 100000 }), fakePrisma.client);
+
+    assert.equal((result as any).status, "SETTLED");
+    assert.equal(state.transitions[0].data.status, "SETTLED");
+    // Pending -> available: the partner keeps it, the commission already taken off the net amount.
+    assert.deepEqual(state.wallet().data.availableBalance, { increment: 90000 });
+    assert.deepEqual(state.wallet().data.pendingBalance, { decrement: 90000 });
+    assert.equal(state.earnings.length, 1);
+    assert.equal(state.earnings[0].eventType, "CANCELLATION");
+    assert.equal(state.earnings[0].transactionType, "EARNING");
+    assert.equal(state.earnings[0].grossAmount, 100000);
+    assert.equal(state.earnings[0].commissionAmount, 10000);
+  });
+
+  it("does nothing when nothing was paid online (no pending settlement)", async () => {
+    const state = setup(null);
+
+    const result = await settlementService.keepAsCancellationFee(bookingFixture(), fakePrisma.client);
+
+    assert.equal(result, null);
+    assert.equal(state.earnings.length, 0);
+    assert.equal(state.wallet(), null);
+  });
+
+  it("does nothing for a settlement already handled", async () => {
+    const state = setup({ id: "st1", status: "CANCELLED", partnerId: "partner1", grossAmount: 100000, netAmount: 90000 });
+
+    assert.equal(await settlementService.keepAsCancellationFee(bookingFixture(), fakePrisma.client), null);
+    assert.equal(state.earnings.length, 0);
+  });
+});
+
 describe("settlement.service adminSettle / adminCancel", () => {
   it("adminSettle throws NotFoundError for an unknown settlement", async () => {
     fakePrisma.setModels({ settlement: { findUnique: async () => null } });

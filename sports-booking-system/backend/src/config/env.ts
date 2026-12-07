@@ -1,5 +1,6 @@
 import dotenv from "dotenv";
 import { z } from "zod";
+import { deployedWithoutProductionMode, missingProductionSettings } from "./productionEnv.js";
 
 dotenv.config();
 
@@ -22,9 +23,6 @@ const envSchema = z.object({
   SMTP_PASS: z.string().optional(),
   MAIL_FROM_NAME: z.string().default("Sports Booking System"),
   MAIL_FROM_ADDRESS: z.string().email().optional(),
-  SUPABASE_URL: z.string().optional(),
-  SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
-  SUPABASE_STORAGE_BUCKET: z.string().default("court-images"),
   CLOUDINARY_CLOUD_NAME: z.string().optional(),
   CLOUDINARY_API_KEY: z.string().optional(),
   CLOUDINARY_API_SECRET: z.string().optional(),
@@ -74,3 +72,16 @@ const envSchema = z.object({
 });
 
 export const env = envSchema.parse(process.env);
+
+// A deployed server refuses to start on development settings (docs/DEPLOYMENT.md).
+if (deployedWithoutProductionMode(process.env)) {
+  throw new Error(
+    "NODE_ENV=production is required on a hosted server: development mode lets customers mark payments paid (dev-complete) and accepts any CORS origin."
+  );
+}
+if (env.NODE_ENV === "production") {
+  const missing = missingProductionSettings(process.env);
+  if (missing.length) {
+    throw new Error(`Missing production settings: ${missing.join(", ")}. See docs/DEPLOYMENT.md.`);
+  }
+}

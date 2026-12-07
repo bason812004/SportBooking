@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useSearchParams, Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { 
   Shield, 
   FileText, 
@@ -14,7 +15,8 @@ import {
   ShieldCheck,
   MessageSquare,
   Smartphone,
-  Ticket
+  Ticket,
+  Repeat
 } from "lucide-react";
 
 type TabId = "privacy" | "terms" | "payment" | "refund";
@@ -28,6 +30,7 @@ interface TabItem {
 }
 
 export function PoliciesPage() {
+  const { t } = useTranslation("booking");
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTabId = (searchParams.get("tab") as TabId) || "privacy";
 
@@ -357,10 +360,21 @@ export function PoliciesPage() {
                         Hủy dưới 24 giờ chơi
                       </h4>
                       <p className="mt-2 text-xs text-slate-600 leading-relaxed font-medium">
-                        Hệ thống <span className="text-red-600 font-bold">không hỗ trợ hoàn tiền hoặc hoàn cọc</span>. Tiền cọc sẽ được chuyển thẳng cho chủ sân để bù đắp thiệt hại chi phí giữ sân.
+                        Hệ thống <span className="text-red-600 font-bold">không hỗ trợ hoàn tiền hoặc hoàn cọc</span>. Tiền cọc sẽ được chuyển thẳng cho chủ sân để bù đắp thiệt hại chi phí giữ sân. Lịch chỉ hủy được trước giờ chơi ít nhất 2 giờ.
                       </p>
                     </div>
                   </div>
+                </section>
+
+                {/* Weekly series */}
+                <section className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50/50 p-5">
+                  <h4 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                    <Repeat className="h-4.5 w-4.5 text-sky-700" />
+                    {t("recurring.policyTitle")}
+                  </h4>
+                  <p className="text-xs text-slate-600 leading-relaxed font-medium">{t("recurring.policyIntro")}</p>
+                  <p className="text-xs text-slate-700 leading-relaxed font-semibold">{t("recurring.policy")}</p>
+                  <p className="text-xs text-slate-600 leading-relaxed font-medium">{t("recurring.policyRefund")}</p>
                 </section>
 
                 {/* Section 2 */}

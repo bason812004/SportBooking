@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import clsx from "clsx";
-import { useState, useMemo } from "react";
+import { useState, useMemo, type ReactNode } from "react";
 import {
   Calendar,
   Check,
@@ -16,6 +16,7 @@ import type { WeeklyScheduleSlot as ApiWeeklyScheduleSlot, WeeklyScheduleVoucher
 import { formatCurrency } from "../../../../lib/format";
 import { predictionLabel, type Language } from "./utils";
 import { useBookingContext, type AppliedVoucher } from "../../../../context/BookingContext";
+import type { BookingQuote } from "../../api/bookingApi";
 
 // Re-export the API type for use by callers
 export type WeeklyScheduleSlot = ApiWeeklyScheduleSlot;
@@ -46,6 +47,13 @@ export type BookingSummaryStandaloneProps = {
   availableVouchers: WeeklyScheduleVoucher[];
   highestDemandSlot?: WeeklyScheduleSlot | null;
   servicesSubtotal?: number;
+  /** Shown under the selection: the weekly repeat switch and its occurrences. */
+  recurringPanel?: ReactNode;
+  /**
+   * Weekly series being booked: totals come from the server's quote of the occurrences kept, payment is by QR only
+   * and checkout waits for that quote.
+   */
+  recurring?: { quote: BookingQuote | null | undefined; bookableCount: number; ready: boolean } | null;
 };
 
 interface WeekGroup {
@@ -273,8 +281,11 @@ export function BookingSummary(props: BookingSummaryStandaloneProps) {
     pending,
     language,
     availableVouchers,
-    highestDemandSlot
+    highestDemandSlot,
+    recurringPanel,
+    recurring
   } = props;
+  const seriesQuote = recurring?.quote ?? null;
 
   const [showAllVouchers, setShowAllVouchers] = useState(false);
 
@@ -298,20 +309,25 @@ export function BookingSummary(props: BookingSummaryStandaloneProps) {
     })
   ).size;
 
-  const courtSubtotal = sorted.reduce((sum, s) => sum + (s.finalPrice || s.basePrice || 0), 0);
-  const servicesSubtotal = props.servicesSubtotal || 0;
+  // A weekly series is priced by the server for every occurrence kept; a one-off selection from its slots.
+  const courtSubtotal = recurring ? seriesQuote?.courtSubtotal ?? 0 : sorted.reduce((sum, s) => sum + (s.finalPrice || s.basePrice || 0), 0);
+  const servicesSubtotal = recurring ? seriesQuote?.servicesSubtotal ?? 0 : props.servicesSubtotal || 0;
   const subtotal = courtSubtotal + servicesSubtotal;
-  const basePriceTotal = sorted.reduce((sum, s) => sum + (s.basePrice || 0), 0);
-  const dynamicAdjustment = sorted.reduce((sum, s) => sum + s.dynamicAdjustmentAmount, 0);
-  const discount = appliedVoucher ? Math.min(appliedVoucher.discountAmount, subtotal) : 0;
-  const finalTotal = Math.max(0, subtotal - discount);
-  const paymentAmount =
-    paymentType === "DEPOSIT"
+  const dynamicAdjustment = recurring ? 0 : sorted.reduce((sum, s) => sum + s.dynamicAdjustmentAmount, 0);
+  const discount = recurring
+    ? seriesQuote?.voucherDiscountAmount ?? 0
+    : appliedVoucher ? Math.min(appliedVoucher.discountAmount, subtotal) : 0;
+  const finalTotal = recurring ? seriesQuote?.totalAmount ?? 0 : Math.max(0, subtotal - discount);
+  const paymentAmount = recurring
+    ? paymentType === "DEPOSIT" ? seriesQuote?.minimumDepositAmount ?? 0 : seriesQuote?.depositBase ?? 0
+    : paymentType === "DEPOSIT"
       ? minimumDepositAmount ?? Math.round((Math.max(0, courtSubtotal - discount) * depositPercent) / 100)
       : paymentType === "FULL_PAYMENT"
         ? Math.max(0, courtSubtotal - discount)
         : 0;
   const remainingAmount = Math.max(0, finalTotal - paymentAmount);
+  const availableCount = sorted.filter((s) => s.status === "AVAILABLE").length;
+  const canCheckout = recurring ? recurring.ready && recurring.bookableCount > 0 : availableCount > 0;
 
   const highlightedVoucherIds = new Set(
     availableVouchers
@@ -376,6 +392,8 @@ export function BookingSummary(props: BookingSummaryStandaloneProps) {
           </button>
         )}
       </section>
+
+      {recurringPanel}
 
       {/* Dynamic Pricing */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -615,6 +633,9 @@ export function BookingSummary(props: BookingSummaryStandaloneProps) {
               accent={discount > 0}
             />
           )}
+          {seriesQuote?.voucherIssue && (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">{seriesQuote.voucherIssue.message}</p>
+          )}
         </div>
 
         <div className="mt-5 rounded-2xl bg-slate-950 p-4 text-white">
@@ -640,7 +661,7 @@ export function BookingSummary(props: BookingSummaryStandaloneProps) {
               {language === "en" ? "Payment method" : "Phương thức thanh toán"}
             </label>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              {requiresDeposit ? (
+              {recurring && !requiresDeposit ? null : requiresDeposit ? (
                 <PaymentChoice
                   active={paymentType === "DEPOSIT"}
                   title={t("openTab.courtDeposit", { percent: depositPercent })}
@@ -715,15 +736,19 @@ export function BookingSummary(props: BookingSummaryStandaloneProps) {
             </span>
           </label>
 
+          {recurring && (
+            <p className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] font-semibold text-sky-800">{t("recurring.policy")}</p>
+          )}
+
           {/* Checkout button */}
           <button
             type="button"
             onClick={onCheckout}
-            disabled={sorted.filter((s) => s.status === "AVAILABLE").length === 0 || finalTotal === 0 || !agreedToPolicies || pending}
+            disabled={!canCheckout || finalTotal === 0 || !agreedToPolicies || pending}
             className={clsx(
               "flex h-12 w-full items-center justify-center gap-2 rounded-xl text-base font-black text-white transition",
               "bg-emerald-600 hover:bg-emerald-700",
-              (sorted.filter((s) => s.status === "AVAILABLE").length === 0 || !agreedToPolicies) && "opacity-50"
+              (!canCheckout || !agreedToPolicies) && "opacity-50"
             )}
           >
             {pending ? (
@@ -734,7 +759,9 @@ export function BookingSummary(props: BookingSummaryStandaloneProps) {
             ) : (
               <>
                 <Check className="h-4 w-4" />
-                {language === "en" ? "Confirm booking" : "Xác nhận đặt sân"}
+                {recurring
+                  ? t("recurring.confirm", { count: recurring.bookableCount })
+                  : language === "en" ? "Confirm booking" : "Xác nhận đặt sân"}
               </>
             )}
           </button>

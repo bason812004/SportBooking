@@ -121,7 +121,7 @@ export const withdrawalService = {
         throw new ValidationError(`Bạn còn nợ hoa hồng ${money(wallet.commissionDebt)}. Hãy thanh toán công nợ trước khi rút tiền.`);
       }
       const held = await walletRepository.holdAvailable(profile.id, amount, tx);
-      if (held === 0) throw new ValidationError("So du kha dung khong du de tao yeu cau rut tien");
+      if (held === 0) throw new ValidationError("Số dư khả dụng không đủ để tạo yêu cầu rút tiền");
       return withdrawalRepository.create(
         { partnerId: profile.id, amount, bankName, bankAccountNumber, bankAccountName },
         tx
@@ -219,7 +219,7 @@ export const withdrawalService = {
 
   async approve(actorId: string, id: string, forceResult?: "SUCCESS" | "FAILED" | "TIMEOUT" | "RANDOM") {
     const withdrawal = await withdrawalRepository.byId(id);
-    if (!withdrawal) throw new NotFoundError("Khong tim thay yeu cau rut tien");
+    if (!withdrawal) throw new NotFoundError("Không tìm thấy yêu cầu rút tiền");
 
     await prisma.$transaction(async (tx) => {
       const count = await withdrawalRepository.transition(
@@ -228,7 +228,7 @@ export const withdrawalService = {
         { status: "APPROVED", processedBy: actorId, processedAt: new Date() },
         tx
       );
-      if (count === 0) throw new ValidationError("Chi co the duyet yeu cau dang cho xu ly");
+      if (count === 0) throw new ValidationError("Chỉ có thể duyệt yêu cầu đang chờ xử lý");
       await recordAdminAction(actorId, "WITHDRAWAL_APPROVED", "WITHDRAWAL", id, {
         partnerId: withdrawal.partnerId,
         amount: asNumber(withdrawal.amount)
@@ -251,7 +251,7 @@ export const withdrawalService = {
 
   async reject(actorId: string, id: string, note?: string) {
     const withdrawal = await withdrawalRepository.byId(id);
-    if (!withdrawal) throw new NotFoundError("Khong tim thay yeu cau rut tien");
+    if (!withdrawal) throw new NotFoundError("Không tìm thấy yêu cầu rút tiền");
 
     await prisma.$transaction(async (tx) => {
       const count = await withdrawalRepository.transition(
@@ -260,7 +260,7 @@ export const withdrawalService = {
         { status: "REJECTED", processedBy: actorId, processedAt: new Date(), note: note ?? null },
         tx
       );
-      if (count === 0) throw new ValidationError("Chi co the tu choi yeu cau dang cho xu ly hoac da duyet");
+      if (count === 0) throw new ValidationError("Chỉ có thể từ chối yêu cầu đang chờ xử lý hoặc đã duyệt");
       await walletRepository.releaseHold(withdrawal.partnerId, asNumber(withdrawal.amount), tx);
       await walletRepository.offsetDebt(withdrawal.partnerId, tx);
       await recordAdminAction(actorId, "WITHDRAWAL_REJECTED", "WITHDRAWAL", id, {
@@ -282,7 +282,7 @@ export const withdrawalService = {
 
   async markPaid(actorId: string, id: string, note?: string) {
     const withdrawal = await withdrawalRepository.byId(id);
-    if (!withdrawal) throw new NotFoundError("Khong tim thay yeu cau rut tien");
+    if (!withdrawal) throw new NotFoundError("Không tìm thấy yêu cầu rút tiền");
 
     await prisma.$transaction(async (tx) => {
       const count = await withdrawalRepository.transition(
@@ -291,7 +291,7 @@ export const withdrawalService = {
         { status: "PAID", processedBy: actorId, processedAt: new Date(), note: note ?? withdrawal.note },
         tx
       );
-      if (count === 0) throw new ValidationError("Chi co the xac nhan chuyen khoan cho yeu cau da duyet");
+      if (count === 0) throw new ValidationError("Chỉ có thể xác nhận chuyển khoản cho yêu cầu đã duyệt");
       await walletRepository.markWithdrawn(withdrawal.partnerId, asNumber(withdrawal.amount), tx);
       await recordAdminAction(actorId, "WITHDRAWAL_PAID", "WITHDRAWAL", id, {
         partnerId: withdrawal.partnerId,
@@ -314,7 +314,7 @@ export const withdrawalService = {
   async handleProviderWebhook(providerParam: string, payload: unknown, headers: Record<string, string | string[] | undefined>) {
     // With manual payouts nothing can confirm a transfer except an admin: refuse every webhook.
     const payoutProvider = activePayoutProvider();
-    if (!payoutProvider) throw new ForbiddenError("Chua bat nha cung cap chuyen khoan tu dong");
+    if (!payoutProvider) throw new ForbiddenError("Chưa bật nhà cung cấp chuyển khoản tự động");
     const verified = await payoutProvider.verifyWebhook(payload, headers);
 
     const nextStatus = verified.status === "SUCCESS" ? "PAID" : "FAILED";

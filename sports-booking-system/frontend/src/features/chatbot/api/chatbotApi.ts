@@ -1,5 +1,6 @@
 import { api } from "../../../lib/axios";
 import type { ApiResponse } from "../../../types/api";
+import type { BookingCheckoutResult } from "../../bookings/api/bookingApi";
 
 export type ChatMessageRole = "user" | "assistant";
 
@@ -32,16 +33,8 @@ export type SendMessageResult = {
   pendingBooking: PendingBookingSummary | null;
 };
 
-export type ConfirmBookingResult = {
-  bookingId: string;
-  bookingStatus: string;
-  paymentStatus: string;
-  paymentType: "DEPOSIT" | "FULL_PAYMENT" | "PAY_AT_COURT";
-  totalAmount: number;
-  paymentAmount: number;
-  remainingAmount: number;
-  qrCodeUrl?: string | null;
-};
+/** Confirming runs the same checkout as the booking page, so it answers with the same result. */
+export type ConfirmBookingResult = BookingCheckoutResult;
 
 export const chatbotApi = {
   async sendMessage(payload: SendMessagePayload) {

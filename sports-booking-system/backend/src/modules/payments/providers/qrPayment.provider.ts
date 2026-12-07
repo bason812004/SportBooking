@@ -29,7 +29,7 @@ export class QrPaymentProvider implements PaymentProvider {
 
       const orderCode = Number(input.orderId);
       if (!/^\d+$/.test(input.orderId) || !Number.isSafeInteger(orderCode) || orderCode <= 0) {
-        throw new ValidationError("PayOS orderCode must be a number");
+        throw new ValidationError("Mã đơn payOS (orderCode) phải là số nguyên dương");
       }
       if (!Number.isSafeInteger(input.amount) || input.amount <= 0 || !Number.isFinite(input.expiresAt.getTime()) || input.expiresAt.getTime() <= Date.now()) {
         throw new ValidationError("Số tiền hoặc thời hạn thanh toán payOS không hợp lệ");

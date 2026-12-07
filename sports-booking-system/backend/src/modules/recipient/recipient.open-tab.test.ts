@@ -30,19 +30,30 @@ mock.module("../dynamic-pricing/dynamicPricing.service.js", { namedExports: { dy
   resolveFromPrefetched: (_prefetched: any, input: any) => { priceWindows.push(`${input.startTime}-${input.endTime}`); return priceFor(input); },
   calculate: async () => pricing
 } } });
-mock.module("../payments/providers/index.js", { namedExports: { paymentProvider: { createQrPayment: async () => { throw new Error("Open tab must not create QR"); } } } });
+// Refuses unless a test hands it a QR: open tabs and cash must never ask the provider for one.
+const noQr = async (_input: any): Promise<any> => { throw new Error("Open tab must not create QR"); };
+let createQrPayment = noQr;
+mock.module("../payments/providers/index.js", { namedExports: { paymentProvider: { createQrPayment: (input: any) => createQrPayment(input) } } });
 const finished: string[] = [];
 mock.module("../settlements/settlement.service.js", { namedExports: { settlementService: {
   cancelForBooking: async () => null,
   finishBooking: async (booking: any, status: string) => { finished.push(`${booking.id}:${status}`); return null; }
 } } });
 mock.module("../booking-overdue/bookingOverdue.service.js", { namedExports: { bookingOverdueService: {} } });
-mock.module("../cashier/cashier.repository.js", { namedExports: { cashierRepository: { releaseBookingServices: async () => {} } } });
+// Cancelling or no-show gives the booking's services back inside the status change's transaction.
+const released: unknown[][] = [];
+mock.module("../inventory/inventory.stock.js", { namedExports: {
+  releaseBookingStock: async (_tx: unknown, id: string, _reason: string, referenceType: string) => {
+    released.push([id, referenceType]);
+    return 0;
+  }
+} });
+mock.module("../inventory/inventory.alerts.js", { namedExports: { notifyStockAlerts: async () => undefined } });
 const voucherReleases: string[][] = [];
 mock.module("../vouchers/voucher.repository.js", { namedExports: { voucherRepository: {
   releaseVoucherUses: async (ids: string[]) => { voucherReleases.push(ids); return 0; }
 } } });
-mock.module("../realtime/realtime.service.js", { namedExports: { realtimeService: { toCourt() {}, toBooking() {}, toPartner() {}, toAdmin() {} } } });
+mock.module("../realtime/realtime.service.js", { namedExports: { realtimeService: { toCourt() {}, toPublic() {}, toBooking() {}, toPartner() {}, toAdmin() {} } } });
 // What the bill still owes; finishing by hand is refused while it is above 0.
 let balanceDue = 0;
 mock.module("../checkout/checkout.balance.js", { namedExports: {
@@ -57,10 +68,16 @@ mock.module("../bookings/bookingNotices.js", { namedExports: {
 } });
 const surfaceUpdates: any[] = [];
 let upcoming: any[] = [];
-mock.module("../partner/partner.repository.js", { namedExports: { partnerRepository: {
-  upcomingBookings: async () => upcoming,
-  updateCourtSurfaceStatus: async (id: string, status: string, by: string) => { surfaceUpdates.push({ id, status, by }); return { id, status }; }
-} } });
+mock.module("../partner/partner.repository.js", { namedExports: {
+  NOT_BOOKED: ["CANCELLED", "REJECTED", "EXPIRED", "PENDING_PAYMENT"],
+  // Stand-ins that show what the list asked for; partner.bookings.repository.test.ts covers the real clauses.
+  servingClauses: (date: Date, time: Date) => [{ servingAt: `${date.toISOString().slice(0, 10)} ${time.toISOString().slice(11, 16)}` }],
+  bookingSearchClauses: (search: string) => [{ search }],
+  partnerRepository: {
+    upcomingBookings: async () => upcoming,
+    updateCourtSurfaceStatus: async (id: string, status: string, by: string) => { surfaceUpdates.push({ id, status, by }); return { id, status }; }
+  }
+} });
 const paymentCalls: string[] = [];
 let manualConfirmAllowed = true;
 mock.module("../payments/payment.service.js", { namedExports: { paymentService: {
@@ -82,11 +99,13 @@ type Setup = {
   surface?: Record<string, unknown>;
   blocks?: any[];
   courtExtra?: Record<string, unknown>;
+  /** Whole models that replace (or add to) the defaults below. */
+  models?: Record<string, Record<string, any>>;
 };
 function setup(overrides: Setup = {}) {
   const bookings: any[] = []; const slots: any[] = []; const blocksCreated: any[] = []; attached.length = 0; paymentCalls.length = 0;
   serviceLookups.length = 0; priceWindows.length = 0; priceFor = () => pricing; adminEvents.length = 0; onlineCollected = 0; voucherReleases.length = 0;
-  finished.length = 0; balanceDue = 0; notices.length = 0; surfaceUpdates.length = 0; upcoming = [];
+  finished.length = 0; balanceDue = 0; notices.length = 0; surfaceUpdates.length = 0; upcoming = []; createQrPayment = noQr;
   const row = overrides.paymentRow;
   let seq = 0;
   fake.setModels({
@@ -97,7 +116,7 @@ function setup(overrides: Setup = {}) {
     }) },
     courtSurface: {
       findFirst: async () => ({ id: "surface", name: "Sân 1", status: "ACTIVE", pausedByRole: null, ...overrides.surface }),
-      findMany: async () => [{ id: "surface" }]
+      findMany: async () => [{ id: "surface", ...overrides.surface }]
     },
     booking: {
       findFirst: async () => null,
@@ -115,7 +134,8 @@ function setup(overrides: Setup = {}) {
     bookingOrder: { create: async ({ data }: any) => data },
     bookingSeries: { create: async ({ data }: any) => data },
     // Read-only on purpose: open tabs must not write a payment, and staff must never update one directly.
-    payment: { findFirst: async ({ where }: any) => (row && where.id === row.id ? Object.assign(row, { booking: { bookingStatus: "CONFIRMED", courtId: "court" } }) : null) }
+    payment: { findFirst: async ({ where }: any) => (row && where.id === row.id ? Object.assign(row, { booking: { bookingStatus: "CONFIRMED", courtId: "court" } }) : null) },
+    ...overrides.models
   }, { queryRaw: async (query: any) => String(query).includes("managed_court_id") ? [{ managedCourtId: "court" }] : [{ id: `id${++seq}` }] });
   return Object.assign(bookings, { slots, blocksCreated });
 }
@@ -685,11 +705,13 @@ describe("court cancellation of a paid booking", () => {
     const store = bookingStore(paid);
     setup({ bookingModel: store.model });
     onlineCollected = 300000;
+    released.length = 0;
     await recipientService.updateBookingStatus("staff", "b1", "CANCELLED", "Sân bảo trì đột xuất");
     const data = store.state.writes[0];
     assert.equal(data.bookingStatus, "CANCELLED");
     assert.equal(data.cancelReason, "Sân bảo trì đột xuất");
     assert.equal(data.paymentStatus, "PAID");
+    assert.deepEqual(released, [["b1", "BOOKING_CANCELLED"]]);
     assert.equal(data.refundAmount, 0);
     assert.deepEqual(adminEvents.map((event) => [event.type, event.metadata.amount]), [["REFUND_REQUIRED", 300000]]);
     assert.match(adminEvents[0].content, /Nhân viên sân Sân A đã huỷ đơn BK1 mà Khách A \(0900000000\) đã thanh toán online 300\.000đ/);
@@ -769,5 +791,179 @@ describe("walk-in services", () => {
     await recipientService.createWalkInBookingOrder("staff", { ...customer, slots: [slot, { ...slot, bookingDate: "2030-09-20" }], paymentMethod: "CASH", cashReceived: 400000 });
     await recipientService.createRecurringWalkInBooking("staff", { ...customer, slots: [slot], occurrences: 2, paymentMethod: "CASH", cashReceived: 400000 });
     assert.deepEqual(serviceLookups.map((l) => l.courtId), ["court", "court", "court"]);
+  });
+});
+
+describe("staff lists, grid and blocks", () => {
+  it("the bookings list searches and finds the bookings being played now on the server, as the partner's does", async () => {
+    const wheres: any[] = [];
+    setup({ bookingModel: { findMany: async ({ where }: any) => { wheres.push(where); return []; } } });
+    await atVietnamTime("2030-09-19", "18:30", async () => {
+      await recipientService.bookings("staff", { search: "0900", serving: "true" });
+    });
+    assert.equal(wheres[0].courtId, "court");
+    assert.deepEqual(wheres[0].OR, [{ search: "0900" }]);
+    assert.deepEqual(wheres[0].AND, [{ servingAt: "2030-09-19 18:30" }]);
+
+    wheres.length = 0;
+    await recipientService.bookings("staff", { status: "CONFIRMED" });
+    assert.equal(wheres[0].bookingStatus, "CONFIRMED");
+    assert.equal(wheres[0].OR, undefined);
+    assert.equal(wheres[0].AND, undefined);
+  });
+
+  it("the dashboard counts only bookings someone will play today and lists the customer's phone", async () => {
+    const counts: any[] = [];
+    const lists: any[] = [];
+    setup({
+      bookingModel: { count: async ({ where }: any) => { counts.push(where); return 0; }, findMany: async (args: any) => { lists.push(args); return []; } },
+      models: { settlement: { findMany: async () => [] } }
+    });
+    await recipientService.dashboard("staff");
+    assert.deepEqual(counts[0].bookingStatus, { notIn: ["CANCELLED", "REJECTED", "EXPIRED", "PENDING_PAYMENT"] });
+    assert.deepEqual(lists[0].select.user, { select: { fullName: true, phone: true } });
+  });
+
+  it("the counter grid follows the sub-court's own hours and says who made each block", async () => {
+    const block = (id: string, start: string, end: string, createdByRole: string | null) => ({ id, startTime: timeToDate(start), endTime: timeToDate(end), reason: null, createdByRole });
+    setup({
+      surface: { openingTime: timeToDate("08:00"), closingTime: timeToDate("12:00") },
+      blocks: [block("partner", "09:00", "10:00", "PARTNER"), block("staff", "10:00", "11:00", "RECIPIENT"), block("older", "11:00", "12:00", null)]
+    });
+    const grid = await recipientService.surfaceAvailability("staff", "surface", slot.bookingDate);
+    assert.equal(grid.openingTime, "08:00");
+    assert.equal(grid.closingTime, "12:00");
+    assert.deepEqual(grid.slots.map((s) => [s.startTime, s.status, s.blockedBy]), [
+      ["08:00", "AVAILABLE", null],
+      ["09:00", "BLOCKED", "PARTNER"],
+      ["10:00", "BLOCKED", "RECIPIENT"],
+      ["11:00", "BLOCKED", "PARTNER"]
+    ]);
+  });
+
+  it("one read gives every sub-court its own hours, its own bookings and blocks, and the whole court's", async () => {
+    const at = (start: string, end: string) => ({ startTime: timeToDate(start), endTime: timeToDate(end) });
+    const found: any[] = [];
+    setup({
+      models: {
+        courtSurface: {
+          findFirst: async () => null,
+          findMany: async (args: any) => {
+            found.push(args.where);
+            return [{ id: "s1", openingTime: timeToDate("08:00"), closingTime: timeToDate("12:00") }, { id: "s2", openingTime: null, closingTime: null }];
+          }
+        },
+        booking: {
+          findMany: async () => [
+            { id: "b1", bookingCode: "B1", bookingStatus: "CONFIRMED", courtSurfaceId: "s1", ...at("09:00", "10:00"), user: { fullName: "Khách 1", phone: "0901" } },
+            { id: "b2", bookingCode: "B2", bookingStatus: "CONFIRMED", courtSurfaceId: null, ...at("10:00", "11:00"), user: { fullName: "Cả cụm", phone: "0902" } }
+          ]
+        },
+        courtAvailabilityBlock: {
+          findMany: async () => [
+            { id: "k1", courtSurfaceId: "s2", ...at("06:00", "07:00"), reason: "Sửa lưới", createdByRole: "RECIPIENT" },
+            { id: "k2", courtSurfaceId: null, ...at("11:00", "12:00"), reason: null, createdByRole: "PARTNER" }
+          ]
+        }
+      }
+    });
+    const day = await recipientService.courtDayAvailability("staff", slot.bookingDate);
+    assert.deepEqual(found, [{ courtId: "court" }]);
+    assert.deepEqual(day.surfaces.map((s) => [s.courtSurfaceId, s.openingTime, s.closingTime, s.slots.length]), [
+      ["s1", "08:00", "12:00", 4],
+      ["s2", "06:00", "22:00", 16]
+    ]);
+    const statuses = (id: string, from: string, to: string) =>
+      day.surfaces.find((s) => s.courtSurfaceId === id)!.slots.filter((s) => s.startTime >= from && s.startTime < to).map((s) => [s.startTime, s.status, s.bookingCode ?? s.blockedBy]);
+    assert.deepEqual(statuses("s1", "08:00", "12:00"), [
+      ["08:00", "AVAILABLE", null],
+      ["09:00", "BOOKED", "B1"],
+      ["10:00", "BOOKED", "B2"],
+      ["11:00", "BLOCKED", "PARTNER"]
+    ]);
+    assert.deepEqual(statuses("s2", "06:00", "12:00"), [
+      ["06:00", "BLOCKED", "RECIPIENT"],
+      ["07:00", "AVAILABLE", null],
+      ["08:00", "AVAILABLE", null],
+      ["09:00", "AVAILABLE", null],
+      ["10:00", "BOOKED", "B2"],
+      ["11:00", "BLOCKED", "PARTNER"]
+    ]);
+    // Prices are the venue's: worked out once per hour however many sub-courts there are.
+    assert.equal(priceWindows.length, 16);
+
+    // One sub-court is its entry of the day; another court's sub-court is not found.
+    assert.deepEqual(await recipientService.surfaceAvailability("staff", "s2", slot.bookingDate), day.surfaces[1]);
+    await assert.rejects(recipientService.surfaceAvailability("staff", "elsewhere", slot.bookingDate), NotFoundError);
+  });
+
+  it("staff lift only a block staff made; the partner's and older ones wait for the partner", async () => {
+    const updates: unknown[][] = [];
+    const blockModel = (createdByRole: string | null) => ({
+      findFirst: async () => ({ id: "k1", courtId: "court", status: "ACTIVE", createdByRole }),
+      update: async ({ where, data }: any) => { updates.push([where.id, data.status]); return { id: where.id, ...data }; }
+    });
+    for (const role of ["PARTNER", null]) {
+      setup({ models: { courtAvailabilityBlock: blockModel(role) } });
+      await assert.rejects(recipientService.unlockSurfaceSlot("staff", "k1"), ForbiddenError);
+    }
+    assert.deepEqual(updates, []);
+
+    setup({ models: { courtAvailabilityBlock: blockModel("RECIPIENT") } });
+    await recipientService.unlockSurfaceSlot("staff", "k1");
+    assert.deepEqual(updates, [["k1", "INACTIVE"]]);
+  });
+
+  it("a lock made at the counter is recorded as the staff's", async () => {
+    const rows = setup();
+    await recipientService.lockSurfaceSlot("staff", "surface", { bookingDate: slot.bookingDate, startTime: "18:00", minutes: 60 });
+    assert.equal(rows.blocksCreated[0].createdByRole, "RECIPIENT");
+  });
+});
+
+describe("weekly walk-in series paid by QR", () => {
+  const qrFromProvider = async (input: any) => ({ provider: "PAYOS", externalOrderId: input.orderId, qrCodeUrl: "https://qr.example", qrPayload: null });
+
+  it("writes nothing when the provider cannot make the QR", async () => {
+    const rows = setup();
+    createQrPayment = async () => { throw new Error("PayOS unavailable"); };
+    await assert.rejects(
+      recipientService.createRecurringWalkInBooking("staff", { ...customer, slots: [slot], occurrences: 2, paymentMethod: "BANK_TRANSFER" }),
+      /PayOS unavailable/
+    );
+    assert.equal(rows.length, 0);
+  });
+
+  it("gets one QR for what its bookings collect, written together with them", async () => {
+    const payments: any[] = [];
+    const rows = setup({ models: { payment: { create: async ({ data }: any) => { payments.push(data); return data; } } } });
+    const asked: any[] = [];
+    createQrPayment = async (input) => { asked.push(input); return qrFromProvider(input); };
+    const result = await recipientService.createRecurringWalkInBooking("staff", { ...customer, slots: [slot], occurrences: 2, paymentMethod: "BANK_TRANSFER", paymentType: "DEPOSIT" });
+    assert.equal(rows.length, 2);
+    // Two weeks at a 50% deposit of 200.000đ; the services stay on the open tab.
+    assert.equal(asked[0].amount, 200000);
+    assert.equal(payments.length, 1);
+    assert.equal(payments[0].amount, 200000);
+    assert.equal(payments[0].bookingId, rows[0].id);
+    assert.equal(payments[0].userId, "customer");
+    assert.equal(result.payment, payments[0]);
+  });
+
+  it("is refused, not shortened, when a week is taken while it is being made", async () => {
+    let checks = 0;
+    const taken = { courtSurfaceId: "surface", bookingDate: toDbDate("2030-09-26"), startTime: timeToDate("18:00"), endTime: timeToDate("19:00") };
+    const payments: any[] = [];
+    const rows = setup({
+      bookingModel: { findMany: async () => (++checks === 1 ? [] : [taken]) },
+      models: { payment: { create: async ({ data }: any) => { payments.push(data); return data; } } }
+    });
+    createQrPayment = qrFromProvider;
+    await assert.rejects(
+      recipientService.createRecurringWalkInBooking("staff", { ...customer, slots: [slot], occurrences: 2, paymentMethod: "BANK_TRANSFER" }),
+      (error: any) => error instanceof ConflictError && error.code === "WALK_IN_BOOKING_CONFLICT"
+    );
+    assert.equal(rows.length, 0);
+    assert.equal(payments.length, 0);
   });
 });

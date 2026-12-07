@@ -22,5 +22,8 @@ export const userService = {
   },
   cancelBooking(userId: string, bookingId: string, cancelReason?: string) {
     return bookingService.cancel(userId, bookingId, cancelReason);
+  },
+  cancelBookingSeries(userId: string, bookingId: string, cancelReason?: string) {
+    return bookingService.cancelSeries(userId, bookingId, cancelReason);
   }
 };

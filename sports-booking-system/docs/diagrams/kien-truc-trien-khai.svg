@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 760" width="1020" height="760" role="img" aria-label="Sơ đồ kiến trúc triển khai của hệ thống đặt sân thể thao. Người dùng mở ứng dụng web trên trình duyệt hoặc ứng dụng di động Expo. Ứng dụng web là các tệp tĩnh do Vercel phân phối. Máy chủ API Node.js Express chạy trên Render hoặc Railway, cùng tiến trình có Socket.IO và các tác vụ nền. Máy chủ đọc ghi PostgreSQL trên Supabase qua Prisma, gọi dịch vụ dự đoán nhu cầu FastAPI chạy riêng, và gọi payOS, Cloudinary, Google Identity, Gmail SMTP, Gemini hoặc Claude.">
+<style>
+text { font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; }
+.bg { fill: #ffffff; }
+.zone { stroke-width: 1.4; stroke-dasharray: 7 5; }
+.z-user { fill: #eef1f5; stroke: #33475c; }
+.z-pres { fill: #f2f7fd; stroke: #2f6fb7; }
+.z-biz { fill: #e6f4eb; stroke: #2a8a5c; }
+.z-ai { fill: #f0eafc; stroke: #7550bf; }
+.z-data { fill: #fdf3e7; stroke: #c26a1f; }
+.z-xt { fill: #f6f7f9; stroke: #93a1b0; }
+.box { fill: #ffffff; stroke-width: 1.6; }
+.b-user { stroke: #33475c; }
+.b-pres { stroke: #2f6fb7; }
+.b-biz { stroke: #2a8a5c; }
+.b-ai { stroke: #7550bf; }
+.b-xt { stroke: #6b7a8a; }
+.db { fill: #fdebd6; stroke: #c26a1f; stroke-width: 1.6; }
+.zt { font-size: 15px; font-weight: 700; }
+.zs { font-size: 12.5px; fill: #5b6775; }
+.n { font-size: 15px; font-weight: 700; fill: #1f2d3a; }
+.t { font-size: 12.5px; fill: #5b6775; }
+.d { font-size: 13px; fill: #26323d; }
+.ds { font-size: 12.5px; fill: #26323d; }
+.c-user { fill: #33475c; }
+.c-pres { fill: #2f6fb7; }
+.c-biz { fill: #237a50; }
+.c-ai { fill: #6a45b3; }
+.c-data { fill: #a8561a; }
+.c-xt { fill: #55626f; }
+.ln { fill: none; stroke: #4a5a6a; stroke-width: 1.6; }
+.lb { font-size: 12px; fill: #2f3d4a; }
+.lp { font-size: 12px; fill: #5b6775; }
+</style>
+<defs>
+  <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#4a5a6a"/>
+  </marker>
+</defs>
+<rect class="bg" x="0" y="0" width="1020" height="760"/>
+
+<!-- Thiết bị người dùng -->
+<rect class="zone z-user" x="20" y="14" width="660" height="146" rx="12"/>
+<text class="zt c-user" x="36" y="36">Thiết bị người dùng</text>
+<rect class="box b-user" x="36" y="48" width="300" height="98" rx="8"/>
+<text class="n" x="52" y="72">Trình duyệt web</text>
+<text class="t" x="52" y="91">[Chrome, Edge, Safari]</text>
+<text class="d" x="52" y="111">Khách hàng, đối tác, nhân viên quầy,</text>
+<text class="d" x="52" y="129">quản trị viên</text>
+<rect class="box b-user" x="364" y="48" width="300" height="98" rx="8"/>
+<text class="n" x="380" y="72">Ứng dụng di động</text>
+<text class="t" x="380" y="91">[Expo, React Native · tệp APK qua EAS Build]</text>
+<text class="d" x="380" y="111">Khách hàng đặt sân trên điện thoại</text>
+
+<!-- Vercel -->
+<rect class="zone z-pres" x="20" y="200" width="250" height="140" rx="12"/>
+<text class="zt c-pres" x="36" y="222">Vercel</text>
+<text class="zs" x="36" y="240">[Lưu trữ tệp tĩnh · CDN]</text>
+<rect class="box b-pres" x="36" y="252" width="218" height="74" rx="8"/>
+<text class="n" x="50" y="275">Ứng dụng web (SPA)</text>
+<text class="t" x="50" y="294">[React, Vite · thư mục dist]</text>
+<text class="d" x="50" y="313">HTML, JS, CSS đã biên dịch</text>
+
+<!-- Render hoặc Railway -->
+<rect class="zone z-biz" x="340" y="200" width="340" height="370" rx="12"/>
+<text class="zt c-biz" x="356" y="222">Render hoặc Railway</text>
+<text class="zs" x="356" y="240">[Node.js · biến môi trường]</text>
+<rect class="box b-biz" x="356" y="252" width="308" height="96" rx="8"/>
+<text class="n" x="372" y="276">Máy chủ API</text>
+<text class="t" x="372" y="295">[Node.js, Express, TypeScript]</text>
+<text class="d" x="372" y="315">REST tại /api, Swagger tại /api/docs,</text>
+<text class="d" x="372" y="333">kiểm tra hoạt động tại /health</text>
+<rect class="box b-biz" x="356" y="366" width="146" height="188" rx="8"/>
+<text class="n" x="370" y="390">Realtime</text>
+<text class="t" x="370" y="409">[Socket.IO]</text>
+<text class="ds" x="370" y="431">Chung cổng HTTP</text>
+<text class="ds" x="370" y="449">với máy chủ API,</text>
+<text class="ds" x="370" y="467">xác thực bằng JWT</text>
+<text class="ds" x="370" y="485">khi kết nối</text>
+<rect class="box b-biz" x="516" y="366" width="148" height="188" rx="8"/>
+<text class="n" x="530" y="390">Tác vụ nền</text>
+<text class="t" x="530" y="409">[Bộ hẹn giờ]</text>
+<text class="ds" x="530" y="431">Đối soát thanh toán</text>
+<text class="ds" x="530" y="449">mỗi 25 giây; huỷ QR</text>
+<text class="ds" x="530" y="467">quá hạn mỗi 60 giây;</text>
+<text class="ds" x="530" y="485">xử lý đơn quá giờ</text>
+<text class="ds" x="530" y="503">mỗi 15 phút</text>
+
+<!-- Máy chủ học máy -->
+<rect class="zone z-ai" x="20" y="400" width="250" height="170" rx="12"/>
+<text class="zt c-ai" x="36" y="422">Máy chủ dịch vụ học máy</text>
+<text class="zs" x="36" y="440">[Python 3.9+ · triển khai tuỳ chọn]</text>
+<rect class="box b-ai" x="36" y="452" width="218" height="102" rx="8"/>
+<text class="n" x="50" y="476">Dự đoán nhu cầu</text>
+<text class="t" x="50" y="495">[FastAPI, Uvicorn]</text>
+<text class="d" x="50" y="515">Nạp mô hình Random Forest,</text>
+<text class="d" x="50" y="533">/health và /predict/batch</text>
+
+<!-- Supabase -->
+<rect class="zone z-data" x="340" y="610" width="340" height="138" rx="12"/>
+<text class="zt c-data" x="356" y="632">Supabase</text>
+<text class="zs" x="356" y="650">[Dịch vụ quản lý]</text>
+<path class="db" d="M390,668 A120,10 0 0,1 630,668 L630,728 A120,10 0 0,1 390,728 Z"/>
+<path class="db" d="M390,668 A120,10 0 0,0 630,668" fill="none"/>
+<text class="n" x="510" y="699" text-anchor="middle">Cơ sở dữ liệu PostgreSQL</text>
+<text class="t" x="510" y="718" text-anchor="middle">[Prisma · bộ gộp kết nối]</text>
+
+<!-- Dịch vụ bên thứ ba -->
+<rect class="zone z-xt" x="770" y="200" width="238" height="410" rx="12"/>
+<text class="zt c-xt" x="786" y="222">Dịch vụ bên thứ ba</text>
+<rect class="box b-xt" x="786" y="236" width="208" height="64" rx="8"/>
+<text class="n" x="800" y="258">payOS</text>
+<text class="t" x="800" y="276">[Cổng thanh toán]</text>
+<text class="d" x="800" y="293">Tạo mã QR, gửi webhook</text>
+<rect class="box b-xt" x="786" y="310" width="208" height="64" rx="8"/>
+<text class="n" x="800" y="332">Cloudinary</text>
+<text class="t" x="800" y="350">[Lưu trữ ảnh, video · CDN]</text>
+<text class="d" x="800" y="367">Ảnh sân, ảnh đại diện, chat</text>
+<rect class="box b-xt" x="786" y="384" width="208" height="64" rx="8"/>
+<text class="n" x="800" y="406">Google Identity</text>
+<text class="t" x="800" y="424">[OAuth 2.0]</text>
+<text class="d" x="800" y="441">Xác minh đăng nhập Google</text>
+<rect class="box b-xt" x="786" y="458" width="208" height="64" rx="8"/>
+<text class="n" x="800" y="480">Gmail SMTP</text>
+<text class="t" x="800" y="498">[Máy chủ email]</text>
+<text class="d" x="800" y="515">Gửi OTP và email thông báo</text>
+<rect class="box b-xt" x="786" y="532" width="208" height="64" rx="8"/>
+<text class="n" x="800" y="554">Gemini hoặc Claude</text>
+<text class="t" x="800" y="572">[Mô hình ngôn ngữ lớn]</text>
+<text class="d" x="800" y="589">Sinh câu trả lời chatbot</text>
+
+<!-- Đường nối -->
+<path class="ln" d="M225,146 L225,251" marker-end="url(#ah)"/>
+<text class="lb" x="215" y="176" text-anchor="end">Tải giao diện</text>
+<text class="lp" x="215" y="192" text-anchor="end">[HTTPS]</text>
+<path class="ln" d="M320,146 L320,188 L560,188 L560,251" marker-end="url(#ah)"/>
+<text class="lb" x="332" y="182">Gọi API, nhận sự kiện [HTTPS, WSS]</text>
+<path class="ln" d="M640,146 L640,251" marker-end="url(#ah)"/>
+<text class="lp" x="650" y="182">[HTTPS, WSS]</text>
+<path class="ln" d="M509,348 L509,656" marker-end="url(#ah)"/>
+<text class="lb" x="518" y="588">Đọc ghi dữ liệu</text>
+<text class="lp" x="518" y="603">[Prisma, SQL qua TLS]</text>
+<path class="ln" d="M340,503 L256,503" marker-end="url(#ah)"/>
+<text class="lb" x="297" y="496" text-anchor="middle">Dự đoán</text>
+<text class="lp" x="297" y="520" text-anchor="middle">[HTTPS]</text>
+<path class="ln" d="M680,268 L784,268" marker-start="url(#ah)" marker-end="url(#ah)"/>
+<text class="lb" x="725" y="262" text-anchor="middle">API, webhook</text>
+<text class="lp" x="725" y="283" text-anchor="middle">[HTTPS]</text>
+<path class="ln" d="M680,342 L784,342" marker-end="url(#ah)"/>
+<text class="lb" x="725" y="336" text-anchor="middle">Tải tệp</text>
+<text class="lp" x="725" y="357" text-anchor="middle">[HTTPS]</text>
+<path class="ln" d="M680,416 L784,416" marker-end="url(#ah)"/>
+<text class="lb" x="725" y="410" text-anchor="middle">Xác minh</text>
+<text class="lp" x="725" y="431" text-anchor="middle">[HTTPS]</text>
+<path class="ln" d="M680,490 L784,490" marker-end="url(#ah)"/>
+<text class="lb" x="725" y="484" text-anchor="middle">Gửi email</text>
+<text class="lp" x="725" y="505" text-anchor="middle">[SMTP]</text>
+<path class="ln" d="M680,564 L784,564" marker-end="url(#ah)"/>
+<text class="lb" x="725" y="558" text-anchor="middle">Chatbot</text>
+<text class="lp" x="725" y="579" text-anchor="middle">[SDK, HTTPS]</text>
+</svg>

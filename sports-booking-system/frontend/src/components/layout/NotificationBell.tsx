@@ -3,6 +3,8 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUpRight, Bell, CheckCheck, RefreshCw } from "lucide-react";
 import { useAuth } from "../../features/auth/hooks/useAuth";
+import { ReportThreadModal } from "../../features/courtReports/components/ReportThreadModal";
+import { reporterThreadId } from "../../features/courtReports/reportNotifications";
 import type { NotificationItem } from "../../features/notifications/api/notificationApi";
 import {
   useMarkAllNotificationsRead,
@@ -37,7 +39,7 @@ export function NotificationBell() {
   const [tab, setTab] = useState<BellTab>("all");
   const [ringPulse, setRingPulse] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
-
+  const [threadId, setThreadId] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -63,6 +65,11 @@ export function NotificationBell() {
     () => dedupeNotifications(activeQuery.data?.pages.flatMap((page) => page.items) ?? []),
     [activeQuery.data]
   );
+
+  // Close open report thread modal when switching accounts.
+  useEffect(() => {
+    setThreadId(null);
+  }, [user?.id]);
 
   const groupedItems = useMemo(
     () => groupNotificationsByTime(items, new Date(nowTick)),
@@ -150,6 +157,12 @@ export function NotificationBell() {
     (item: NotificationItem) => {
       if (!item.isRead) markRead.mutate(item.id);
       setOpen(false);
+      // A notice about the customer's report opens its conversation where they are.
+      const reportId = reporterThreadId(item, user?.role);
+      if (reportId) {
+        setThreadId(reportId);
+        return;
+      }
       navigate(resolveNotificationRoute(item, user?.role) ?? `/notifications#${item.id}`);
     },
     [markRead, navigate, user?.role]
@@ -163,6 +176,7 @@ export function NotificationBell() {
   );
 
   return (
+    <>
     <div ref={menuRef} className="relative">
       <button
         type="button"
@@ -194,7 +208,6 @@ export function NotificationBell() {
           </span>
         )}
       </button>
-
       <AnimatePresence>
         {open && (
           <motion.div
@@ -374,5 +387,7 @@ export function NotificationBell() {
         )}
       </AnimatePresence>
     </div>
+    {threadId && <ReportThreadModal key={threadId} reportId={threadId} onClose={() => setThreadId(null)} />}
+    </>
   );
 }

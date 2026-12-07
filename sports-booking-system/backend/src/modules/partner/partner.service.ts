@@ -3,13 +3,16 @@ import { prisma } from "../../config/db.js";
 import { ForbiddenError, NotFoundError, ValidationError, ConflictError } from "../../shared/errors/AppError.js";
 import { cloudinaryService } from "../../shared/services/cloudinary.service.js";
 import { paginationMeta } from "../../shared/utils/response.js";
+import { maskAccountNumber } from "../../shared/utils/bankAccount.js";
 import { bookingStartsAt, parseLimit, parsePage, timeToDate, timeToMinutes, toDbDate, vietnamNow } from "../../shared/utils/time.js";
 import { buildSlotGrid } from "../../shared/utils/slotGrid.js";
 import { uniqueSlug } from "../../shared/utils/slug.js";
 import { commissionService } from "../commission/commission.service.js";
+import { announceCourtAvailability } from "../realtime/courtAvailability.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
 import { realtimeService } from "../realtime/realtime.service.js";
 import { settlementService } from "../settlements/settlement.service.js";
+import { releaseBookingStock } from "../inventory/inventory.stock.js";
 import { voucherRepository } from "../vouchers/voucher.repository.js";
 import { userRepository } from "../users/user.repository.js";
 import { partnerRepository } from "./partner.repository.js";
@@ -36,28 +39,42 @@ import { bookingOverdueService } from "../booking-overdue/bookingOverdue.service
 import { canCorrectAutoNoShow } from "../booking-overdue/bookingOverdue.calculations.js";
 import { summarizeRatings } from "../reviews/review.calculations.js";
 import { holidayRepository } from "../holidays/holiday.repository.js";
-import { invalidateCourtsCache } from "../courts/court.service.js";
 import { describeBooking, notifyBookingDecision, notifyCourtChange } from "../bookings/bookingNotices.js";
-import { conflictingBand, minutesClock, priceBands } from "../../shared/utils/courtPricing.js";
+import { conflictingBand, minutesClock, priceBands, type PriceBand } from "../../shared/utils/courtPricing.js";
 
 /** What identifies a court to customers: changing it sends the court back to the admin. */
 const REVIEWED_COURT_FIELDS = ["name", "address", "ward", "city", "categoryId"] as const;
 const sameText = (a: unknown, b: unknown) => String(a ?? "").trim().replace(/\s+/g, " ") === String(b ?? "").trim().replace(/\s+/g, " ");
 const dayTypeNames: Record<string, string> = { WEEKDAY: "Ngày thường", WEEKEND: "Cuối tuần", HOLIDAY: "Ngày lễ" };
 
-/** A price row must end after it starts and must not partly overlap another row of the same day type. */
-async function assertPriceRow(courtId: string, input: { dayType: string; startTime: string; endTime: string }, excludeId?: string) {
+type PriceRowInput = { dayType: string; startTime: string; endTime: string };
+
+/** A price row must end after it starts and must not partly overlap another row of the same day type; null when it fits. */
+function priceRowProblem(input: PriceRowInput, others: PriceBand[]) {
   const start = timeToMinutes(input.startTime);
   const end = timeToMinutes(input.endTime) || 24 * 60;
-  if (start >= end) throw new ValidationError("Giờ kết thúc phải sau giờ bắt đầu");
+  if (start >= end) return "Giờ kết thúc phải sau giờ bắt đầu";
+  const conflict = conflictingBand({ dayType: input.dayType, start, end }, others);
+  if (!conflict) return null;
+  return (
+    `Khung ${input.startTime}-${input.endTime} trùng hoặc chồng một phần lên khung ${minutesClock(conflict.start)}-${minutesClock(conflict.end)} (${dayTypeNames[conflict.dayType] ?? conflict.dayType}). ` +
+    "Một khung nằm trọn trong khung khác thì được: giờ đó lấy giá của khung hẹp hơn."
+  );
+}
+
+async function assertPriceRow(courtId: string, input: PriceRowInput, excludeId?: string) {
   const others = (await partnerRepository.courtPrices(courtId)).filter((row) => row.id !== excludeId);
-  const bands = priceBands(others).map((band, index) => ({ ...band, id: others[index].id }));
-  const conflict = conflictingBand({ dayType: input.dayType, start, end }, bands);
-  if (conflict) {
-    throw new ValidationError(
-      `Khung ${input.startTime}-${input.endTime} trùng hoặc chồng một phần lên khung ${minutesClock(conflict.start)}-${minutesClock(conflict.end)} (${dayTypeNames[conflict.dayType] ?? conflict.dayType}). ` +
-        "Một khung nằm trọn trong khung khác thì được: giờ đó lấy giá của khung hẹp hơn."
-    );
+  const problem = priceRowProblem(input, priceBands(others));
+  if (problem) throw new ValidationError(problem);
+}
+
+/** The expected prices of one sport at registration, checked against each other by the price page's rule. */
+function assertRegistrationPrices(sportName: string, rows: Array<PriceRowInput & { price: number }>) {
+  const accepted: PriceBand[] = [];
+  for (const row of rows) {
+    const problem = priceRowProblem(row, accepted);
+    if (problem) throw new ValidationError(`Giá dự kiến môn ${sportName}: ${problem}`);
+    accepted.push(...priceBands([row]));
   }
 }
 
@@ -68,12 +85,6 @@ const partnerSave = { submit: false };
 
 const BANK_FIELDS = ["bankName", "bankAccountNumber", "bankAccountHolder"] as const;
 
-/** Only the last 4 digits of an account number, for notices. */
-function maskAccount(value: string | null) {
-  if (!value) return null;
-  return value.length <= 4 ? value : `${"*".repeat(Math.min(6, value.length - 4))}${value.slice(-4)}`;
-}
-
 /** How a bank account holder is written for transfers: upper case, single spaces. */
 function holderName(value: string | null | undefined) {
   const name = value?.trim().replace(/\s+/g, " ");
@@ -82,7 +93,7 @@ function holderName(value: string | null | undefined) {
 
 /** In the app and by email: if the partner did not make the change, they learn of it before money moves. */
 async function noticeBankChange(userId: string, profile: { businessName: string; user: { email: string; fullName: string } }, next: { bankName: string | null; bankAccountNumber: string | null }) {
-  const masked = maskAccount(next.bankAccountNumber);
+  const masked = maskAccountNumber(next.bankAccountNumber);
   const account = next.bankName || masked ? `${next.bankName ?? ""} ${masked ?? ""}`.trim() : "đã xoá";
   try {
     await notificationService.create({
@@ -112,7 +123,7 @@ async function noticeBankChange(userId: string, profile: { businessName: string;
 
 async function getProfile(userId: string) {
   const profile = await partnerRepository.profileByUser(userId);
-  if (!profile) throw new ForbiddenError("Tai khoan doi tac chua co ho so");
+  if (!profile) throw new ForbiddenError("Tài khoản đối tác chưa có hồ sơ");
   return profile;
 }
 
@@ -128,37 +139,40 @@ async function profileWithReview(userId: string) {
   return { ...profile, latestReview: await partnerRepository.latestModeration(profile.id) };
 }
 
-/** "Sân đang phục vụ": the booking has started and is still open (not completed, cancelled or no-show). */
-const SERVING_BOOKING_STATUSES: BookingStatus[] = [
-  BookingStatus.PENDING,
-  BookingStatus.CONFIRMED,
-  BookingStatus.DEPOSIT_PAID,
-  BookingStatus.IN_PROGRESS,
-  BookingStatus.CHECKOUT_PENDING
-];
+/** "2026-01" -> "2025-12". */
+function previousMonth(month: string) {
+  const [year, number] = month.split("-").map(Number);
+  return number === 1 ? `${year - 1}-12` : `${year}-${String(number - 1).padStart(2, "0")}`;
+}
 
 export const partnerService = {
+  /**
+   * Today and this month in Vietnam time. "Thực nhận tháng" is the Doanh thu page's figure (settled net of the bookings
+   * played this month), never the commission ledger, which is kept for admin reconciliation.
+   */
   async dashboard(userId: string) {
     const profile = await getProfile(userId);
-    const [courts, bookingsToday, revenue, pendingBookings, trendRows, courtStatuses, recentBookings, previousRevenue] =
-      await partnerRepository.dashboard(profile.id);
+    const now = vietnamNow();
+    const today = toDbDate(now.date);
+    const month = now.date.slice(0, 7);
+    const [[courts, bookingsToday, pendingBookings, trendRows, courtStatuses, recentBookings], current, previous] = await Promise.all([
+      partnerRepository.dashboard(profile.id, today, timeToDate(now.time)),
+      settlementService.revenueMonth(profile.id, month),
+      settlementService.revenueMonth(profile.id, previousMonth(month))
+    ]);
+    const perDay = new Map(trendRows.map((row) => [row.bookingDate.toISOString().slice(0, 10), row._count._all]));
     const trend = Array.from({ length: 7 }, (_, index) => {
-      const date = new Date();
-      date.setUTCDate(date.getUTCDate() - (6 - index));
-      const key = date.toISOString().slice(0, 10);
-      return {
-        date: key,
-        bookings: trendRows.filter((row) => row.bookingDate.toISOString().slice(0, 10) === key).length
-      };
+      const key = new Date(today.getTime() - (6 - index) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      return { date: key, bookings: perDay.get(key) ?? 0 };
     });
-    const currentRevenue = Number(revenue._sum.netAmount ?? 0);
-    const previous = Number(previousRevenue._sum.netAmount ?? 0);
+    const revenue = current.settled.netAmount;
+    const previousRevenue = previous.settled.netAmount;
     return {
       courts,
       bookingsToday,
-      revenue: currentRevenue,
+      revenue,
       pendingBookings,
-      revenueGrowth: previous > 0 ? ((currentRevenue - previous) / previous) * 100 : null,
+      revenueGrowth: previousRevenue > 0 ? ((revenue - previousRevenue) / previousRevenue) * 100 : null,
       trend,
       courtStatuses,
       recentBookings
@@ -217,13 +231,13 @@ export const partnerService = {
   async courtDetail(userId: string, courtId: string) {
     const profile = await getProfile(userId);
     const court = await partnerRepository.courtByPartner(courtId, profile.id);
-    if (!court) throw new NotFoundError("Khong tim thay san cua ban");
+    if (!court) throw new NotFoundError("Không tìm thấy sân của bạn");
     return court;
   },
 
   async createCourt(userId: string, input: any) {
     const profile = await getProfile(userId);
-    if (timeToMinutes(input.openingTime) >= timeToMinutes(input.closingTime)) throw new ValidationError("Gio mo cua khong hop le");
+    if (timeToMinutes(input.openingTime) >= timeToMinutes(input.closingTime)) throw new ValidationError("Giờ mở cửa phải trước giờ đóng cửa");
     return partnerRepository.createCourt({
       partnerId: profile.id,
       categoryId: input.categoryId,
@@ -246,10 +260,11 @@ export const partnerService = {
 
   async registerCourts(userId: string, input: CourtRegistrationInput) {
     const profile = await getProfile(userId);
-    if (timeToMinutes(input.openingTime) >= timeToMinutes(input.closingTime)) throw new ValidationError("Gio mo cua khong hop le");
+    if (timeToMinutes(input.openingTime) >= timeToMinutes(input.closingTime)) throw new ValidationError("Giờ mở cửa phải trước giờ đóng cửa");
     const categoryIds = input.sports.map((sport) => sport.categoryId);
     const categories = new Map((await partnerRepository.activeCategoriesByIds(categoryIds)).map((category) => [category.id, category]));
     if (categoryIds.some((id) => !categories.has(id))) throw new ValidationError("Môn thể thao không tồn tại hoặc đã ngừng hoạt động");
+    for (const sport of input.sports) assertRegistrationPrices(categories.get(sport.categoryId)!.name, sport.prices);
 
     const multiSport = input.sports.length > 1;
     const slugs = new Set<string>();
@@ -276,7 +291,13 @@ export const partnerService = {
           approvalStatus: "PENDING" as const,
           activeStatus: "ACTIVE" as const
         },
-        surfaces: sport.surfaces.map((surface) => ({ name: surface.name, surface: surface.surface, size: surface.size }))
+        surfaces: sport.surfaces.map((surface) => ({ name: surface.name, surface: surface.surface, size: surface.size })),
+        prices: sport.prices.map((row) => ({
+          dayType: row.dayType,
+          startTime: timeToDate(row.startTime),
+          endTime: timeToDate(row.endTime),
+          price: row.price
+        }))
       };
     });
     return { courts: await partnerRepository.createCourts(entries, input.depositPercent ?? null) };
@@ -284,21 +305,25 @@ export const partnerService = {
 
   /**
    * Only a change to what identifies the court (name, address, sport) sends it back to the admin; the description,
-   * hours and deposit apply at once. The address keeps its link (slug). Customers whose upcoming bookings fall
-   * outside new hours are told; the form shows the partner who they are before saving (affectedBookings).
+   * hours and deposit apply at once. A rejected court saved again is the partner resubmitting it, whatever changed
+   * (as a rejected profile is). The address keeps its link (slug). Customers whose upcoming bookings fall outside new
+   * hours are told; the form shows the partner who they are before saving (affectedBookings).
    */
   async updateCourt(userId: string, courtId: string, input: any) {
     const profile = await getProfile(userId);
     const existing = await partnerRepository.courtByPartner(courtId, profile.id);
-    if (!existing) throw new NotFoundError("Khong tim thay san cua ban");
+    if (!existing) throw new NotFoundError("Không tìm thấy sân của bạn");
+    // An omitted deposit keeps the current one; null clears it.
     const { depositPercent, requireDeposit: _requireDeposit, ...courtInput } = input;
     const openingTime = courtInput.openingTime ?? dbTime(existing.openingTime);
     const closingTime = courtInput.closingTime ?? dbTime(existing.closingTime);
     if (timeToMinutes(openingTime) >= timeToMinutes(closingTime)) throw new ValidationError("Giờ đóng cửa phải sau giờ mở cửa");
 
-    const reviewNeeded = REVIEWED_COURT_FIELDS.some(
-      (field) => courtInput[field] !== undefined && !sameText(courtInput[field], (existing as Record<string, unknown>)[field])
-    );
+    const reviewNeeded =
+      existing.approvalStatus === "REJECTED" ||
+      REVIEWED_COURT_FIELDS.some(
+        (field) => courtInput[field] !== undefined && !sameText(courtInput[field], (existing as Record<string, unknown>)[field])
+      );
     const hoursChanged = openingTime !== dbTime(existing.openingTime) || closingTime !== dbTime(existing.closingTime);
     const outsideHours = hoursChanged
       ? await partnerRepository.upcomingBookings(courtId, { outside: { open: openingTime, close: closingTime } })
@@ -312,12 +337,11 @@ export const partnerService = {
       openingTime: timeToDate(openingTime),
       closingTime: timeToDate(closingTime),
       ...(reviewNeeded ? { approvalStatus: "PENDING" as const } : {})
-    }, depositPercent ?? null);
+    }, depositPercent);
 
     if (outsideHours.length) {
       await notifyCourtChange(outsideHours, { id: courtId, name: updated?.name ?? existing.name }, `đổi giờ hoạt động thành ${openingTime}-${closingTime}, đơn của bạn nằm ngoài giờ mới`);
     }
-    invalidateCourtsCache(courtId);
     return { ...updated, reviewRequired: reviewNeeded, notifiedBookings: outsideHours.length };
   },
 
@@ -327,7 +351,7 @@ export const partnerService = {
    */
   async affectedBookings(userId: string, courtId: string, query: { surfaceId?: string; openingTime?: string; closingTime?: string }) {
     const profile = await getProfile(userId);
-    if (!(await partnerRepository.courtByPartner(courtId, profile.id))) throw new NotFoundError("Khong tim thay san cua ban");
+    if (!(await partnerRepository.courtByPartner(courtId, profile.id))) throw new NotFoundError("Không tìm thấy sân của bạn");
     const outside = query.openingTime && query.closingTime ? { open: query.openingTime, close: query.closingTime } : undefined;
     return partnerRepository.upcomingBookings(courtId, { surfaceId: query.surfaceId, outside });
   },
@@ -335,14 +359,14 @@ export const partnerService = {
   async timeChargePolicy(userId: string, courtId: string) {
     const profile = await getProfile(userId);
     const policy = await partnerRepository.courtTimeChargePolicy(courtId, profile.id);
-    if (!policy) throw new NotFoundError("Khong tim thay san cua ban");
+    if (!policy) throw new NotFoundError("Không tìm thấy sân của bạn");
     return toTimeChargePolicy(policy);
   },
 
   /** Operational setting for the counter: saved directly, without sending the court back to approval. */
   async updateTimeChargePolicy(userId: string, courtId: string, input: TimeChargePolicy) {
     const profile = await getProfile(userId);
-    if (!(await partnerRepository.courtTimeChargePolicy(courtId, profile.id))) throw new NotFoundError("Khong tim thay san cua ban");
+    if (!(await partnerRepository.courtTimeChargePolicy(courtId, profile.id))) throw new NotFoundError("Không tìm thấy sân của bạn");
     return toTimeChargePolicy(await partnerRepository.updateCourtTimeChargePolicy(courtId, input));
   },
 
@@ -357,7 +381,7 @@ export const partnerService = {
   async updateCourtStatus(userId: string, courtId: string, activeStatus: "ACTIVE" | "INACTIVE") {
     const profile = await getProfile(userId);
     const existing = await partnerRepository.courtByPartner(courtId, profile.id);
-    if (!existing) throw new NotFoundError("Khong tim thay san cua ban");
+    if (!existing) throw new NotFoundError("Không tìm thấy sân của bạn");
     if (existing.adminLockedAt) {
       throw new ForbiddenError(
         `Sân đang bị quản trị viên khoá${existing.adminLockReason ? `: ${existing.adminLockReason}` : ""}. Liên hệ quản trị viên để mở lại.`
@@ -367,7 +391,6 @@ export const partnerService = {
     const upcoming = activeStatus === "INACTIVE" ? await partnerRepository.upcomingBookings(courtId) : [];
     const updated = await partnerRepository.updateCourt(courtId, { activeStatus });
     if (upcoming.length) await notifyCourtChange(upcoming, { id: courtId, name: existing.name }, "tạm ngưng nhận đặt sân mới");
-    invalidateCourtsCache(courtId);
     return updated;
   },
 
@@ -378,10 +401,9 @@ export const partnerService = {
   async deleteImage(userId: string, imageId: string) {
     const profile = await getProfile(userId);
     const image = await partnerRepository.imageByPartner(imageId, profile.id);
-    if (!image) throw new NotFoundError("Khong tim thay anh san");
+    if (!image) throw new NotFoundError("Không tìm thấy ảnh sân");
     const deleted = await partnerRepository.deleteImage(image.id);
     await cloudinaryService.deleteImage(deleted.publicId);
-    invalidateCourtsCache();
     // Removing an existing image does not require re-approving the court.
     return { id: image.id };
   },
@@ -389,22 +411,21 @@ export const partnerService = {
   async reorderImages(userId: string, courtId: string, imageIds: string[]) {
     const profile = await getProfile(userId);
     const court = await partnerRepository.courtByPartner(courtId, profile.id);
-    if (!court) throw new NotFoundError("Khong tim thay san cua ban");
+    if (!court) throw new NotFoundError("Không tìm thấy sân của bạn");
     const ownedIds = new Set(court.images.map((image) => image.id));
     if (imageIds.some((id) => !ownedIds.has(id)) || imageIds.length !== court.images.length) {
-      throw new ValidationError("Danh sach anh khong hop le");
+      throw new ValidationError("Danh sách ảnh không hợp lệ");
     }
     await partnerRepository.reorderImages(courtId, imageIds);
-    invalidateCourtsCache(courtId);
     return partnerRepository.courtByPartner(courtId, profile.id);
   },
 
   async addPrice(userId: string, courtId: string, input: any) {
     const profile = await getProfile(userId);
     const court = await partnerRepository.courtByPartner(courtId, profile.id);
-    if (!court) throw new NotFoundError("Khong tim thay san cua ban");
+    if (!court) throw new NotFoundError("Không tìm thấy sân của bạn");
     await assertPriceRow(courtId, input);
-    const created = await partnerRepository.addPrice({
+    return partnerRepository.addPrice({
       courtId,
       dayType: input.dayType,
       startTime: timeToDate(input.startTime),
@@ -412,56 +433,30 @@ export const partnerService = {
       price: input.price,
       note: input.note
     });
-    invalidateCourtsCache(courtId);
-    return created;
   },
 
   async updatePrice(userId: string, priceId: string, input: any) {
     const profile = await getProfile(userId);
     const current = await partnerRepository.priceByPartner(priceId, profile.id);
-    if (!current) throw new NotFoundError("Khong tim thay bang gia");
+    if (!current) throw new NotFoundError("Không tìm thấy bảng giá");
     await assertPriceRow(current.courtId, {
       dayType: input.dayType ?? current.dayType,
       startTime: input.startTime ?? dbTime(current.startTime),
       endTime: input.endTime ?? dbTime(current.endTime)
     }, priceId);
-    const updated = await partnerRepository.updatePrice(priceId, {
+    return partnerRepository.updatePrice(priceId, {
       dayType: input.dayType,
       startTime: input.startTime ? timeToDate(input.startTime) : undefined,
       endTime: input.endTime ? timeToDate(input.endTime) : undefined,
       price: input.price,
       note: input.note
     });
-    invalidateCourtsCache(current.courtId);
-    return updated;
   },
 
   async deletePrice(userId: string, priceId: string) {
     const profile = await getProfile(userId);
-    const current = await partnerRepository.priceByPartner(priceId, profile.id);
-    if (!current) throw new NotFoundError("Khong tim thay bang gia");
-    const deleted = await partnerRepository.deletePrice(priceId);
-    invalidateCourtsCache(current.courtId);
-    return deleted;
-  },
-
-  async addService(userId: string, courtId: string, input: any) {
-    const profile = await getProfile(userId);
-    const court = await partnerRepository.courtByPartner(courtId, profile.id);
-    if (!court) throw new NotFoundError("Khong tim thay san cua ban");
-    return partnerRepository.addService({ courtId, ...input, status: input.status ?? "ACTIVE" });
-  },
-
-  async updateService(userId: string, serviceId: string, input: any) {
-    const profile = await getProfile(userId);
-    if (!(await partnerRepository.serviceByPartner(serviceId, profile.id))) throw new NotFoundError("Khong tim thay dich vu");
-    return partnerRepository.updateService(serviceId, input);
-  },
-
-  async deleteService(userId: string, serviceId: string) {
-    const profile = await getProfile(userId);
-    if (!(await partnerRepository.serviceByPartner(serviceId, profile.id))) throw new NotFoundError("Khong tim thay dich vu");
-    return partnerRepository.deleteService(serviceId);
+    if (!(await partnerRepository.priceByPartner(priceId, profile.id))) throw new NotFoundError("Không tìm thấy bảng giá");
+    return partnerRepository.deletePrice(priceId);
   },
 
   async bookings(
@@ -483,15 +478,14 @@ export const partnerService = {
     const page = parsePage(query.page);
     const limit = parseLimit(query.limit);
     if (query.fromDate && query.toDate && query.fromDate > query.toDate) {
-      throw new ValidationError("Khoang ngay khong hop le");
+      throw new ValidationError("Khoảng ngày không hợp lệ");
     }
 
     const now = query.serving === "true" ? vietnamNow() : null;
     const where = partnerRepository.bookingWhere(profile.id, {
       courtId: query.courtId,
       status: query.status,
-      statuses: now ? SERVING_BOOKING_STATUSES : undefined,
-      startedBy: now ? { date: toDbDate(now.date), time: timeToDate(now.time) } : undefined,
+      servingAt: now ? { date: toDbDate(now.date), time: timeToDate(now.time) } : undefined,
       search: query.search,
       fromDate: query.fromDate ? toDbDate(query.fromDate) : undefined,
       toDate: query.toDate ? toDbDate(query.toDate) : undefined
@@ -532,8 +526,8 @@ export const partnerService = {
     const standaloneIds = pageKeys.filter((key) => !isOrderKey.get(key));
 
     const [orderBookings, standaloneBookings] = await Promise.all([
-      orderIds.length ? partnerRepository.bookingsByOrderIds(profile.id, orderIds) : Promise.resolve([]),
-      standaloneIds.length ? partnerRepository.bookingsByIds(profile.id, standaloneIds) : Promise.resolve([])
+      partnerRepository.bookingsByOrderIds(profile.id, orderIds),
+      partnerRepository.bookingsByIds(profile.id, standaloneIds)
     ]);
 
     const bookingsByOrderId = new Map<string, typeof orderBookings>();
@@ -564,7 +558,7 @@ export const partnerService = {
   async updateBookingStatus(userId: string, bookingId: string, status: BookingStatus, reason?: string) {
     const profile = await getProfile(userId);
     const booking = await partnerRepository.bookingByPartner(bookingId, profile.id);
-    if (!booking) throw new NotFoundError("Khong tim thay don cua san ban");
+    if (!booking) throw new NotFoundError("Không tìm thấy đơn của sân bạn");
 
     // A no-show the system recorded (nobody checked the customer in) can be corrected if they did play.
     const correctingAutoNoShow = status === BookingStatus.COMPLETED && canCorrectAutoNoShow(booking);
@@ -621,14 +615,18 @@ export const partnerService = {
         await voucherRepository.releaseVoucherUses([booking.id], tx);
         updatedSettlement = await settlementService.cancelForBooking(booking.id, tx);
       }
+      // A booking that will not be served gives its services back with the status change, never after it (a failure
+      // there undoes both): inventory/inventory.stock.ts releaseBookingStock.
+      if (status === BookingStatus.CANCELLED || status === BookingStatus.NO_SHOW) {
+        await releaseBookingStock(
+          tx,
+          booking.id,
+          status === BookingStatus.CANCELLED ? "Tự động trả do đơn bị huỷ" : "Tự động trả do khách không đến",
+          status === BookingStatus.CANCELLED ? "BOOKING_CANCELLED" : "BOOKING_NO_SHOW"
+        );
+      }
       return { updated: updatedBooking, settlement: updatedSettlement };
     });
-
-    if (status === BookingStatus.CANCELLED || status === BookingStatus.NO_SHOW) {
-      await cashierRepository
-        .releaseBookingServices(booking.id, status === BookingStatus.CANCELLED ? "Tự động trả do đơn bị huỷ" : "Tự động trả do khách không đến")
-        .catch(() => {});
-    }
 
     if (settlement) {
       realtimeService.toPartner(settlement.partnerId, realtimeEvents.settlementUpdated, settlement);
@@ -636,6 +634,8 @@ export const partnerService = {
       realtimeService.toPartner(settlement.partnerId, realtimeEvents.walletUpdated, { partnerId: settlement.partnerId });
       realtimeService.toAdmin(realtimeEvents.walletUpdated, { partnerId: settlement.partnerId });
     }
+    // A cancelled or finished booking changes what the court's schedules show.
+    announceCourtAvailability(updated.courtId);
     await notifyBookingDecision(updated, updated.court.name, status as "CONFIRMED" | "CANCELLED" | "NO_SHOW" | "COMPLETED", {
       reason: cancelReason,
       refundAmount: Number(updated.refundAmount ?? 0)
@@ -651,10 +651,10 @@ export const partnerService = {
 
   async calendar(userId: string, query: { fromDate: string; toDate: string; courtId?: string }) {
     const profile = await getProfile(userId);
-    if (query.fromDate > query.toDate) throw new ValidationError("Khoang ngay khong hop le");
-    if (!query.courtId) throw new ValidationError("Vui long chon 1 san de xem lich");
+    if (query.fromDate > query.toDate) throw new ValidationError("Khoảng ngày không hợp lệ");
+    if (!query.courtId) throw new ValidationError("Vui lòng chọn 1 sân để xem lịch");
     const court = await partnerRepository.courtByPartner(query.courtId, profile.id);
-    if (!court) throw new NotFoundError("Khong tim thay san cua ban");
+    if (!court) throw new NotFoundError("Không tìm thấy sân của bạn");
     const items = await partnerRepository.calendar(profile.id, toDbDate(query.fromDate), toDbDate(query.toDate), query.courtId);
     return {
       court: { openingTime: dbTime(court.openingTime), closingTime: dbTime(court.closingTime) },
@@ -665,17 +665,17 @@ export const partnerService = {
   async courtSurfaces(userId: string, courtId: string) {
     const profile = await getProfile(userId);
     const court = await partnerRepository.courtByPartner(courtId, profile.id);
-    if (!court) throw new NotFoundError("Khong tim thay san cua ban");
+    if (!court) throw new NotFoundError("Không tìm thấy sân của bạn");
     return partnerRepository.courtSurfaces(courtId);
   },
 
   async updateCourtSurfaceStatus(userId: string, courtId: string, surfaceId: string, status: "ACTIVE" | "INACTIVE") {
     const profile = await getProfile(userId);
     const surface = await partnerRepository.courtSurfaceByPartner(surfaceId, courtId, profile.id);
-    if (!surface) throw new NotFoundError("Khong tim thay san con thuoc cum san cua ban");
+    if (!surface) throw new NotFoundError("Không tìm thấy sân con thuộc cụm sân của bạn");
     const upcoming = status === "INACTIVE" && surface.status !== "INACTIVE" ? await partnerRepository.upcomingBookings(courtId, { surfaceId }) : [];
     const result = await partnerRepository.updateCourtSurfaceStatus(surfaceId, status, "PARTNER");
-    realtimeService.toCourt(courtId, realtimeEvents.courtAvailabilityUpdated, { courtId });
+    announceCourtAvailability(courtId);
     if (upcoming.length) {
       const court = await partnerRepository.courtByPartner(courtId, profile.id);
       await notifyCourtChange(upcoming, { id: courtId, name: court?.name ?? "Sân" }, `tạm ngưng sân con ${surface.name}`);
@@ -693,7 +693,7 @@ export const partnerService = {
       throw new ValidationError("Giờ mở cửa phải trước giờ đóng cửa");
     }
     const result = await partnerRepository.saveCourtSurface(courtId, null, { ...input, openingTime, closingTime });
-    realtimeService.toCourt(courtId, realtimeEvents.courtAvailabilityUpdated, { courtId });
+    announceCourtAvailability(courtId);
     return result;
   },
 
@@ -702,14 +702,14 @@ export const partnerService = {
     const surface = await partnerRepository.courtSurfaceByPartner(surfaceId, courtId, profile.id);
     if (!surface) throw new NotFoundError("Không tìm thấy sân con thuộc cụm sân của bạn");
     const result = await partnerRepository.deleteCourtSurface(courtId, surfaceId);
-    realtimeService.toCourt(courtId, realtimeEvents.courtAvailabilityUpdated, { courtId });
+    announceCourtAvailability(courtId);
     return result;
   },
 
   async updateCourtSurface(userId: string, courtId: string, surfaceId: string, input: Partial<CourtSurfaceInput>) {
     const profile = await getProfile(userId);
     const surface = await partnerRepository.courtSurfaceByPartner(surfaceId, courtId, profile.id);
-    if (!surface) throw new NotFoundError("Khong tim thay san con thuoc cum san cua ban");
+    if (!surface) throw new NotFoundError("Không tìm thấy sân con thuộc cụm sân của bạn");
     const court = await partnerRepository.courtByPartner(courtId, profile.id);
     if (!court) throw new NotFoundError("Không tìm thấy cụm sân của bạn");
     const openingTime = input.openingTime === undefined ? surface.openingTime : input.openingTime ? timeToDate(input.openingTime) : null;
@@ -722,14 +722,14 @@ export const partnerService = {
       capacity: input.capacity, surface: input.surface, size: input.size,
       openingTime, closingTime
     });
-    realtimeService.toCourt(courtId, realtimeEvents.courtAvailabilityUpdated, { courtId });
+    announceCourtAvailability(courtId);
     return result;
   },
 
   async courtBlocks(userId: string, courtId: string) {
     const profile = await getProfile(userId);
     const court = await partnerRepository.courtByPartner(courtId, profile.id);
-    if (!court) throw new NotFoundError("Khong tim thay san cua ban");
+    if (!court) throw new NotFoundError("Không tìm thấy sân của bạn");
     return partnerRepository.courtBlocks(courtId, toDbDate(vietnamNow().date));
   },
 
@@ -740,37 +740,43 @@ export const partnerService = {
   ) {
     const profile = await getProfile(userId);
     const court = await partnerRepository.courtByPartner(courtId, profile.id);
-    if (!court) throw new NotFoundError("Khong tim thay san cua ban");
-    if (timeToMinutes(input.startTime) >= timeToMinutes(input.endTime)) throw new ValidationError("Gio ket thuc phai sau gio bat dau");
+    if (!court) throw new NotFoundError("Không tìm thấy sân của bạn");
+    if (timeToMinutes(input.startTime) >= timeToMinutes(input.endTime)) throw new ValidationError("Giờ kết thúc phải sau giờ bắt đầu");
     if (input.courtSurfaceId) {
       const surfaces = await partnerRepository.courtSurfaces(courtId);
-      if (!surfaces.some((surface) => surface.id === input.courtSurfaceId)) throw new NotFoundError("San con khong thuoc cum san nay");
+      if (!surfaces.some((surface) => surface.id === input.courtSurfaceId)) throw new NotFoundError("Sân con không thuộc cụm sân này");
     }
     const conflicts = await partnerRepository.blockConflicts(courtId, input.courtSurfaceId ?? null, [input.blockDate], input.startTime, input.endTime);
     if (conflicts.length) {
       throw new ConflictError(`Không thể tạo lịch nghỉ: trùng với đơn đã đặt ${listBookings(conflicts)}. Hãy xử lý các đơn này trước.`);
     }
-    return partnerRepository.createCourtBlock({
+    const block = await partnerRepository.createCourtBlock({
       courtId,
       courtSurfaceId: input.courtSurfaceId ?? null,
       blockDate: toDbDate(input.blockDate),
       startTime: timeToDate(input.startTime),
       endTime: timeToDate(input.endTime),
-      reason: input.reason
+      reason: input.reason,
+      createdByRole: "PARTNER"
     });
+    // Customers looking at the court's free hours see the block at once.
+    announceCourtAvailability(courtId);
+    return block;
   },
 
   async cancelCourtBlock(userId: string, courtId: string, blockId: string) {
     const profile = await getProfile(userId);
     const block = await partnerRepository.blockByCourtAndPartner(blockId, courtId, profile.id);
-    if (!block) throw new NotFoundError("Khong tim thay lich nghi nay");
-    return partnerRepository.cancelCourtBlock(blockId);
+    if (!block) throw new NotFoundError("Không tìm thấy lịch nghỉ này");
+    const cancelled = await partnerRepository.cancelCourtBlock(blockId);
+    announceCourtAvailability(courtId);
+    return cancelled;
   },
 
   async courtAvailabilityGrid(userId: string, courtId: string, date: string) {
     const profile = await getProfile(userId);
     const court = await partnerRepository.courtByPartner(courtId, profile.id);
-    if (!court) throw new NotFoundError("Khong tim thay san cua ban");
+    if (!court) throw new NotFoundError("Không tìm thấy sân của bạn");
 
     const dbDate = toDbDate(date);
     const [bookings, bookingSlotsRaw, blocks, holidays] = await Promise.all([
@@ -812,11 +818,11 @@ export const partnerService = {
   ) {
     const profile = await getProfile(userId);
     const court = await partnerRepository.courtByPartner(courtId, profile.id);
-    if (!court) throw new NotFoundError("Khong tim thay san cua ban");
-    if (timeToMinutes(input.startTime) >= timeToMinutes(input.endTime)) throw new ValidationError("Gio ket thuc phai sau gio bat dau");
-    if (input.startDate > input.endDate) throw new ValidationError("Ngay bat dau phai truoc hoac bang ngay ket thuc");
+    if (!court) throw new NotFoundError("Không tìm thấy sân của bạn");
+    if (timeToMinutes(input.startTime) >= timeToMinutes(input.endTime)) throw new ValidationError("Giờ kết thúc phải sau giờ bắt đầu");
+    if (input.startDate > input.endDate) throw new ValidationError("Ngày bắt đầu phải trước hoặc bằng ngày kết thúc");
     if (input.courtSurfaceId && !court.surfaces.some((surface) => surface.id === input.courtSurfaceId)) {
-      throw new NotFoundError("San con khong thuoc cum san nay");
+      throw new NotFoundError("Sân con không thuộc cụm sân này");
     }
 
     const weekdaySet = input.weekdays && input.weekdays.length ? new Set(input.weekdays) : null;
@@ -826,9 +832,9 @@ export const partnerService = {
     while (cursor <= end) {
       if (!weekdaySet || weekdaySet.has(cursor.getUTCDay())) dates.push(cursor.toISOString().slice(0, 10));
       cursor.setUTCDate(cursor.getUTCDate() + 1);
-      if (dates.length > MAX_BULK_BLOCK_DAYS) throw new ValidationError(`Chi duoc chan toi da ${MAX_BULK_BLOCK_DAYS} ngay moi lan`);
+      if (dates.length > MAX_BULK_BLOCK_DAYS) throw new ValidationError(`Chỉ được chặn tối đa ${MAX_BULK_BLOCK_DAYS} ngày mỗi lần`);
     }
-    if (!dates.length) throw new ValidationError("Khong co ngay nao phu hop trong khoang da chon");
+    if (!dates.length) throw new ValidationError("Không có ngày nào phù hợp trong khoảng đã chọn");
     const conflicts = await partnerRepository.blockConflicts(courtId, input.courtSurfaceId ?? null, dates, input.startTime, input.endTime);
     if (conflicts.length) {
       throw new ConflictError(`Không thể tạo lịch nghỉ: trùng với đơn đã đặt ${listBookings(conflicts)}. Hãy xử lý các đơn này trước.`);
@@ -841,9 +847,11 @@ export const partnerService = {
         blockDate: toDbDate(blockDate),
         startTime: timeToDate(input.startTime),
         endTime: timeToDate(input.endTime),
-        reason: input.reason
+        reason: input.reason,
+        createdByRole: "PARTNER"
       }))
     );
+    announceCourtAvailability(courtId);
     return { created: result.count };
   },
 

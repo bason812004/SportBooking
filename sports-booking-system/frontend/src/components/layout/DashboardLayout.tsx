@@ -1,4 +1,5 @@
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   Banknote,
   BarChart3,
@@ -9,6 +10,7 @@ import {
   FolderCheck,
   Gift,
   Grid2X2,
+  KeyRound,
   Landmark,
   Link2,
   LogOut,
@@ -34,6 +36,7 @@ import { useLanguage } from "../../lib/i18n";
 import { ScrollToTopButton } from "../common/ScrollToTopButton";
 import { Button } from "../ui/Button";
 import { NotificationBell } from "./NotificationBell";
+import { TopBarSlotContext } from "./TopBarActions";
 
 type MenuItem = {
   to: string;
@@ -84,7 +87,8 @@ const menus = {
     { to: "/admin/withdrawals", label: "Rút tiền", icon: Banknote, group: "Tài chính" },
     { to: "/admin/reports", label: "Báo cáo vi phạm", icon: BarChart3, group: "Bảo mật" },
     { to: "/admin/audit-logs", label: "Nhật ký kiểm toán", icon: CalendarDays, group: "Bảo mật" },
-    { to: "/admin/blockchain-logs", label: "Nhật ký blockchain", icon: Link2, group: "Bảo mật" }
+    { to: "/admin/blockchain-logs", label: "Nhật ký blockchain", icon: Link2, group: "Bảo mật" },
+    { to: "/admin/account", label: "Tài khoản quản trị", icon: KeyRound, group: "Bảo mật" }
   ],
   RECIPIENT: [
     { to: "/recipient/dashboard", label: "Bảng điều khiển", icon: Grid2X2, group: "Tổng quan" },
@@ -93,15 +97,16 @@ const menus = {
     { to: "/recipient/bookings", label: "Đơn đặt sân", icon: CalendarCheck, group: "Vận hành" },
     { to: "/recipient/services", label: "Dịch vụ & Món", icon: ShoppingBag, group: "Tồn kho & Dịch vụ" },
     { to: "/recipient/inventory", label: "Tồn kho hàng hóa", icon: Boxes, group: "Tồn kho & Dịch vụ" },
-    { to: "/recipient/purchases", label: "Nhập hàng & NCC", icon: Truck, group: "Tồn kho & Dịch vụ" },
-    { to: "/recipient/report", label: "Báo cáo", icon: BarChart3, group: "Tài chính" }
+    { to: "/recipient/report", label: "Báo cáo", icon: BarChart3, group: "Tài chính" },
+    { to: "/recipient/account", label: "Tài khoản", icon: KeyRound, group: "Bảo mật" }
   ]
 } satisfies Record<"PARTNER" | "ADMIN" | "RECIPIENT", MenuItem[]>;
 
 export function DashboardLayout() {
   const { user, logout } = useAuth();
+  // Where pages put their own top-bar buttons (TopBarActions), left of the bell.
+  const [topBarSlot, setTopBarSlot] = useState<HTMLElement | null>(null);
   const { t } = useLanguage();
-  const navigate = useNavigate();
   const isAdmin = user?.role === "ADMIN";
   const isRecipient = user?.role === "RECIPIENT";
   const items: MenuItem[] = isAdmin
@@ -161,7 +166,7 @@ export function DashboardLayout() {
 
         <div className="shrink-0 border-t border-[#c8d8c3] bg-[#eaf3e7] p-4">
           {!isAdmin && !isRecipient && (
-            <Button className="mb-3 h-12 w-full rounded-lg bg-[#24c866] text-base text-[#05270e] hover:bg-[#16a34a]" title={t("Thêm sân mới")} onClick={() => navigate("/partner/courts/create")}>
+            <Button className="mb-3 h-12 w-full rounded-lg bg-[#24c866] text-base text-[#05270e] hover:bg-[#16a34a]" title={t("Thêm sân mới")} onClick={() => window.location.assign("/partner/courts/create")}>
               <Plus className="h-5 w-5 shrink-0" />
               <span className="hidden truncate group-hover:inline">{t("Thêm sân mới")}</span>
             </Button>
@@ -179,10 +184,15 @@ export function DashboardLayout() {
             {current?.group && <span>{t(current.group)} / </span>}
             {current && <span className="text-ink">{t(current.label)}</span>}
           </p>
-          <NotificationBell />
+          <div className="flex shrink-0 items-center gap-2">
+            <div ref={setTopBarSlot} className="flex items-center gap-2 empty:hidden" />
+            <NotificationBell />
+          </div>
         </header>
         <div className="px-4 pb-12 pt-5 md:px-6">
-          <Outlet />
+          <TopBarSlotContext.Provider value={topBarSlot}>
+            <Outlet />
+          </TopBarSlotContext.Provider>
         </div>
       </main>
       <ScrollToTopButton />

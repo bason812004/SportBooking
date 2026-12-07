@@ -3,7 +3,7 @@ import { prisma } from "../../config/db.js";
 import { bookingBillInclude, bookingBillSelect, normalizeBookingServices } from "../../shared/utils/bookingServices.js";
 import { withBookingBill } from "../checkout/checkout.calculations.js";
 import { ConflictError, NotFoundError } from "../../shared/errors/AppError.js";
-import { surfaceCode, surfaceName, normalizedSurfaceCode } from "../../shared/utils/courtSurface.js";
+import { surfaceCode, surfaceName } from "../../shared/utils/courtSurface.js";
 
 const columnExistsCache = new Map<string, boolean>([
   ["courts.deposit_percent", true]
@@ -64,14 +64,8 @@ function shortUserId() {
   return `u${randomPart}${Date.now().toString(36).slice(-8)}`.slice(0, 20);
 }
 
-async function attachCourtDeposit<T extends { id: string; deposit_percent?: unknown }>(court: T | null) {
+async function attachCourtDeposit<T extends { id: string }>(court: T | null) {
   if (!court) return court;
-  if ("deposit_percent" in court) {
-    return {
-      ...court,
-      depositPercent: court.deposit_percent == null ? null : Number(court.deposit_percent)
-    };
-  }
   await ensureCourtDepositColumn();
   const [row] = await prisma.$queryRaw<Array<{ depositPercent: number | null }>>`
     select deposit_percent::float as "depositPercent"
@@ -82,15 +76,9 @@ async function attachCourtDeposit<T extends { id: string; deposit_percent?: unkn
   return { ...court, depositPercent: row?.depositPercent ?? null };
 }
 
-async function attachCourtDeposits<T extends { id: string; deposit_percent?: unknown }>(courts: T[]) {
-  if (!courts.length) return courts;
-  if (courts.every((court) => "deposit_percent" in court)) {
-    return courts.map((court) => ({
-      ...court,
-      depositPercent: court.deposit_percent == null ? null : Number(court.deposit_percent)
-    }));
-  }
+async function attachCourtDeposits<T extends { id: string }>(courts: T[]) {
   await ensureCourtDepositColumn();
+  if (!courts.length) return courts;
   const rows = await prisma.$queryRaw<Array<{ id: string; depositPercent: number | null }>>`
     select id, deposit_percent::float as "depositPercent"
     from courts
@@ -100,34 +88,9 @@ async function attachCourtDeposits<T extends { id: string; deposit_percent?: unk
   return courts.map((court) => ({ ...court, depositPercent: deposits.get(court.id) ?? null }));
 }
 
-async function ensureCourtSurfaces<T extends { id: string; courtCount: number; surfaces: Array<{ code: string; sortOrder: number }> }>(court: T): Promise<T> {
-  // Fast path: surfaces already match courtCount (99.9% of calls) — skip the FOR UPDATE transaction.
-  if (court.surfaces.length >= court.courtCount) return court;
-
-  // Serialize legacy auto-fill with explicit add/delete operations. Re-read the
-  // count after locking so a stale detail request cannot recreate a deleted row.
-  return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM courts WHERE id = ${court.id} FOR UPDATE`;
-    const current = await tx.court.findUniqueOrThrow({ where: { id: court.id } });
-    const existing = await tx.courtSurface.findMany({ where: { courtId: court.id }, orderBy: [{ sortOrder: "asc" }, { code: "asc" }] });
-    const target = current.courtCount;
-    const codes = new Set(existing.map((row) => normalizedSurfaceCode(row.code)));
-    let candidate = 1;
-    let sortOrder = existing.reduce((max, row) => Math.max(max, row.sortOrder), -1) + 1;
-    while (existing.length < target) {
-      const number = candidate++;
-      const code = surfaceCode(number);
-      if (codes.has(code)) continue;
-      existing.push(await tx.courtSurface.create({ data: {
-        courtId: court.id, code, name: surfaceName(current.name, number), sortOrder: sortOrder++
-      } }));
-      codes.add(code);
-    }
-    return { ...court, courtCount: target, surfaces: existing };
-  });
-}
-
 export type NewCourtSurface = { name: string; surface?: string | null; size?: string | null };
+/** A price row typed at registration (the expected prices the admin sees while reviewing). */
+export type NewCourtPrice = { dayType: Prisma.CourtPriceCreateManyInput["dayType"]; startTime: Date; endTime: Date; price: number };
 
 function normalizeDeposit(depositPercent?: number | null) {
   return depositPercent && depositPercent > 0 ? depositPercent : null;
@@ -135,14 +98,15 @@ function normalizeDeposit(depositPercent?: number | null) {
 
 /**
  * Creates a court and its sub-courts (codes S01..SNN in the given order) inside the caller's transaction.
- * courtCount matches the sub-courts so ensureCourtSurfaces never pads them; one createManyAndReturn keeps a
+ * courtCount matches the sub-courts (saveCourtSurface/deleteCourtSurface keep it so); one createManyAndReturn keeps a
  * 30-sub-court court to a couple of round-trips, well inside the 20s Supabase transaction budget.
  */
 async function createCourtTx(
   tx: Prisma.TransactionClient,
   data: Prisma.CourtUncheckedCreateInput,
   depositPercent: number | null,
-  surfaces: NewCourtSurface[]
+  surfaces: NewCourtSurface[],
+  prices: NewCourtPrice[] = []
 ) {
   const court = await tx.court.create({
     data: { ...data, courtCount: surfaces.length, deposit_percent: depositPercent },
@@ -159,7 +123,41 @@ async function createCourtTx(
       status: "ACTIVE" as const
     }))
   });
+  if (prices.length) await tx.courtPrice.createMany({ data: prices.map((price) => ({ ...price, courtId: court.id })) });
   return { ...court, surfaces: [...rows].sort((a, b) => a.sortOrder - b.sortOrder), depositPercent };
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** A booking ending at midnight is stored with end_time 00:00. */
+const MIDNIGHT = new Date("1970-01-01T00:00:00.000Z");
+/** Not a booking anyone will play: refused, cancelled, or a QR hold that was never paid. */
+export const NOT_BOOKED: BookingStatus[] = ["CANCELLED", "REJECTED", "EXPIRED", "PENDING_PAYMENT"];
+/** Open bookings the venue may still serve (sell services to, check in, finish). */
+const OPEN_FOR_SERVICE: BookingStatus[] = ["PENDING", "CONFIRMED", "DEPOSIT_PAID", "IN_PROGRESS", "CHECKOUT_PENDING"];
+/** Checked in and not yet checked out: still at the venue whatever the clock says. */
+const CHECKED_IN: BookingStatus[] = ["IN_PROGRESS", "CHECKOUT_PENDING"];
+
+/**
+ * "Sân đang phục vụ" at a Vietnam date and clock time: an open booking whose hours have started and not ended, or a
+ * guest checked in and not yet checked out (today, or a late session from yesterday). An older booking nobody closed is
+ * overdue, not being served: the overdue list shows it.
+ */
+export function servingClauses(date: Date, time: Date): Prisma.BookingWhereInput[] {
+  return [
+    { bookingStatus: { in: OPEN_FOR_SERVICE } },
+    { bookingDate: { gte: new Date(date.getTime() - DAY_MS), lte: date } },
+    { OR: [{ bookingDate: { lt: date } }, { bookingDate: date, startTime: { lte: time } }] },
+    { OR: [{ bookingStatus: { in: CHECKED_IN } }, { bookingDate: date, OR: [{ endTime: { gt: time } }, { endTime: MIDNIGHT }] }] }
+  ];
+}
+
+/** The bookings list's search box: booking code, customer name or phone. */
+export function bookingSearchClauses(search: string): Prisma.BookingWhereInput[] {
+  return [
+    { bookingCode: { contains: search, mode: "insensitive" } },
+    { user: { fullName: { contains: search, mode: "insensitive" } } },
+    { user: { phone: { contains: search, mode: "insensitive" } } }
+  ];
 }
 
 export type UpcomingBooking = {
@@ -183,31 +181,32 @@ export const partnerRepository = {
     });
   },
 
-  dashboard(partnerId: string) {
-    const now = new Date();
-    const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const previousMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+  /**
+   * The dashboard's booking figures on `today` (a Vietnam date) at `time` (a Vietnam clock time). Money is not read
+   * here: the dashboard takes it from the settlement ledger, like the Doanh thu page.
+   */
+  dashboard(partnerId: string, today: Date, time: Date) {
     return Promise.all([
       prisma.court.count({ where: { partnerId, activeStatus: "ACTIVE" } }),
-      prisma.booking.count({ where: { court: { partnerId }, bookingDate: today } }),
-      prisma.commissionTransaction.aggregate({
-        where: { partnerId, createdAt: { gte: monthStart } },
-        _sum: { netAmount: true }
-      }),
+      prisma.booking.count({ where: { court: { partnerId }, bookingDate: today, bookingStatus: { notIn: NOT_BOOKED } } }),
       prisma.booking.count({ where: { court: { partnerId }, bookingStatus: "PENDING" } }),
-      prisma.booking.findMany({
-        where: { court: { partnerId }, bookingDate: { gte: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 6)) } },
-        select: { bookingDate: true },
-        orderBy: { bookingDate: "asc" }
+      prisma.booking.groupBy({
+        by: ["bookingDate"],
+        where: { court: { partnerId }, bookingDate: { gte: new Date(today.getTime() - 6 * DAY_MS), lte: today }, bookingStatus: { notIn: NOT_BOOKED } },
+        _count: { _all: true }
       }),
+      // Each court's next booking still to be played today (or the guest on it now).
       prisma.court.findMany({
         where: { partnerId, activeStatus: "ACTIVE" },
         select: {
           id: true,
           name: true,
           bookings: {
-            where: { bookingDate: today, bookingStatus: { in: ["PENDING", "CONFIRMED"] } },
+            where: {
+              bookingDate: today,
+              bookingStatus: { in: OPEN_FOR_SERVICE },
+              OR: [{ bookingStatus: { in: CHECKED_IN } }, { endTime: { gt: time } }, { endTime: MIDNIGHT }]
+            },
             select: { bookingStatus: true, startTime: true, endTime: true },
             orderBy: { startTime: "asc" },
             take: 1
@@ -221,10 +220,6 @@ export const partnerRepository = {
         include: { user: { select: { fullName: true } }, court: { select: { name: true } } },
         orderBy: { createdAt: "desc" },
         take: 5
-      }),
-      prisma.commissionTransaction.aggregate({
-        where: { partnerId, createdAt: { gte: previousMonthStart, lt: monthStart } },
-        _sum: { netAmount: true }
       })
     ]);
   },
@@ -345,8 +340,9 @@ export const partnerRepository = {
       where: { id: courtId, partnerId },
       include: { category: true, images: true, prices: true, services: true, surfaces: { orderBy: [{ sortOrder: "asc" }, { code: "asc" }] } }
     });
+    // Read only: sub-courts are created by registration or the partner's sub-court page, never by opening a court.
     if (!court) return null;
-    return attachCourtDeposit(await ensureCourtSurfaces(court));
+    return attachCourtDeposit(court);
   },
 
   async createCourt(data: Prisma.CourtUncheckedCreateInput, depositPercent?: number | null) {
@@ -355,13 +351,13 @@ export const partnerRepository = {
   },
 
   /** A venue registered with several sports: one court per sport plus its sub-courts, all or nothing. */
-  async createCourts(entries: Array<{ data: Prisma.CourtUncheckedCreateInput; surfaces: NewCourtSurface[] }>, depositPercent?: number | null) {
+  async createCourts(entries: Array<{ data: Prisma.CourtUncheckedCreateInput; surfaces: NewCourtSurface[]; prices?: NewCourtPrice[] }>, depositPercent?: number | null) {
     await ensureCourtDepositColumn();
     const deposit = normalizeDeposit(depositPercent);
     return prisma.$transaction(
       async (tx) => {
         const courts = [];
-        for (const entry of entries) courts.push(await createCourtTx(tx, entry.data, deposit, entry.surfaces));
+        for (const entry of entries) courts.push(await createCourtTx(tx, entry.data, deposit, entry.surfaces, entry.prices));
         return courts;
       },
       { maxWait: 10000, timeout: 20000 }
@@ -459,46 +455,18 @@ export const partnerRepository = {
     return prisma.courtPrice.delete({ where: { id: priceId } });
   },
 
-  addService(data: Prisma.CourtServiceUncheckedCreateInput) {
-    return prisma.courtService.create({ data });
-  },
-
-  serviceByPartner(serviceId: string, partnerId: string) {
-    return prisma.courtService.findFirst({ where: { id: serviceId, court: { partnerId } } });
-  },
-
-  updateService(serviceId: string, data: Prisma.CourtServiceUpdateInput) {
-    return prisma.courtService.update({ where: { id: serviceId }, data });
-  },
-
-  deleteService(serviceId: string) {
-    return prisma.courtService.update({ where: { id: serviceId }, data: { status: "INACTIVE" } });
-  },
-
   bookingWhere(
     partnerId: string,
     filters: {
       courtId?: string;
       status?: BookingStatus;
-      statuses?: BookingStatus[];
-      /** Only bookings whose start (date + time) is at or before this Vietnam wall-clock moment. */
-      startedBy?: { date: Date; time: Date };
+      /** Only bookings being served at this Vietnam date and clock time (servingClauses). */
+      servingAt?: { date: Date; time: Date };
       search?: string;
       fromDate?: Date;
       toDate?: Date;
     }
   ): Prisma.BookingWhereInput {
-    const and: Prisma.BookingWhereInput[] = [];
-    if (filters.statuses) and.push({ bookingStatus: { in: filters.statuses } });
-    if (filters.startedBy) {
-      and.push({
-        OR: [
-          { bookingDate: { lt: filters.startedBy.date } },
-          { bookingDate: filters.startedBy.date, startTime: { lte: filters.startedBy.time } }
-        ]
-      });
-    }
-
     return {
       court: { partnerId },
       courtId: filters.courtId,
@@ -507,14 +475,8 @@ export const partnerRepository = {
         filters.fromDate || filters.toDate
           ? { gte: filters.fromDate, lte: filters.toDate }
           : undefined,
-      OR: filters.search
-        ? [
-            { bookingCode: { contains: filters.search, mode: "insensitive" } },
-            { user: { fullName: { contains: filters.search, mode: "insensitive" } } },
-            { user: { phone: { contains: filters.search, mode: "insensitive" } } }
-          ]
-        : undefined,
-      AND: and.length ? and : undefined
+      OR: filters.search ? bookingSearchClauses(filters.search) : undefined,
+      AND: filters.servingAt ? servingClauses(filters.servingAt.date, filters.servingAt.time) : undefined
     };
   },
 

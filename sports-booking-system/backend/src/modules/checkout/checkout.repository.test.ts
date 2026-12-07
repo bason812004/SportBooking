@@ -19,7 +19,8 @@ function setup(overrides: any = {}) {
   fake.setModels({
     booking: { findUnique: async () => booking, update: async ({ data }: any) => Object.assign(booking, data) },
     checkout: {
-      findUnique: async () => checkout,
+      // processPayment reads the checkout with its booking (include: { booking: true }).
+      findUnique: async () => (checkout ? { ...checkout, booking } : null),
       create: async ({ data }: any) => (checkout = { id: "co1", ...data, payments: [] }),
       update: async ({ data }: any) => Object.assign(checkout, data)
     },
@@ -82,6 +83,29 @@ describe("open-tab checkout", () => {
     assert.equal(result.isCompleted, true);
     assert.deepEqual(collections.map((args) => args[0]), ["bk1", "bk1"]);
     await checkoutRepository.getOrCreateCheckout("bk1");
+    assert.equal(state.booking.bookingStatus, "COMPLETED");
+  });
+
+  it("takes no money for a booking that will not be played or is still held for an online QR", async () => {
+    for (const bookingStatus of ["CANCELLED", "REJECTED", "EXPIRED", "PENDING_PAYMENT"]) {
+      const state = setup();
+      await checkoutRepository.getOrCreateCheckout("bk1");
+      state.booking.bookingStatus = bookingStatus;
+      await assert.rejects(
+        () => checkoutRepository.processPayment({ checkoutId: "co1", amount: 50000, paymentMethod: "CASH" }),
+        (error: any) => error.statusCode === 409 && error.code === "BOOKING_NOT_PAYABLE"
+      );
+      assert.equal(state.checkout().payments.length, 0);
+      assert.equal(state.booking.bookingStatus, bookingStatus);
+      assert.equal(collections.length, 0);
+    }
+  });
+
+  it("still takes money for a booking recorded as a no-show", async () => {
+    const state = setup({ bookingStatus: "NO_SHOW" });
+    await checkoutRepository.getOrCreateCheckout("bk1");
+    const result = await checkoutRepository.processPayment({ checkoutId: "co1", amount: 200000, paymentMethod: "CASH" });
+    assert.equal(result.isCompleted, true);
     assert.equal(state.booking.bookingStatus, "COMPLETED");
   });
 

@@ -56,7 +56,8 @@ export function useSurfaceWeeklySchedule(courtSurfaceId: string, weekStart: Date
         bookingStatus: slot.bookingStatus ?? null,
         customerName: slot.customerName ?? null,
         customerPhone: slot.customerPhone ?? null,
-        blockId: slot.blockId ?? null
+        blockId: slot.blockId ?? null,
+        blockedBy: slot.blockedBy ?? null
       }));
       return {
         date: dates[index],

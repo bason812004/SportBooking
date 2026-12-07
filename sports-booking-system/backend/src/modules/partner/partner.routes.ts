@@ -24,7 +24,6 @@ import {
   imageOrderSchema,
   priceWriteSchema,
   profileUpdateSchema,
-  serviceWriteSchema,
   recipientWriteSchema,
   recipientUpdateSchema,
   recipientParamsSchema,
@@ -79,9 +78,6 @@ partnerRoutes.put("/courts/:id/images/order", validate(imageOrderSchema), partne
 partnerRoutes.post("/courts/:id/prices", validate(priceWriteSchema), partnerController.addPrice);
 partnerRoutes.put("/prices/:priceId", validate(priceWriteSchema.partial()), partnerController.updatePrice);
 partnerRoutes.delete("/prices/:priceId", partnerController.deletePrice);
-partnerRoutes.post("/courts/:id/services", validate(serviceWriteSchema), partnerController.addService);
-partnerRoutes.put("/services/:serviceId", validate(serviceWriteSchema.partial()), partnerController.updateService);
-partnerRoutes.delete("/services/:serviceId", partnerController.deleteService);
 partnerRoutes.get("/bookings", validate(bookingQuerySchema), partnerController.bookings);
 partnerRoutes.get("/bookings/overdue", partnerController.overdueBookings);
 partnerRoutes.put("/bookings/:id/confirm", partnerController.confirm);

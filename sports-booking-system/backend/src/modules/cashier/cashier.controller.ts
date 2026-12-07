@@ -8,6 +8,8 @@ export const cashierController = {
   async getActiveBookings(req: Request, res: Response) {
     const scope = await cashierService.scopeFor(req.user!.id, req.user!.role);
     if (!scope.partnerId && !scope.all) throw new ForbiddenError("Không có quyền truy cập dữ liệu thu ngân");
+    // A receptionist works one court; one with no court assigned would otherwise see every court of the partner.
+    if (req.user!.role === "RECIPIENT" && !scope.courtId) throw new ForbiddenError("Tài khoản lễ tân chưa được gán cụm sân");
     const queryCourtId = req.query.courtId as string | undefined;
     const courtId = scope.courtId || queryCourtId;
     const search = req.query.search as string | undefined;
@@ -55,6 +57,10 @@ export const cashierController = {
     const { rentalItemId, status, notes } = req.body;
     const data = await cashierService.returnRentalItem({ rentalItemId, status, notes }, req.user!);
     return sendSuccess(res, data, 200, "Xử lý trả thiết bị cho thuê thành công");
+  },
+
+  async finishSession(req: Request, res: Response) {
+    return sendSuccess(res, await cashierService.finishSession(req.params.bookingId, req.user!), 200, "Đã hoàn tất phiên sân");
   },
 
   async lockInvoice(req: Request, res: Response) {

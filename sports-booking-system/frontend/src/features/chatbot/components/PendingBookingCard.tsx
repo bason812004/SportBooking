@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import type { PendingBookingSummary } from "../api/chatbotApi";
+import type { ConfirmBookingResult, PendingBookingSummary } from "../api/chatbotApi";
 import { useConfirmPendingBooking } from "../hooks/usePendingBooking";
 
 const PAYMENT_LABEL: Record<PendingBookingSummary["paymentType"], string> = {
@@ -10,13 +10,15 @@ const PAYMENT_LABEL: Record<PendingBookingSummary["paymentType"], string> = {
 
 export function PendingBookingCard({
   pendingBooking,
-  onDismiss
+  onDismiss,
+  onConfirmed
 }: {
   pendingBooking: PendingBookingSummary;
   onDismiss: () => void;
+  onConfirmed: (result: ConfirmBookingResult) => void;
 }) {
   const { t } = useTranslation("chat");
-  const confirmMutation = useConfirmPendingBooking();
+  const confirmMutation = useConfirmPendingBooking(onConfirmed);
   const isExpired = new Date(pendingBooking.expiresAt).getTime() < Date.now();
 
   return (

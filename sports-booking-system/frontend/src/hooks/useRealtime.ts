@@ -135,11 +135,19 @@ export function useRealtime() {
       void queryClient.invalidateQueries({ queryKey: ["admin-wallets"] });
     };
 
+    // A message or decision on a violation report arrives as a notification: refresh the open conversations.
+    const invalidateReportThreads = () => {
+      void queryClient.invalidateQueries({ queryKey: ["report-thread"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin-report-thread"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin-reports"] });
+    };
+
     socket.on("booking:created", invalidateBookings);
     socket.on("booking:status-updated", invalidateBookings);
     socket.on("booking:cancelled", invalidateBookings);
     socket.on("court:availability-updated", invalidateAvailability);
     socket.on("notification:new", handleNotificationNew);
+    socket.on("notification:new", invalidateReportThreads);
     socket.on("blog:updated", invalidateBlogs);
     socket.on("connect", handleConnect);
     socket.on("settlement:updated", invalidateWalletData);
@@ -153,6 +161,7 @@ export function useRealtime() {
       socket.off("booking:cancelled", invalidateBookings);
       socket.off("court:availability-updated", invalidateAvailability);
       socket.off("notification:new", handleNotificationNew);
+      socket.off("notification:new", invalidateReportThreads);
       socket.off("blog:updated", invalidateBlogs);
       socket.off("connect", handleConnect);
       socket.off("settlement:updated", invalidateWalletData);

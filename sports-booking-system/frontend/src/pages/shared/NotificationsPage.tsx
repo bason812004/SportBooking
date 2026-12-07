@@ -7,6 +7,8 @@ import { TablePagination } from "../../components/common/TablePagination";
 import { resolveNotificationRoute } from "../../components/layout/NotificationBell";
 import { Button } from "../../components/ui/Button";
 import { useAuth } from "../../features/auth/hooks/useAuth";
+import { ReportThreadModal } from "../../features/courtReports/components/ReportThreadModal";
+import { reporterThreadId } from "../../features/courtReports/reportNotifications";
 import type { NotificationItem } from "../../features/notifications/api/notificationApi";
 import {
   useMarkAllNotificationsRead,
@@ -30,6 +32,7 @@ export function NotificationsPage() {
   const [tab, setTab] = useState<Tab>("all");
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
+  const [threadId, setThreadId] = useState<string | null>(null);
   const q = useNotificationPage(page, limit, tab === "unread");
   const markRead = useMarkNotificationRead();
   const markAllRead = useMarkAllNotificationsRead();
@@ -67,6 +70,11 @@ export function NotificationsPage() {
   const handleOpenTarget = useCallback(
     (item: NotificationItem) => {
       if (!item.isRead) markRead.mutate(item.id);
+      const reportId = reporterThreadId(item, user?.role);
+      if (reportId) {
+        setThreadId(reportId);
+        return;
+      }
       const target = resolveNotificationRoute(item, user?.role);
       if (target) navigate(target);
     },
@@ -165,6 +173,7 @@ export function NotificationsPage() {
                   </h2>
                   <div className="space-y-2.5">
                     {group.items.map((item) => {
+                      const reportId = reporterThreadId(item, user?.role);
                       const target = resolveNotificationRoute(item, user?.role);
                       return (
                         <NotificationItemCard
@@ -172,7 +181,9 @@ export function NotificationsPage() {
                           item={item}
                           variant="full"
                           focused={focusId === item.id}
-                          hasTargetRoute={Boolean(target)}
+                          hasTargetRoute={Boolean(reportId || target)}
+                          targetLabel={reportId ? "Xem trao đổi" : "Mở chi tiết"}
+                          targetIcon={reportId ? "messages" : "external"}
                           onMarkRead={handleMarkRead}
                           onOpenTarget={handleOpenTarget}
                         />
@@ -198,6 +209,7 @@ export function NotificationsPage() {
           </>
         )}
       </div>
+      {threadId && <ReportThreadModal key={threadId} reportId={threadId} onClose={() => setThreadId(null)} />}
     </div>
   );
 }

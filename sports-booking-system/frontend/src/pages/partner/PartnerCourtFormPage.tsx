@@ -135,7 +135,8 @@ export function PartnerCourtFormPage() {
               surfaces: sport.surfaces.map((surface) => ({
                 name: surface.name.trim(),
                 surface: surface.surface.trim() || null
-              }))
+              })),
+              prices: sport.prices.map(({ dayType, startTime, endTime, price }) => ({ dayType, startTime, endTime, price }))
             }))
           });
 
@@ -157,7 +158,14 @@ export function PartnerCourtFormPage() {
       setHoursCheck(null);
       if (editing) {
         const saved = courts[0] as Court & { reviewRequired?: boolean; notifiedBookings?: number };
-        toast.success(saved.reviewRequired ? "Đã lưu. Sân chờ admin duyệt lại vì đổi tên, địa chỉ hoặc môn" : "Đã lưu thay đổi");
+        const resubmitted = court.data?.approvalStatus === "REJECTED";
+        toast.success(
+          !saved.reviewRequired
+            ? "Đã lưu thay đổi"
+            : resubmitted
+              ? "Đã lưu và gửi sân cho admin duyệt lại"
+              : "Đã lưu. Sân chờ admin duyệt lại vì đổi tên, địa chỉ hoặc môn"
+        );
         if (saved.notifiedBookings) toast.info(`Đã báo cho ${saved.notifiedBookings} khách có đơn ngoài giờ mới`);
       } else toast.success(courts.length > 1 ? `Đã gửi đăng ký ${courts.length} sân, chờ admin duyệt` : "Đã gửi đăng ký sân, chờ admin duyệt");
       if (failedImages) toast.warning(`${failedImages}/${totalImages} ảnh chưa tải lên được. Hãy thêm lại ở trang Hình ảnh của sân.`);
@@ -271,8 +279,8 @@ export function PartnerCourtFormPage() {
                 <Section
                   icon={Layers}
                   step={2}
-                  title="Môn thể thao và sân con"
-                  description="Mỗi môn sẽ thành một sân riêng. Khai số sân con và đặt tên để nhân viên và khách dễ nhận biết."
+                  title="Môn thể thao, sân con và giá dự kiến"
+                  description="Mỗi môn sẽ thành một sân riêng. Khai số sân con, đặt tên để nhân viên và khách dễ nhận biết, và nhập giá dự kiến để admin xem trước."
                 >
                   <CourtSportsSection categories={categories.data ?? []} />
                 </Section>
@@ -412,10 +420,10 @@ export function PartnerCourtFormPage() {
               <ol className="mt-3 space-y-3 text-sm text-emerald-900">
                 {[
                   editing ? "Bạn lưu thay đổi thông tin sân" : "Bạn gửi đăng ký cơ sở cùng các môn và sân con",
-                  editing ? "Đổi tên, địa chỉ hoặc môn: admin duyệt lại; các thay đổi khác áp dụng ngay" : "Admin kiểm tra thông tin và hình ảnh của từng sân",
+                  editing ? "Đổi tên, địa chỉ hoặc môn: admin duyệt lại; các thay đổi khác áp dụng ngay" : "Admin kiểm tra thông tin, hình ảnh và giá dự kiến của từng sân; ảnh được duyệt cùng sân",
                   editing
                     ? "Đổi giờ mở cửa: khách có đơn ngoài giờ mới được báo"
-                    : "Sân hiển thị cho khách. Hãy thiết lập bảng giá cho từng sân để nhận đặt sân"
+                    : "Sân hiển thị cho khách. Giá dự kiến trở thành bảng giá, bạn sửa tiếp ở trang Bảng giá"
                 ].map((text, index) => (
                   <li key={text} className="flex gap-3">
                     <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-emerald-600 text-xs font-bold text-white">{index + 1}</span>
@@ -468,7 +476,8 @@ export function PartnerCourtFormPage() {
 function EditFeedback({ court }: { court: Court }) {
   const notes = [
     court.adminLockedAt && `Quản trị viên đã khoá sân${court.adminLockReason ? `: ${court.adminLockReason}` : "."} Chỉ quản trị viên mở lại được.`,
-    court.approvalStatus === "REJECTED" && court.rejectionReason && `Lý do từ chối: ${court.rejectionReason}`,
+    court.approvalStatus === "REJECTED" &&
+      `${court.rejectionReason ? `Lý do từ chối: ${court.rejectionReason}. ` : "Sân đã bị từ chối. "}Sửa theo góp ý rồi bấm lưu để gửi admin duyệt lại.`,
     court.updateRequestNote &&
       `Quản trị viên yêu cầu cập nhật${court.updateRequestedAt ? ` (${formatDateTime(court.updateRequestedAt)})` : ""}: ${court.updateRequestNote}`
   ].filter(Boolean) as string[];

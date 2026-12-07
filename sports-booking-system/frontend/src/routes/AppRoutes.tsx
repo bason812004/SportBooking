@@ -39,6 +39,7 @@ const RecipientDashboardPage = lazy(() => import("../pages/recipient/RecipientDa
 const RecipientBookingsPage = lazy(() => import("../pages/recipient/RecipientBookingsPage").then((m) => ({ default: m.RecipientBookingsPage })));
 const RecipientCourtSurfacesPage = lazy(() => import("../pages/recipient/RecipientCourtSurfacesPage").then((m) => ({ default: m.RecipientCourtSurfacesPage })));
 const RecipientReportPage = lazy(() => import("../pages/recipient/RecipientReportPage").then((m) => ({ default: m.RecipientReportPage })));
+const RecipientAccountPage = lazy(() => import("../pages/recipient/RecipientAccountPage").then((m) => ({ default: m.RecipientAccountPage })));
 const PartnerStaffPage = lazy(() => import("../pages/partner/PartnerStaffPage").then((m) => ({ default: m.PartnerStaffPage })));
 const PartnerDashboardPage = lazy(() => import("../pages/partner/PartnerDashboardPage").then((m) => ({ default: m.PartnerDashboardPage })));
 const PartnerCourtsPage = lazy(() => import("../pages/partner/PartnerCourtsPage").then((m) => ({ default: m.PartnerCourtsPage })));
@@ -90,11 +91,18 @@ const AdminBlogModerationPage = lazy(() => import("../pages/admin/AdminBlogModer
 const AdminTournamentModerationPage = lazy(() => import("../pages/admin/AdminTournamentModerationPage").then((m) => ({ default: m.AdminTournamentModerationPage })));
 const AdminSettlementsPage = lazy(() => import("../pages/admin/AdminSettlementsPage").then((m) => ({ default: m.AdminSettlementsPage })));
 const AdminWithdrawalsPage = lazy(() => import("../pages/admin/AdminWithdrawalsPage").then((m) => ({ default: m.AdminWithdrawalsPage })));
+const AdminAccountPage = lazy(() => import("../pages/admin/AdminAccountPage").then((m) => ({ default: m.AdminAccountPage })));
 
 /** The old per-booking POS screen: the counter now opens with that booking selected. */
 function LegacyPosRedirect({ base }: { base: string }) {
   const { bookingId = "" } = useParams();
   return <Navigate to={`${base}?bookingId=${encodeURIComponent(bookingId)}`} replace />;
+}
+
+/** A court's services moved to Dịch vụ & Món, which opens on that court. */
+function CourtServicesRedirect() {
+  const { id = "" } = useParams();
+  return <Navigate to={`/partner/services?courtId=${encodeURIComponent(id)}`} replace />;
 }
 
 function RouteFallback() {
@@ -169,7 +177,7 @@ export function AppRoutes() {
             <Route path="partner/courts/:id/edit" element={<PartnerCourtFormPage />} />
             <Route path="partner/courts/:id/surfaces" element={<PartnerCourtSurfacesPage />} />
             <Route path="partner/courts/:id/prices" element={<PartnerCourtResourcesPage mode="prices" />} />
-            <Route path="partner/courts/:id/services" element={<PartnerCourtResourcesPage mode="services" />} />
+            <Route path="partner/courts/:id/services" element={<CourtServicesRedirect />} />
             <Route path="partner/courts/:id/images" element={<PartnerCourtResourcesPage mode="images" />} />
             <Route path="partner/courts/:id/blocks" element={<PartnerCourtResourcesPage mode="blocks" />} />
             <Route path="partner/bookings" element={<PartnerBookingsPage />} />
@@ -209,10 +217,12 @@ export function AppRoutes() {
             <Route path="recipient/pos/:bookingId" element={<LegacyPosRedirect base="/recipient/cashier" />} />
             <Route path="recipient/services" element={<PartnerServicesPage />} />
             <Route path="recipient/inventory" element={<PartnerInventoryPage />} />
-            <Route path="recipient/purchases" element={<PartnerPurchasesPage />} />
+            {/* Buying stock in is the partner's: staff only look at stock. */}
+            <Route path="recipient/purchases" element={<Navigate to="/recipient/inventory" replace />} />
             <Route path="recipient/bookings" element={<RecipientBookingsPage />} />
             <Route path="recipient/calendar" element={<Navigate to="/recipient/bookings?view=calendar" replace />} />
             <Route path="recipient/court-surfaces" element={<RecipientCourtSurfacesPage />} />
+            <Route path="recipient/account" element={<RecipientAccountPage />} />
           </Route>
         </Route>
 
@@ -243,6 +253,7 @@ export function AppRoutes() {
             <Route path="admin/business-report" element={<AdminBusinessReportPage />} />
             <Route path="admin/audit-logs" element={<AdminAuditLogsPage />} />
             <Route path="admin/blockchain-logs" element={<AdminBlockchainLogsPage />} />
+            <Route path="admin/account" element={<AdminAccountPage />} />
           </Route>
         </Route>
 

@@ -1,6 +1,8 @@
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 import { X } from "lucide-react";
 import { useAuth } from "../../auth/hooks/useAuth";
+import type { ConfirmBookingResult } from "../api/chatbotApi";
 import { useChatbot } from "../hooks/useChatbot";
 import { ChatInput } from "./ChatInput";
 import { ChatWindow } from "./ChatWindow";
@@ -10,7 +12,20 @@ import { QuickSuggestions } from "./QuickSuggestions";
 export function ChatWidgetDrawer({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation("chat");
   const { isAuthenticated } = useAuth();
+  const navigate = useNavigate();
   const { messages, sendMessage, isSending, pendingBooking, clearPendingBooking, error } = useChatbot();
+
+  // Same next page as the booking page after checkout: the QR to pay (the slot is held only while it is open),
+  // or the booking itself when nothing is paid online.
+  const handleBookingConfirmed = (result: ConfirmBookingResult) => {
+    clearPendingBooking();
+    onClose();
+    if (result.paymentId) {
+      navigate(`/payment/${result.paymentId}`, { state: { bookings: result.bookings ?? [], isRecurring: Boolean(result.isRecurring) } });
+    } else {
+      navigate(`/user/bookings/${result.bookingId}`);
+    }
+  };
 
   return (
     <div className="fixed bottom-40 right-6 z-50 flex max-h-[600px] w-[calc(100vw-3rem)] max-w-[380px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
@@ -34,7 +49,9 @@ export function ChatWidgetDrawer({ onClose }: { onClose: () => void }) {
       )}
 
       <ChatWindow messages={messages} isSending={isSending} />
-      {pendingBooking && <PendingBookingCard pendingBooking={pendingBooking} onDismiss={clearPendingBooking} />}
+      {pendingBooking && (
+        <PendingBookingCard pendingBooking={pendingBooking} onDismiss={clearPendingBooking} onConfirmed={handleBookingConfirmed} />
+      )}
       {error && <p className="px-4 pb-2 text-xs text-rose-600">{t("errorGeneric")}</p>}
       <QuickSuggestions isAuthenticated={isAuthenticated} onPick={sendMessage} />
       <ChatInput onSend={sendMessage} disabled={isSending} />

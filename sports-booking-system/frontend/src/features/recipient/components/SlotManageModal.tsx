@@ -7,7 +7,7 @@ import { ReasonModal } from "../../../components/common/ReasonModal";
 import { useBalanceDueRedirect } from "../../cashier/hooks/useBalanceDueRedirect";
 import { Button } from "../../../components/ui/Button";
 import { Input } from "../../../components/ui/Input";
-import { formatCurrency } from "../../../lib/format";
+import { bookingStatusBadge, formatCurrency } from "../../../lib/format";
 import { recipientApi } from "../api/recipientApi";
 import type { WeeklyScheduleSlot } from "../../../types/api";
 
@@ -29,17 +29,6 @@ const bookingActionsForStatus = (status: string): BookingAction[] =>
       : status === "IN_PROGRESS" || status === "CHECKOUT_PENDING"
         ? ["complete"]
         : [];
-
-const bookingStatusMeta: Record<string, { label: string; className: string }> = {
-  PENDING: { label: "Chờ xác nhận", className: "bg-amber-100 text-amber-700" },
-  CONFIRMED: { label: "Đã xác nhận", className: "bg-blue-100 text-blue-700" },
-  DEPOSIT_PAID: { label: "Đã đặt cọc", className: "bg-blue-100 text-blue-700" },
-  IN_PROGRESS: { label: "Đang chơi", className: "bg-indigo-100 text-indigo-700" },
-  CHECKOUT_PENDING: { label: "Chờ thanh toán", className: "bg-amber-100 text-amber-700" },
-  COMPLETED: { label: "Hoàn thành", className: "bg-emerald-100 text-emerald-700" },
-  CANCELLED: { label: "Đã huỷ", className: "bg-rose-100 text-rose-700" },
-  NO_SHOW: { label: "Không đến", className: "bg-rose-100 text-rose-700" }
-};
 
 function minutesBetween(startTime: string, endTime: string) {
   const [startHours, startMinutes] = startTime.split(":").map(Number);
@@ -160,12 +149,8 @@ export function SlotManageModal({
               </div>
             </div>
             {slot.bookingStatus ? (
-              <span
-                className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                  bookingStatusMeta[slot.bookingStatus]?.className ?? "bg-slate-100 text-slate-600"
-                }`}
-              >
-                {bookingStatusMeta[slot.bookingStatus]?.label ?? slot.bookingStatus}
+              <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${bookingStatusBadge(slot.bookingStatus).tone}`}>
+                {bookingStatusBadge(slot.bookingStatus).label}
               </span>
             ) : null}
           </div>
@@ -208,10 +193,16 @@ export function SlotManageModal({
             <p className="text-[11px] font-black uppercase tracking-wide text-slate-500">Lý do khoá</p>
             <p className="mt-1 text-sm text-slate-700">{slot.blockReason || "Không có ghi chú"}</p>
           </div>
-          <Button className="w-full" disabled={pending} onClick={() => unlockMutation.mutate()}>
-            <LockOpen className="h-4 w-4" />
-            Mở khoá khung giờ
-          </Button>
+          {slot.blockedBy === "RECIPIENT" ? (
+            <Button className="w-full" disabled={pending} onClick={() => unlockMutation.mutate()}>
+              <LockOpen className="h-4 w-4" />
+              Mở khoá khung giờ
+            </Button>
+          ) : (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-800">
+              Đối tác đã khoá khung giờ này, chỉ đối tác mới gỡ được.
+            </p>
+          )}
         </div>
       ) : (
         <div className="space-y-3">

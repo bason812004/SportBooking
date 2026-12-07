@@ -32,6 +32,9 @@ import { bookingApi } from "../../features/bookings/api/bookingApi";
 import { LoadingState, ErrorState } from "../../components/common/States";
 import { Button } from "../../components/ui/Button";
 import { BookingServiceModal } from "../../features/bookings/components/BookingServiceModal";
+import { SeriesBookingsPanel } from "../../features/bookings/components/SeriesBookingsPanel";
+import { cancelOutlook } from "../../features/bookings/cancelOutlook";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "../../features/auth/hooks/useAuth";
 import { getSocket } from "../../lib/socket";
 import {
@@ -53,6 +56,7 @@ export function UserBookingDetailPage() {
   const { token } = useAuth();
   const [cancelReason, setCancelReason] = useState("");
   const [isServiceModalOpen, setIsServiceModalOpen] = useState(false);
+  const { t } = useTranslation("booking");
 
   // 1. Fetch Booking Detail
   const booking = useQuery({
@@ -97,13 +101,46 @@ export function UserBookingDetailPage() {
   }, [id, token, queryClient]);
 
   // Mutations
+  const announceRefund = (amount?: number) => {
+    if (amount && amount > 0) toast.info(t("cancelPolicy.refundPending", { amount: formatCurrency(amount) }));
+  };
+
   const cancel = useMutation({
     mutationFn: (reason?: string) => bookingApi.cancel(id!, reason),
-    onSuccess: () => {
-      toast.success("Đã hủy đơn đặt sân.");
+    onSuccess: (result) => {
+      toast.success(t("cancelPolicy.cancelled"));
+      announceRefund(result.refundPendingAmount);
       queryClient.invalidateQueries({ queryKey: ["booking", id] });
       queryClient.invalidateQueries({ queryKey: ["booking-bill", id] });
       queryClient.invalidateQueries({ queryKey: ["my-bookings"] });
+    },
+    onError: (error: Error) => toast.error(error.message)
+  });
+
+  const refreshSeries = () => {
+    queryClient.invalidateQueries({ queryKey: ["booking"] });
+    queryClient.invalidateQueries({ queryKey: ["booking-bill", id] });
+    queryClient.invalidateQueries({ queryKey: ["my-bookings"] });
+  };
+
+  // A weekly series: one occurrence (by its own id, never the order's), or every one still far enough away.
+  const cancelOccurrence = useMutation({
+    mutationFn: ({ bookingId, reason }: { bookingId: string; reason?: string }) => bookingApi.cancel(bookingId, reason),
+    onSuccess: (result) => {
+      toast.success(t("recurring.cancelledOne"));
+      announceRefund(result.refundPendingAmount);
+      refreshSeries();
+    },
+    onError: (error: Error) => toast.error(error.message)
+  });
+
+  const cancelSeries = useMutation({
+    mutationFn: (reason?: string) => bookingApi.cancelSeries(id!, reason),
+    onSuccess: (result) => {
+      toast.success(t("recurring.cancelledRest", { count: result.cancelled.length }));
+      if (result.refundPendingAmount > 0) toast.info(t("recurring.refundPending", { amount: formatCurrency(result.refundPendingAmount) }));
+      if (result.kept.length > 0) toast.warning(t("recurring.kept", { count: result.kept.length }));
+      refreshSeries();
     },
     onError: (error: Error) => toast.error(error.message)
   });
@@ -132,18 +169,17 @@ export function UserBookingDetailPage() {
     }
   });
 
+  // What cancelling now means, by the backend's rule: refunded (paid, 24 hours or more away), not refunded, or too late.
   const cancelState = useMemo(() => {
     const data = booking.data;
-    if (!data) return { canCancel: false, reason: "Không tìm thấy đơn" };
-    if (["COMPLETED", "NO_SHOW", "CANCELLED"].includes(data.bookingStatus)) {
-      return { canCancel: false, reason: "Trạng thái hiện tại không cho phép hủy" };
-    }
-    const datePart = String(data.bookingDate).slice(0, 10);
-    const startAt = new Date(`${datePart}T${timeText(data.startTime)}:00`);
-    if (!Number.isNaN(startAt.getTime()) && Date.now() >= startAt.getTime()) {
-      return { canCancel: false, reason: "Đã quá giờ bắt đầu" };
-    }
-    return { canCancel: true, reason: "" };
+    if (!data) return { canCancel: false, outlook: null };
+    const outlook = cancelOutlook({
+      date: String(data.bookingDate),
+      time: timeText(data.startTime),
+      bookingStatus: data.bookingStatus,
+      paymentStatus: data.paymentStatus
+    });
+    return { canCancel: outlook === "refundable" || outlook === "notRefundable", outlook };
   }, [booking.data]);
 
   const courtSubtotal = useMemo(() => {
@@ -701,14 +737,26 @@ export function UserBookingDetailPage() {
               </div>
             </section>
 
-            {/* Cancel policy & Action */}
+            {/* Weekly series: cancel occurrence by occurrence, or the rest */}
+            {data.seriesBookings && data.seriesBookings.length > 0 ? (
+              <SeriesBookingsPanel
+                bookings={data.seriesBookings}
+                currentId={data.id}
+                onCancelOne={(bookingId, reason) => cancelOccurrence.mutate({ bookingId, reason })}
+                onCancelRest={(reason) => cancelSeries.mutate(reason)}
+                cancellingId={cancelOccurrence.isPending ? cancelOccurrence.variables?.bookingId ?? null : null}
+                cancellingRest={cancelSeries.isPending}
+              />
+            ) : (
+            /* Cancel policy & Action */
             <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-              <p className="text-xs font-black uppercase tracking-[0.18em] text-slate-500">Chính sách hủy sân</p>
-              <p className="mt-2 text-xs text-slate-600">
-                Đơn có thể hủy trước giờ bắt đầu ít nhất 2 giờ nếu chưa bắt đầu và chưa bị kết thúc.
-              </p>
+              <p className="text-xs font-black uppercase tracking-[0.18em] text-slate-500">{t("cancelPolicy.title")}</p>
+              <p className="mt-2 text-xs text-slate-600">{t("cancelPolicy.rule")}</p>
               {cancelState.canCancel ? (
                 <div className="mt-4">
+                  <p className={clsx("mb-2 text-xs font-black", cancelState.outlook === "refundable" ? "text-emerald-700" : "text-amber-700")}>
+                    {t(`cancelPolicy.${cancelState.outlook}`)}
+                  </p>
                   <textarea
                     value={cancelReason}
                     onChange={(event) => setCancelReason(event.target.value)}
@@ -719,7 +767,10 @@ export function UserBookingDetailPage() {
                   <Button
                     variant="danger"
                     className="mt-2 h-11 w-full rounded-2xl"
-                    onClick={() => cancel.mutate(cancelReason || undefined)}
+                    onClick={() => {
+                      if (cancelState.outlook === "notRefundable" && !window.confirm(t("cancelPolicy.confirmNoRefund"))) return;
+                      cancel.mutate(cancelReason || undefined);
+                    }}
                     disabled={cancel.isPending}
                   >
                     {cancel.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <XCircle className="h-4 w-4" />}
@@ -727,9 +778,12 @@ export function UserBookingDetailPage() {
                   </Button>
                 </div>
               ) : (
-                <div className="mt-4 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">{cancelState.reason}</div>
+                <div className="mt-4 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
+                  {t(cancelState.outlook === "notCancellable" ? "cancelPolicy.notCancellable" : "cancelPolicy.notAllowed")}
+                </div>
               )}
             </section>
+            )}
           </aside>
         </div>
       </div>

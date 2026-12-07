@@ -4,11 +4,12 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { toast } from "sonner";
 import { useSearchParams } from "react-router-dom";
 import { adminApi } from "../../features/admin/api/adminApi";
-import type { AdminBooking } from "../../types/api";
+import type { AdminBooking, BookingAdminAction } from "../../types/api";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
 import { Select } from "../../components/ui/Select";
 import { BookingBillSummary } from "../../components/booking/BookingBillSummary";
+import { ConfirmModal } from "../../components/common/ConfirmModal";
 import { ErrorState, LoadingState } from "../../components/common/States";
 import { PageHero } from "../../components/common/PageHero";
 import { PeriodRangeFilter } from "../../components/common/PeriodRangeFilter";
@@ -19,8 +20,9 @@ import { TablePagination } from "../../components/common/TablePagination";
 import { useDebounce } from "../../hooks/useDebounce";
 import { useUrlSort } from "../../hooks/useUrlSort";
 import { usePeriodRange } from "../../hooks/usePeriodRange";
-import { bookingStatusLabel, courtArea, formatCurrency, paymentStatusLabel } from "../../lib/format";
+import { bookingStatusLabel, courtArea, formatCurrency, paymentStatusLabel, timeText } from "../../lib/format";
 import { bookingStatusTones, paymentStatusTones } from "../../lib/statusTones";
+import { actionLabel } from "./auditLabels";
 
 // Every status the database can hold, so any booking can be filtered and labelled.
 const bookingStatuses = ["PENDING", "PENDING_PAYMENT", "CONFIRMED", "DEPOSIT_PAID", "IN_PROGRESS", "CHECKOUT_PENDING", "COMPLETED", "CANCELLED", "REJECTED", "EXPIRED", "NO_SHOW"];
@@ -150,7 +152,7 @@ export function AdminBookingsPage() {
         subtitle="Theo dõi, lọc và xử lý booking toàn hệ thống."
         actions={
           <Button
-            className="bg-white/20 text-white ring-1 ring-white/30 hover:bg-white/30"
+            variant="secondary"
             onClick={() => { setPage(1); setFilters(defaultFilters); period.reset(); }}
           >
             Xóa lọc
@@ -288,8 +290,46 @@ function changedFields(booking: AdminBooking, form: BookingAdminForm) {
   };
 }
 
+/** What saving does beyond the booking row (money, stock, who is told), for the confirmation before it. */
+function saveEffects(changes: ReturnType<typeof changedFields>) {
+  const effects: string[] = [];
+  if (changes.bookingStatus === "CANCELLED") {
+    effects.push("Huỷ đơn: khoản quyết toán bị huỷ, voucher và dịch vụ được trả lại, khách và đối tác nhận thông báo kèm lý do.");
+  } else if (changes.bookingStatus === "COMPLETED") {
+    effects.push("Hoàn thành đơn: hoa hồng được ghi sổ và tiền sân vào ví đối tác. Đơn khách còn nợ sẽ không lưu được.");
+  } else if (changes.bookingStatus === "NO_SHOW") {
+    effects.push("Ghi nhận khách không đến: hoa hồng được ghi sổ, dịch vụ được trả lại kho, khách và đối tác nhận thông báo.");
+  } else if (changes.bookingStatus) {
+    effects.push(`Chuyển đơn sang "${bookingStatusLabel(changes.bookingStatus)}": đối tác nhận thông báo${changes.bookingStatus === "CONFIRMED" ? ", khách nhận xác nhận" : ""}.`);
+  }
+  if (changes.bookingStatus && finalBookingStatuses.includes(changes.bookingStatus)) effects.push("Sau khi lưu, trạng thái đơn không đổi lại được.");
+  if (changes.paymentStatus || changes.refundAmount !== undefined || changes.platformRetainedAmount !== undefined) {
+    effects.push("Thanh toán, tiền hoàn được ghi vào lịch sử xử lý; khách nhận thông báo khi có tiền hoàn.");
+  }
+  return effects;
+}
+
+/** "Trạng thái đơn: Đã xác nhận → Đã huỷ": what one admin action changed, read from the rows before and after it. */
+function actionChanges(item: BookingAdminAction) {
+  const before = item.previousStatus ?? {};
+  const after = item.newStatus ?? {};
+  const lines: string[] = [];
+  const status = (key: string, title: string, label: (value: string) => string) => {
+    if (after[key] != null && after[key] !== before[key]) lines.push(`${title}: ${label(String(before[key] ?? ""))} → ${label(String(after[key]))}`);
+  };
+  const amount = (key: string, title: string) => {
+    if (after[key] != null && Number(after[key]) !== Number(before[key] ?? 0)) lines.push(`${title}: ${formatCurrency(Number(before[key] ?? 0))} → ${formatCurrency(Number(after[key]))}`);
+  };
+  status("bookingStatus", "Trạng thái đơn", bookingStatusLabel);
+  status("paymentStatus", "Thanh toán", paymentStatusLabel);
+  amount("refundAmount", "Tiền hoàn");
+  amount("platformRetainedAmount", "Nền tảng giữ lại");
+  return lines;
+}
+
 function BookingDetail({ booking, onUpdated }: { booking: AdminBooking; onUpdated: () => Promise<void> }) {
   const [form, setForm] = useState<BookingAdminForm>(() => formFor(booking));
+  const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
     setForm(formFor(booking));
@@ -297,6 +337,7 @@ function BookingDetail({ booking, onUpdated }: { booking: AdminBooking; onUpdate
 
   const changes = changedFields(booking, form);
   const hasChanges = Object.values(changes).some((value) => value !== undefined);
+  const effects = saveEffects(changes);
   const statusLocked = finalBookingStatuses.includes(booking.bookingStatus);
   // The current status is always listed, even one an admin can't set, so the select shows the real value.
   const bookingStatusOptions = toOptions([booking.bookingStatus, ...adminBookingStatusTargets.filter((value) => value !== booking.bookingStatus)], bookingStatusLabels);
@@ -352,7 +393,7 @@ function BookingDetail({ booking, onUpdated }: { booking: AdminBooking; onUpdate
             <Input label="Lý do hủy / xử lý" value={form.cancelReason} onChange={(event) => setForm({ ...form, cancelReason: event.target.value })} />
             <Input label="Ghi chú nội bộ" value={form.adminNote} onChange={(event) => setForm({ ...form, adminNote: event.target.value })} />
             <Input label="Ghi chú cho lần thao tác này" value={form.actionNote} onChange={(event) => setForm({ ...form, actionNote: event.target.value })} />
-            <Button disabled={action.isPending || !hasChanges} onClick={() => action.mutate()}>Lưu xử lý</Button>
+            <Button disabled={action.isPending || !hasChanges} onClick={() => (effects.length ? setConfirming(true) : action.mutate())}>Lưu xử lý</Button>
           </div>
         </div>
 
@@ -361,14 +402,26 @@ function BookingDetail({ booking, onUpdated }: { booking: AdminBooking; onUpdate
           <div className="mt-3 max-h-52 space-y-3 overflow-y-auto pr-1 text-sm">
             {booking.adminActions?.length ? booking.adminActions.map((item) => (
               <div key={item.id} className="border-b pb-3 last:border-0 last:pb-0">
-                <p className="font-semibold">{item.action}</p>
+                <p className="font-semibold">{actionLabel(item.action)}</p>
                 <p className="text-slate-500">{new Date(item.createdAt).toLocaleString("vi-VN")} · {item.actor.fullName}</p>
+                {actionChanges(item).map((line) => <p key={line} className="mt-1 text-slate-700">{line}</p>)}
                 {item.note && <p className="mt-1">{item.note}</p>}
               </div>
             )) : <p className="text-slate-500">Chưa có lịch sử xử lý</p>}
           </div>
         </div>
       </section>
+
+      <ConfirmModal
+        open={confirming}
+        title={`Lưu xử lý đơn ${booking.bookingCode}?`}
+        message={effects.join(" ")}
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => {
+          setConfirming(false);
+          action.mutate();
+        }}
+      />
     </div>
   );
 }
@@ -410,9 +463,9 @@ function formatDate(value?: string | Date | null) {
   return new Date(value).toLocaleDateString("vi-VN");
 }
 
+/** The API sends a TIME column as an ISO string on 1970-01-01, so the clock is after the "T". */
 function formatTime(value?: string | Date | null) {
-  if (!value) return "-";
-  return String(value).slice(0, 5);
+  return timeText(value);
 }
 
 function numberText(value?: string | number | null) {

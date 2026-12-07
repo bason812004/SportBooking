@@ -141,7 +141,8 @@ describe("payment.repository applyWebhook", () => {
     });
 
     assert.equal(result?.payment.status, "PAID");
-    assert.equal(bookingUpdateArgs.where.id.in[0], "bk0001");
+    assert.equal(bookingUpdateArgs.where.id, "bk0001");
+    assert.deepEqual(bookingUpdateArgs.where.bookingStatus, { notIn: ["CANCELLED", "REJECTED", "EXPIRED"] }, "a cancelled booking is never revived");
     assert.equal(bookingUpdateArgs.data.bookingStatus, "CONFIRMED");
     assert.equal(bookingUpdateArgs.data.paymentStatus, "PAID");
     assert.equal(settledBooking.id, "bk0001");
@@ -195,6 +196,37 @@ describe("payment.repository applyWebhook", () => {
     assert.equal(cancelCalledWithBookingId, "bk0001");
     assert.equal(createCalled, false);
     assert.deepEqual(voucherReleases, [["bk0001"]], "a failed payment gives the voucher use back");
+    // The money did arrive, so all of it is flagged for refund, in the same transaction that records it.
+    assert.deepEqual(result?.wrongAmountRefund, { amount: 199999, expectedAmount: 200000 });
+    assert.equal(adminEvents.length, 1);
+    assert.equal(adminEvents[0].type, "PAYMENT_LATE_REFUND");
+    assert.equal(adminEvents[0].sameTransaction, true);
+    assert.deepEqual(adminEvents[0].metadata, { paymentId: "pay0001", bookingIds: ["bk0001"], amount: 199999 });
+    assert.match(adminEvents[0].content, /199\.999đ.*200\.000đ.*Hãy hoàn 199\.999đ/);
+  });
+
+  it("a failure reported by the provider moves no money, so nothing is flagged for refund", async (t) => {
+    const paymentRepository = await loadRepository(t, {
+      payment: {
+        findUnique: async () => basePayment({ amount: 200000 }),
+        update: async ({ data }: any) => ({ ...basePayment(), ...data })
+      },
+      paymentTransaction: { findUnique: async () => null, create: async () => ({}) },
+      booking: { updateMany: async () => ({ count: 1 }) }
+    });
+
+    const result = await paymentRepository.applyWebhook({
+      provider: "sepay",
+      externalOrderId: "ORDER-1",
+      externalTransactionId: "TX3-FAILED",
+      status: "FAILED",
+      amount: 200000,
+      rawPayload: {}
+    });
+
+    assert.equal(result?.payment.status, "FAILED");
+    assert.equal((result as any)?.wrongAmountRefund, null);
+    assert.equal(adminEvents.length, 0);
   });
 
   it("settles every booking in a multi-booking order, not just the first", async (t) => {
@@ -236,6 +268,113 @@ describe("payment.repository applyWebhook", () => {
 
     assert.deepEqual(settledIds, ["bk0001", "bk0002", "bk0003"]);
     assert.equal(result?.settlements?.length, 3);
+  });
+});
+
+describe("payment.repository applyWebhook for bookings cancelled before the money came", () => {
+  // Bookings in `cancelled` were cancelled while the QR was open: the status-guarded update moves nothing for them.
+  async function run(t: TestContext, payment: any, cancelled: string[], amount = 200000) {
+    const writes: any[] = [];
+    const settled: any[] = [];
+    const settlementsCancelled: string[] = [];
+    const paymentRepository = await loadRepository(
+      t,
+      {
+        payment: {
+          findUnique: async () => payment,
+          update: async ({ data }: any) => ({ ...payment, ...data })
+        },
+        paymentTransaction: { findUnique: async () => null, create: async () => ({}) },
+        booking: {
+          updateMany: async (args: any) => {
+            writes.push(args);
+            const guarded = Boolean(args.where.bookingStatus);
+            return { count: guarded && cancelled.includes(args.where.id) ? 0 : 1 };
+          }
+        }
+      },
+      {
+        createFromPaidBooking: async (booking: any) => {
+          settled.push({ id: booking.id, totalPrice: Number(booking.totalPrice) });
+          return { id: `st-${booking.id}`, partnerId: "p1" };
+        },
+        cancelForBooking: async (bookingId: string) => {
+          settlementsCancelled.push(bookingId);
+          return null;
+        }
+      }
+    );
+    const result: any = await paymentRepository.applyWebhook({
+      provider: "sepay",
+      externalOrderId: "ORDER-1",
+      externalTransactionId: "TX-ORDER",
+      status: "PAID",
+      amount,
+      rawPayload: {}
+    });
+    return { result, writes, settled, settlementsCancelled };
+  }
+
+  const twoDays = () => ({
+    bookings: [
+      { id: "bk0001", bookingCode: "BK1", basePrice: 100000, voucherDiscountAmount: 0 },
+      { id: "bk0002", bookingCode: "BK2", basePrice: 100000, voucherDiscountAmount: 0 }
+    ]
+  });
+
+  it("confirms the open days, keeps the cancelled one cancelled and flags its share for refund", async (t) => {
+    const order = twoDays();
+    const { result, writes, settled } = await run(t, basePayment({ status: "PENDING", booking: order.bookings[0], bookingOrder: order }), ["bk0002"]);
+
+    assert.equal(result.payment.status, "PAID");
+    assert.deepEqual(settled, [{ id: "bk0001", totalPrice: 100000 }], "only the open day is settled, at its own share");
+    assert.equal(result.settlements.length, 1);
+    // The cancelled day records the money it got, without its status being touched.
+    const cancelledWrite = writes.find((args) => args.where.id === "bk0002" && !args.where.bookingStatus);
+    assert.deepEqual(cancelledWrite.data, { paymentStatus: "PAID", depositAmount: 100000 });
+    assert.ok(!writes.some((args) => args.where.id === "bk0002" && args.data.bookingStatus === "CONFIRMED" && !args.where.bookingStatus));
+    assert.deepEqual(result.cancelledRefund, { amount: 100000, bookings: [order.bookings[1]], confirmedCount: 1 });
+    assert.equal(adminEvents.length, 1);
+    assert.equal(adminEvents[0].type, "PAYMENT_LATE_REFUND");
+    assert.equal(adminEvents[0].sameTransaction, true);
+    assert.deepEqual(adminEvents[0].metadata, { paymentId: "pay0001", bookingIds: ["bk0002"], amount: 100000 });
+    assert.match(adminEvents[0].content, /BK2.*đã bị huỷ trước khi tiền về/);
+    assert.deepEqual(voucherReleases, [], "a paid order keeps its voucher use");
+  });
+
+  it("refunds the whole amount when the only booking was cancelled before paying", async (t) => {
+    const booking = { id: "bk0001", bookingCode: "BK1", basePrice: 200000 };
+    const { result, settled } = await run(t, basePayment({ status: "PENDING", booking }), ["bk0001"]);
+
+    assert.equal(result.payment.status, "PAID");
+    assert.deepEqual(settled, []);
+    assert.deepEqual(result.cancelledRefund, { amount: 200000, bookings: [booking], confirmedCount: 0 });
+    assert.equal(adminEvents.length, 1);
+    assert.equal(adminEvents[0].metadata.amount, 200000);
+  });
+
+  it("a payment that fails leaves an already cancelled day alone", async (t) => {
+    const order = twoDays();
+    const { result, writes, settlementsCancelled } = await run(t, basePayment({ status: "PENDING", booking: order.bookings[0], bookingOrder: order }), ["bk0002"], 150000);
+
+    assert.equal(result.payment.status, "FAILED");
+    assert.deepEqual(settlementsCancelled, ["bk0001"]);
+    assert.deepEqual(voucherReleases, [["bk0001"]]);
+    assert.ok(!writes.some((args) => args.data.paymentStatus === "PAID"));
+    assert.equal(result.cancelledRefund, null);
+    // The wrong amount that came is refunded whole, for every day of the order.
+    assert.deepEqual(result.wrongAmountRefund, { amount: 150000, expectedAmount: 200000 });
+    assert.equal(adminEvents.length, 1);
+    assert.deepEqual(adminEvents[0].metadata, { paymentId: "pay0001", bookingIds: ["bk0001", "bk0002"], amount: 150000 });
+  });
+});
+
+describe("payment.repository splitPaidAmount", () => {
+  it("splits by court price after voucher and gives the rounding remainder to the last", async (t) => {
+    const { splitPaidAmount } = (await loadRepository(t, {}), await import(`./payment.repository.js?case=${caseId}`));
+    assert.deepEqual(splitPaidAmount([{ basePrice: 100000 }, { basePrice: 100000, voucherDiscountAmount: 50000 }], 150000), [100000, 50000]);
+    assert.deepEqual(splitPaidAmount([{ basePrice: 1 }, { basePrice: 1 }, { basePrice: 1 }], 100), [33, 33, 34]);
+    assert.deepEqual(splitPaidAmount([{}, {}], 90000), [0, 90000], "with no prices the last booking takes it all");
   });
 });
 

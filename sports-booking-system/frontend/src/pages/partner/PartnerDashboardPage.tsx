@@ -8,7 +8,7 @@ import { EmptyState, LoadingState, ErrorState } from "../../components/common/St
 import { PageHero } from "../../components/common/PageHero";
 import { StatCard } from "../../components/common/StatCard";
 import { StatusBadge } from "../../components/common/StatusBadge";
-import { formatDate, timeText } from "../../lib/format";
+import { bookingStatusLabel, formatDate, timeText } from "../../lib/format";
 import { bookingStatusTones } from "../../lib/statusTones";
 import { Button } from "../../components/ui/Button";
 import { Table, THead, TBody, Tr, Th, Td } from "../../components/common/Table";
@@ -23,7 +23,7 @@ export function PartnerDashboardPage() {
 
   return (
     <div className="space-y-8">
-      <PageHero eyebrow="Vận hành" title="Tổng quan đối tác" subtitle="Số liệu vận hành được cập nhật trực tiếp từ booking và giao dịch hoa hồng." />
+      <PageHero eyebrow="Vận hành" title="Tổng quan đối tác" subtitle="Lịch đặt cập nhật trực tiếp. Thực nhận lấy từ sổ quyết toán: tiền các buổi chơi trong tháng đã quyết toán, sau hoa hồng." />
 
       {!!lowStock.data?.length && (
         <section className="rounded-2xl border border-amber-200 bg-amber-50 p-6">
@@ -92,7 +92,9 @@ export function PartnerDashboardPage() {
               <div key={c.id} className="rounded-xl bg-slate-50 p-3">
                 <b>{c.name}</b>
                 <p className="text-sm text-slate-600">
-                  {c.bookings[0] ? `${c.bookings[0].bookingStatus} · ${timeText(c.bookings[0].startTime)}-${timeText(c.bookings[0].endTime)}` : "Không có lịch sắp tới"}
+                  {c.bookings[0]
+                    ? `${bookingStatusLabel(c.bookings[0].bookingStatus)} · ${timeText(c.bookings[0].startTime)}-${timeText(c.bookings[0].endTime)}`
+                    : "Không có lịch sắp tới"}
                 </p>
               </div>
             ))}

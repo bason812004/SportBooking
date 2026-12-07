@@ -67,6 +67,7 @@ export function getNotificationVisual(type: string): NotificationVisual {
     normalized === "BOOKING_CONFIRMED" ||
     normalized === "BOOKING_AUTO_FINISHED" ||
     normalized === "BOOKING_COURT_CHANGED" ||
+    normalized === "BOOKING_ADMIN_UPDATED" ||
     normalized === "BOOKING_REMINDER"
   ) {
     return {
@@ -78,7 +79,7 @@ export function getNotificationVisual(type: string): NotificationVisual {
       subBadge:
         normalized === "BOOKING_CONFIRMED" || normalized === "BOOKING_AUTO_FINISHED"
           ? BADGE_SUCCESS
-          : normalized === "BOOKING_COURT_CHANGED"
+          : normalized === "BOOKING_COURT_CHANGED" || normalized === "BOOKING_ADMIN_UPDATED"
             ? BADGE_WARNING
             : undefined
     };
@@ -105,15 +106,19 @@ export function getNotificationVisual(type: string): NotificationVisual {
   if (
     normalized === "PAYMENT_LATE_REFUND" ||
     normalized === "REFUND_REQUIRED" ||
+    normalized === "BOOKING_REFUNDED" ||
     normalized === "FINANCE" ||
     normalized === "BANK_ACCOUNT_CHANGED" ||
     normalized.startsWith("WITHDRAWAL_") ||
     normalized.startsWith("SETTLEMENT_") ||
     normalized.startsWith("PAYMENT_")
   ) {
-    const isCard = normalized.startsWith("PAYMENT_") || normalized === "REFUND_REQUIRED";
+    const isCard = normalized.startsWith("PAYMENT_") || normalized === "REFUND_REQUIRED" || normalized === "BOOKING_REFUNDED";
     const subBadge =
-      normalized === "WITHDRAWAL_APPROVED" || normalized === "WITHDRAWAL_PAID" || normalized === "SETTLEMENT_COMPLETED"
+      normalized === "WITHDRAWAL_APPROVED" ||
+      normalized === "WITHDRAWAL_PAID" ||
+      normalized === "SETTLEMENT_COMPLETED" ||
+      normalized === "BOOKING_REFUNDED"
         ? BADGE_SUCCESS
         : normalized === "WITHDRAWAL_REJECTED" || normalized === "WITHDRAWAL_FAILED" || normalized === "SETTLEMENT_CANCELLED"
           ? BADGE_DANGER
@@ -146,6 +151,7 @@ export function getNotificationVisual(type: string): NotificationVisual {
       normalized === "REJECTION" ||
       normalized === "PARTNER_REJECTED" ||
       normalized === "COURT_REJECTED" ||
+      normalized === "COURT_APPROVAL_REVOKED" ||
       normalized === "COURT_LOCKED";
     return {
       icon: normalized.startsWith("PARTNER_") || normalized === "APPROVAL" || normalized === "REJECTION" ? ShieldCheck : Building2,
@@ -180,11 +186,14 @@ export function getNotificationVisual(type: string): NotificationVisual {
           : "Cộng đồng";
     const isPositive =
       normalized === "TOURNAMENT_APPROVED" ||
+      normalized === "TOURNAMENT_REGISTRATION_APPROVED" ||
       normalized === "BLOG_PUBLISHED" ||
       normalized === "REVIEW_RESTORED" ||
       normalized === "REVIEW_REPLIED";
     const isNegative =
       normalized === "TOURNAMENT_REJECTED" ||
+      normalized === "TOURNAMENT_CANCELLED" ||
+      normalized === "TOURNAMENT_REGISTRATION_REJECTED" ||
       normalized === "BLOG_REJECTED" ||
       normalized === "BLOG_HIDDEN" ||
       normalized === "BLOG_COMMENT_REMOVED" ||
@@ -219,14 +228,14 @@ export function getNotificationVisual(type: string): NotificationVisual {
     };
   }
 
-  // Reports / Incidents / Maintenance / System
-  if (normalized.startsWith("REPORT_") || normalized === "INCIDENT" || normalized === "MAINTENANCE") {
+  // Reports / Incidents / Stock / Maintenance / System
+  if (normalized.startsWith("REPORT_") || normalized === "STOCK_LOW" || normalized === "INCIDENT" || normalized === "MAINTENANCE") {
     return {
       icon: AlertTriangle,
-      bgClass: "bg-slate-100",
-      textClass: "text-slate-700",
-      label: campaignLabel ?? (normalized.startsWith("REPORT_") ? "Báo cáo" : "Hệ thống"),
-      pillClass: normalized === "INCIDENT" ? "bg-rose-50 text-rose-700" : "bg-slate-100 text-slate-700",
+      bgClass: normalized === "STOCK_LOW" ? "bg-amber-100" : "bg-slate-100",
+      textClass: normalized === "STOCK_LOW" ? "text-amber-700" : "text-slate-700",
+      label: campaignLabel ?? (normalized === "STOCK_LOW" ? "Kho hàng" : normalized.startsWith("REPORT_") ? "Báo cáo" : "Hệ thống"),
+      pillClass: normalized === "INCIDENT" ? "bg-rose-50 text-rose-700" : normalized === "STOCK_LOW" ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-700",
       subBadge:
         normalized === "REPORT_RESOLVED"
           ? BADGE_SUCCESS
@@ -276,8 +285,11 @@ export function resolveNotificationRoute(item: NotificationItem, role?: Role): s
       return role === "ADMIN" ? "/admin/courts" : null;
     case "PARTNER_APPROVAL_REQUESTED":
       return role === "ADMIN" ? "/admin/partners?status=PENDING" : null;
+    // For admins: a new report, or the reporter answered; the reports page opens that report's conversation.
     case "REPORT_CREATED":
-      return role === "ADMIN" ? "/admin/reports" : null;
+    case "REPORT_REPLIED":
+      if (role !== "ADMIN") return null;
+      return typeof metadata.reportId === "string" ? `/admin/reports?reportId=${metadata.reportId}` : "/admin/reports";
     case "WITHDRAWAL_CREATED":
       return role === "ADMIN" ? "/admin/withdrawals" : null;
     case "PAYMENT_LATE_REFUND": {
@@ -293,6 +305,11 @@ export function resolveNotificationRoute(item: NotificationItem, role?: Role): s
     case "TOURNAMENT_APPROVED":
     case "TOURNAMENT_REJECTED":
       return role === "PARTNER" ? "/partner/tournaments" : null;
+    // For the player: the organiser cancelled the tournament or decided on their registration.
+    case "TOURNAMENT_CANCELLED":
+    case "TOURNAMENT_REGISTRATION_APPROVED":
+    case "TOURNAMENT_REGISTRATION_REJECTED":
+      return role === "USER" ? "/tournaments" : null;
     case "PARTNER_APPROVED":
     case "PARTNER_REJECTED":
       return role === "PARTNER" ? "/partner/settings" : null;
@@ -303,9 +320,14 @@ export function resolveNotificationRoute(item: NotificationItem, role?: Role): s
     case "REVIEW_RESTORED":
     case "REVIEW_DELETED":
     case "REVIEW_REPLIED":
+    // For the customer who reported a court (the bell opens the report's conversation; see reporterThreadId).
     case "REPORT_RESOLVED":
     case "REPORT_REJECTED":
+    case "REPORT_MESSAGE":
       return typeof metadata.courtId === "string" ? `/courts/${metadata.courtId}` : null;
+    // A sale took a product to its reorder level or out of stock: buy more (purchase orders are the partner's).
+    case "STOCK_LOW":
+      return role === "PARTNER" ? "/partner/purchases" : null;
     case "VOUCHER_DISABLED":
     case "VOUCHER_ENABLED":
       return role === "PARTNER" ? "/partner/vouchers" : null;
@@ -318,10 +340,25 @@ export function resolveNotificationRoute(item: NotificationItem, role?: Role): s
     case "BOOKING_NO_SHOW":
     case "BOOKING_CONFIRMED":
     case "BOOKING_COURT_CHANGED":
+    // An admin recorded a refund on the booking.
+    case "BOOKING_REFUNDED":
       return role === "USER" && typeof metadata.bookingId === "string" ? `/user/bookings/${metadata.bookingId}` : null;
+    // An admin moved one of the court's bookings (confirmed, finished, no-show).
+    case "BOOKING_ADMIN_UPDATED":
+      return role === "PARTNER" ? "/partner/bookings" : null;
+    // The review of a new court: approved, or not yet with the reason shown on the court.
+    case "COURT_APPROVED":
+      return role === "PARTNER" ? "/partner/courts" : null;
+    case "COURT_REJECTED":
+      if (role !== "PARTNER") return null;
+      return typeof metadata.courtId === "string" ? `/partner/courts/${metadata.courtId}/edit` : "/partner/courts";
     case "COURT_LOCKED":
     case "COURT_UNLOCKED":
       return role === "PARTNER" ? "/partner/courts" : null;
+    // An admin took a court's approval back: the court form shows the reason as the update to make.
+    case "COURT_APPROVAL_REVOKED":
+      if (role !== "PARTNER") return null;
+      return typeof metadata.courtId === "string" ? `/partner/courts/${metadata.courtId}/edit` : "/partner/courts";
     case "BLOG_COMMENT_REMOVED":
       return typeof metadata.slug === "string" ? `/blogs/${metadata.slug}` : null;
     case "BLOG_REJECTED":

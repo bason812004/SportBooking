@@ -135,7 +135,7 @@ export const courtService = {
   async detail(id: string) {
     return courtDetailCache.getOrSet(id, COURT_CACHE_TTL_MS, async () => {
       const court = await courtRepository.findPublicById(id);
-      if (!court) throw new NotFoundError("Khong tim thay san hoac san chua duoc duyet");
+      if (!court) throw new NotFoundError("Không tìm thấy sân hoặc sân chưa được duyệt");
       const [courtWithReviews, nearby] = await Promise.all([
         attachReviews(court),
         courtRepository.nearby(court.id, court.city, court.district ?? undefined).then(attachReviewsList)
@@ -150,7 +150,7 @@ export const courtService = {
 
   async availability(id: string, date: string) {
     const court = await courtRepository.findPublicById(id);
-    if (!court) throw new NotFoundError("Khong tim thay san");
+    if (!court) throw new NotFoundError("Không tìm thấy sân");
     const [bookings, bookingSlots, blocks, holidays] = await Promise.all([
       courtRepository.availability(id, date),
       courtRepository.bookingSlots(id, date),

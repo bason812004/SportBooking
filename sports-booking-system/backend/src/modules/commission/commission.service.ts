@@ -1,7 +1,8 @@
 import type { Booking, PartnerProfile } from "@prisma/client";
 import { NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
 import { vietnamNow } from "../../shared/utils/time.js";
-import { commissionRepository } from "./commission.repository.js";
+import { partnerRateSince } from "./commission.rateSince.js";
+import { commissionRepository, type CommissionEventType } from "./commission.repository.js";
 import {
   BOOKING_DEPOSIT_KEY,
   DEFAULT_COMMISSION_KEY,
@@ -19,7 +20,7 @@ function asNumber(value: unknown) {
 
 function validateRate(rate: number) {
   if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
-    throw new ValidationError("Ty le hoa hong phai nam trong khoang 0 den 100");
+    throw new ValidationError("Tỷ lệ hoa hồng phải nằm trong khoảng 0 đến 100");
   }
   return Math.round(rate * 100) / 100;
 }
@@ -28,7 +29,7 @@ function validateRate(rate: number) {
 export function monthRange(month?: string) {
   const value = month ?? vietnamNow().date.slice(0, 7);
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) {
-    throw new ValidationError("Thang phai co dinh dang YYYY-MM");
+    throw new ValidationError("Tháng phải có định dạng YYYY-MM");
   }
   const [year, monthNumber] = value.split("-").map(Number);
   return {
@@ -57,18 +58,49 @@ function summarize(
 }
 
 export const commissionService = {
-  /** The default rate with who it applies to: the partners without a rate of their own. */
+  /**
+   * The default rate with who it applies to (the partners without a rate of their own), since when it applies, and
+   * every partner's current rate with the day it took effect (see partnerRateSince).
+   */
   async defaultRate() {
-    const [setting, coverage] = await Promise.all([commissionRepository.setting(DEFAULT_COMMISSION_KEY), commissionRepository.rateCoverage()]);
+    const [setting, rows, defaultChange] = await Promise.all([
+      commissionRepository.setting(DEFAULT_COMMISSION_KEY),
+      commissionRepository.partnerRateRows(),
+      commissionRepository.latestDefaultChange()
+    ]);
+    const rate = asNumber(setting?.numericValue ?? 10);
+    // Every partner is in the rows, so who follows the default and who has a rate of its own is read from them.
+    const withOwnRate = rows.filter((row) => row.commissionRate !== null);
     return {
-      rate: asNumber(setting?.numericValue ?? 10),
-      partnersUsingDefault: coverage.usingDefault,
-      overrides: coverage.overrides.map((partner) => ({ partnerId: partner.id, businessName: partner.businessName, rate: asNumber(partner.commissionRate) }))
+      rate,
+      // No change in the audit log: the setting was last written then (e.g. when the database was seeded).
+      defaultSince: defaultChange?.at ?? setting?.updatedAt ?? null,
+      defaultChangedBy: defaultChange?.changedBy ?? null,
+      partnersUsingDefault: rows.length - withOwnRate.length,
+      overrides: withOwnRate.map((row) => ({ partnerId: row.id, businessName: row.businessName, rate: asNumber(row.commissionRate) })),
+      partners: rows.map((row) => {
+        const overrideRate = row.commissionRate === null ? null : asNumber(row.commissionRate);
+        const since = partnerRateSince({
+          overrideRate,
+          joinedAt: row.joinedAt,
+          partnerChange: row.partnerChangeAt ? { at: row.partnerChangeAt, changedBy: row.partnerChangeBy } : null,
+          defaultChange
+        });
+        return {
+          partnerId: row.id,
+          businessName: row.businessName,
+          rate: overrideRate ?? rate,
+          source: overrideRate === null ? ("DEFAULT" as const) : ("OVERRIDE" as const),
+          since: since.at,
+          sinceReason: since.reason,
+          changedBy: since.changedBy
+        };
+      })
     };
   },
 
-  rateHistory() {
-    return commissionRepository.rateHistory();
+  rateHistory(limit?: number) {
+    return commissionRepository.rateHistory(limit);
   },
 
   async updateDefaultRate(rate: number, db?: DbClient) {
@@ -92,7 +124,7 @@ export const commissionService = {
       commissionRepository.partner(partnerId, db),
       commissionRepository.setting(DEFAULT_COMMISSION_KEY, db)
     ]);
-    if (!partner) throw new NotFoundError("Khong tim thay doi tac");
+    if (!partner) throw new NotFoundError("Không tìm thấy đối tác");
     const defaultRate = asNumber(defaultSetting?.numericValue ?? 10);
     return {
       partnerId: partner.id,
@@ -106,7 +138,7 @@ export const commissionService = {
   /** Within the caller's transaction when given, read back through it so the new rate shows before it commits. */
   async updatePartnerRate(partnerId: string, rate: number | null, db?: DbClient) {
     if (!(await commissionRepository.partner(partnerId, db))) {
-      throw new NotFoundError("Khong tim thay doi tac");
+      throw new NotFoundError("Không tìm thấy đối tác");
     }
     const partner = await commissionRepository.setPartnerRate(
       partnerId,
@@ -129,7 +161,7 @@ export const commissionService = {
     booking: Booking & {
       court: { partner: Pick<PartnerProfile, "id" | "commissionRate"> };
     },
-    eventType: "COMPLETED" | "NO_SHOW",
+    eventType: CommissionEventType,
     db: DbClient,
     invoiceTotal?: number
   ) {
@@ -160,8 +192,9 @@ export const commissionService = {
       return existing;
     }
 
+    // Unplayed (a no-show, a late cancellation), only what was paid ahead is earned.
     const grossAmount =
-      invoiceTotal ?? (eventType === "NO_SHOW" ? asNumber(booking.depositAmount) : asNumber(booking.totalPrice));
+      invoiceTotal ?? (eventType === "COMPLETED" ? asNumber(booking.totalPrice) : asNumber(booking.depositAmount));
     const commissionRate = await this.effectiveRate(booking.court.partner, db);
     const commissionAmount = Math.round(grossAmount * (commissionRate / 100) * 100) / 100;
     const netAmount = Math.round((grossAmount - commissionAmount) * 100) / 100;

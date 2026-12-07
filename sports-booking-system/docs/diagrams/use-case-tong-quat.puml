@@ -1,0 +1,217 @@
+@startuml use-case-tong-quat
+' Sơ đồ use case tổng quát – Hệ thống đặt sân thể thao
+' Đặc tả đầy đủ: use-case-tong-quat-spec.md
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName "Segoe UI"
+skinparam actorStyle default
+skinparam usecase {
+  BackgroundColor #EAF2FB
+  BorderColor #1D5FA8
+  ArrowColor #3D4B5C
+}
+skinparam rectangle {
+  BorderColor #2B3A4A
+}
+
+actor "Khách vãng lai" as KV
+actor "Khách hàng" as KH
+actor "Nhân viên quầy" as NV
+actor "Đối tác" as DT
+actor "Quản trị viên" as QTV
+actor "//Thành viên//" as TV
+
+KH --|> KV
+KH --|> TV
+NV --|> TV
+DT --|> TV
+QTV --|> TV
+
+rectangle "Hệ thống đặt sân thể thao" {
+  usecase "Đăng nhập" as UC04
+
+  usecase "Đăng ký tài khoản" as UC01
+  usecase "Tra cứu sân và nội dung" as UC02
+  usecase "Hỏi đáp chatbot" as UC03
+  usecase "Quản lý tài khoản cá nhân" as UC05
+  usecase "Đặt sân và thanh toán" as UC06
+  usecase "Quản lý đơn đặt sân" as UC07
+  usecase "Tìm đồng đội, chat nhóm" as UC08
+  usecase "Quản lý voucher" as UC09
+  usecase "Quản lý đánh giá" as UC10
+  usecase "Quản lý blog, giải đấu" as UC11
+  usecase "Xử lý báo cáo vi phạm" as UC12
+  usecase "Thu ngân tại quầy" as UC13
+  usecase "Quản lý sân và bảng giá" as UC14
+  usecase "Quản lý dịch vụ, kho hàng" as UC15
+  usecase "Xem thống kê, báo cáo" as UC16
+  usecase "Quản lý nhân viên quầy" as UC17
+  usecase "Dự đoán nhu cầu" as UC18
+  usecase "Quản lý tài chính" as UC19
+  usecase "Quản lý người dùng, đối tác" as UC20
+  usecase "Quản trị hệ thống" as UC21
+
+  usecase "Đăng ký làm đối tác" as E01
+  usecase "Xem chi tiết sân, lịch trống" as E02
+  usecase "Xem blog, giải đấu, voucher" as E03
+  usecase "Đăng nhập bằng Google" as E04
+  usecase "Cập nhật hồ sơ" as E05
+  usecase "Đổi mật khẩu" as E06
+  usecase "Xem thông báo" as E07
+  usecase "Đặt lịch cố định hằng tuần" as E08
+  usecase "Áp dụng voucher" as E09
+  usecase "Thanh toán bằng mã QR" as E10
+  usecase "Đặt sân tại quầy" as E11
+  usecase "Huỷ đơn đặt" as E12
+  usecase "Xác nhận, từ chối đơn" as E13
+  usecase "Check-in" as E14
+  usecase "Gia hạn giờ chơi" as E15
+  usecase "Báo khách không đến" as E16
+  usecase "Đăng bài tìm đồng đội" as E17
+  usecase "Tham gia nhóm, chat" as E18
+  usecase "Lưu voucher" as E19
+  usecase "Tạo voucher của sân" as E20
+  usecase "Tạo voucher nền tảng" as E21
+  usecase "Viết đánh giá" as E22
+  usecase "Trả lời đánh giá" as E23
+  usecase "Ẩn, xoá đánh giá" as E24
+  usecase "Viết blog, bình luận" as E25
+  usecase "Tạo giải đấu" as E26
+  usecase "Đăng ký giải đấu" as E27
+  usecase "Duyệt blog, giải đấu" as E28
+  usecase "Gửi báo cáo vi phạm" as E29
+  usecase "Đóng báo cáo, áp dụng biện pháp" as E30
+  usecase "Thêm dịch vụ vào đơn" as E31
+  usecase "Cho thuê, nhận trả dụng cụ" as E32
+  usecase "Kết thúc lượt chơi" as E33
+  usecase "Quản lý sân con" as E34
+  usecase "Thiết lập bảng giá, giá động" as E35
+  usecase "Tạm ngưng sân, khoá giờ" as E36
+  usecase "Duyệt sân" as E37
+  usecase "Quản lý dịch vụ" as E38
+  usecase "Nhập hàng" as E39
+  usecase "Xem tồn kho" as E40
+  usecase "Xuất báo cáo" as E41
+  usecase "Yêu cầu rút tiền" as E42
+  usecase "Duyệt rút tiền" as E43
+  usecase "Quyết toán" as E44
+  usecase "Thiết lập hoa hồng" as E45
+  usecase "Khoá, mở tài khoản" as E46
+  usecase "Duyệt đối tác" as E47
+  usecase "Quản lý danh mục môn thể thao" as E48
+  usecase "Gửi thông báo hàng loạt" as E49
+  usecase "Xem nhật ký hệ thống" as E50
+}
+
+' Tác nhân – use case chính
+KV -- UC01
+KV -- UC02
+KV -- UC03
+TV -- UC04
+TV -- UC05
+KH -- UC06
+KH -- UC07
+KH -- UC08
+KH -- UC09
+KH -- UC10
+KH -- UC11
+KH -- UC12
+NV -- UC06
+NV -- UC07
+NV -- UC13
+NV -- UC14
+NV -- UC15
+NV -- UC16
+UC07 -- DT
+UC09 -- DT
+UC10 -- DT
+UC11 -- DT
+UC13 -- DT
+UC14 -- DT
+UC15 -- DT
+UC16 -- DT
+UC17 -- DT
+UC18 -- DT
+UC19 -- DT
+UC07 -- QTV
+UC09 -- QTV
+UC10 -- QTV
+UC11 -- QTV
+UC12 -- QTV
+UC14 -- QTV
+UC16 -- QTV
+UC19 -- QTV
+UC20 -- QTV
+UC21 -- QTV
+
+' Phải đăng nhập mới dùng được
+UC05 ..> UC04 : <<include>>
+UC06 ..> UC04 : <<include>>
+UC07 ..> UC04 : <<include>>
+UC08 ..> UC04 : <<include>>
+UC09 ..> UC04 : <<include>>
+UC10 ..> UC04 : <<include>>
+UC11 ..> UC04 : <<include>>
+UC12 ..> UC04 : <<include>>
+UC13 ..> UC04 : <<include>>
+UC14 ..> UC04 : <<include>>
+UC15 ..> UC04 : <<include>>
+UC16 ..> UC04 : <<include>>
+UC17 ..> UC04 : <<include>>
+UC18 ..> UC04 : <<include>>
+UC19 ..> UC04 : <<include>>
+UC20 ..> UC04 : <<include>>
+UC21 ..> UC04 : <<include>>
+
+' Use case con mở rộng use case chính
+E01 ..> UC01 : <<extend>>
+E02 ..> UC02 : <<extend>>
+E03 ..> UC02 : <<extend>>
+E04 ..> UC04 : <<extend>>
+E05 ..> UC05 : <<extend>>
+E06 ..> UC05 : <<extend>>
+E07 ..> UC05 : <<extend>>
+E08 ..> UC06 : <<extend>>
+E09 ..> UC06 : <<extend>>
+E10 ..> UC06 : <<extend>>
+E11 ..> UC06 : <<extend>>
+E12 ..> UC07 : <<extend>>
+E13 ..> UC07 : <<extend>>
+E14 ..> UC07 : <<extend>>
+E15 ..> UC07 : <<extend>>
+E16 ..> UC07 : <<extend>>
+E17 ..> UC08 : <<extend>>
+E18 ..> UC08 : <<extend>>
+E19 ..> UC09 : <<extend>>
+E20 ..> UC09 : <<extend>>
+E21 ..> UC09 : <<extend>>
+E22 ..> UC10 : <<extend>>
+E23 ..> UC10 : <<extend>>
+E24 ..> UC10 : <<extend>>
+E25 ..> UC11 : <<extend>>
+E26 ..> UC11 : <<extend>>
+E27 ..> UC11 : <<extend>>
+E28 ..> UC11 : <<extend>>
+E29 ..> UC12 : <<extend>>
+E30 ..> UC12 : <<extend>>
+E31 ..> UC13 : <<extend>>
+E32 ..> UC13 : <<extend>>
+E33 ..> UC13 : <<extend>>
+E34 ..> UC14 : <<extend>>
+E35 ..> UC14 : <<extend>>
+E36 ..> UC14 : <<extend>>
+E37 ..> UC14 : <<extend>>
+E38 ..> UC15 : <<extend>>
+E39 ..> UC15 : <<extend>>
+E40 ..> UC15 : <<extend>>
+E41 ..> UC16 : <<extend>>
+E42 ..> UC19 : <<extend>>
+E43 ..> UC19 : <<extend>>
+E44 ..> UC19 : <<extend>>
+E45 ..> UC19 : <<extend>>
+E46 ..> UC20 : <<extend>>
+E47 ..> UC20 : <<extend>>
+E48 ..> UC21 : <<extend>>
+E49 ..> UC21 : <<extend>>
+E50 ..> UC21 : <<extend>>
+@enduml

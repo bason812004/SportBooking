@@ -128,6 +128,79 @@ export function latePaymentRefundAdminEvent(paymentId: string, bookings: Array<{
   };
 }
 
+/**
+ * Admin notice for the share of a payment that covered bookings cancelled while its QR was still open (one day of a
+ * multi-day order, or the whole booking). Those stay cancelled; the rest of the order, if any, is confirmed.
+ */
+export function cancelledBeforePaymentRefundAdminEvent(paymentId: string, bookings: Array<{ id: string; bookingCode: string }>, amount: number) {
+  return {
+    title: "Cần hoàn tiền cho buổi đã huỷ trước khi thanh toán",
+    content: `Khách đã thanh toán cho đơn có ${bookings.map((booking) => booking.bookingCode).join(", ")}, nhưng các buổi này đã bị huỷ trước khi tiền về nên vẫn giữ trạng thái huỷ. Phần tiền của chúng là ${new Intl.NumberFormat("vi-VN").format(amount)}đ. Hãy hoàn tiền rồi cập nhật các buổi này sang Đã hoàn tiền.`,
+    type: "PAYMENT_LATE_REFUND",
+    metadata: { paymentId, bookingIds: bookings.map((booking) => booking.id), amount }
+  };
+}
+
+/**
+ * Admin notice for money that did not match its payment's amount (the QR carries the exact amount, so the customer
+ * changed it or transferred by hand): the payment failed and its bookings were cancelled, so all of it is refunded.
+ */
+export function wrongAmountRefundAdminEvent(
+  paymentId: string,
+  bookings: Array<{ id: string; bookingCode: string }>,
+  amount: number,
+  expectedAmount: number
+) {
+  const vnd = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)}đ`;
+  return {
+    title: "Cần hoàn tiền một khoản chuyển sai số tiền",
+    content: `Khách đã chuyển ${vnd(amount)} cho đơn ${bookings.map((booking) => booking.bookingCode).join(", ")}, trong khi số tiền cần thanh toán là ${vnd(expectedAmount)}, nên thanh toán không được ghi nhận và đơn đã bị huỷ. Hãy hoàn ${vnd(amount)} cho khách rồi cập nhật đơn sang Đã hoàn tiền.`,
+    type: "PAYMENT_LATE_REFUND",
+    metadata: { paymentId, bookingIds: bookings.map((booking) => booking.id), amount }
+  };
+}
+
+/** A customer who cancels at least this long before the booking starts gets back everything paid online for it. */
+export const CUSTOMER_REFUND_NOTICE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * What a customer's own cancellation refunds (the policies page, "Đổi trả & Hoàn tiền"): all the online money paid
+ * for the booking when it starts at least 24 hours later, nothing otherwise (the court keeps it as a cancellation fee).
+ */
+export function customerCancelRefund(startAt: Date, onlineCollected: number, now = new Date()) {
+  if (onlineCollected <= 0) return 0;
+  return startAt.getTime() - now.getTime() >= CUSTOMER_REFUND_NOTICE_MS ? onlineCollected : 0;
+}
+
+/**
+ * Admin notice for money the platform has to return after a customer cancelled a booking (or an occurrence of their
+ * weekly series) paid online, at least 24 hours before it starts. Same type and metadata as `refundRequiredAdminEvent`.
+ */
+export function customerCancelRefundAdminEvent(
+  booking: {
+    id: string;
+    bookingCode: string;
+    courtId: string;
+    bookingDate: Date;
+    bookingSeriesId?: string | null;
+    court: { name: string };
+    user?: { fullName: string; phone: string | null } | null;
+  },
+  amount: number
+) {
+  const customer = booking.user ? `${booking.user.fullName}${booking.user.phone ? ` (${booking.user.phone})` : ""}` : "Khách";
+  const [year, month, day] = booking.bookingDate.toISOString().slice(0, 10).split("-");
+  const what = booking.bookingSeriesId
+    ? `buổi ${booking.bookingCode} ngày ${day}/${month}/${year} của lịch lặp hàng tuần`
+    : `đơn ${booking.bookingCode} ngày ${day}/${month}/${year}`;
+  return {
+    title: "Cần hoàn tiền cho khách",
+    content: `${customer} đã huỷ ${what} tại ${booking.court.name} trước giờ chơi ít nhất 24 giờ và đã thanh toán online ${new Intl.NumberFormat("vi-VN").format(amount)}đ. Hãy hoàn tiền rồi cập nhật đơn sang Đã hoàn tiền.`,
+    type: "REFUND_REQUIRED",
+    metadata: { bookingId: booking.id, bookingCode: booking.bookingCode, courtId: booking.courtId, amount }
+  };
+}
+
 /** Admin notice for money the platform has to return after the court cancelled a booking paid online. */
 export function refundRequiredAdminEvent(
   booking: { id: string; bookingCode: string; courtId: string; court: { name: string }; user?: { fullName: string; phone: string | null } | null },

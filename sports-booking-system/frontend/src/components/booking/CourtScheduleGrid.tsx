@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { Check, Lock, Unlock } from "lucide-react";
 import type { PartnerSurfaceSlot } from "../../features/partner/api/partnerApi";
+import { localDateKey } from "../../lib/format";
 
 export type PartnerBlockSelection = { startTime: string; endTime: string };
 
@@ -42,8 +43,9 @@ function toMinutes(time: string) {
   return hours * 60 + minutes;
 }
 
+// Today in the browser's time zone: toISOString gives yesterday before 7am in Vietnam.
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return localDateKey();
 }
 
 export function CourtScheduleGrid({

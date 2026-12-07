@@ -517,8 +517,8 @@ export const voucherService = {
     const finalTotal = eligibility.finalAmount;
     const message =
       voucher.discountType === "PERCENTAGE"
-        ? `Giam ${voucher.discountValue}% (toi da ${voucher.maxDiscountAmount ? Number(voucher.maxDiscountAmount).toLocaleString("vi-VN") + " VND" : "khong gioi han"})`
-        : `Giam ${Number(voucher.discountValue).toLocaleString("vi-VN")} VND`;
+        ? `Giảm ${voucher.discountValue}% (tối đa ${voucher.maxDiscountAmount ? Number(voucher.maxDiscountAmount).toLocaleString("vi-VN") + " VND" : "không giới hạn"})`
+        : `Giảm ${Number(voucher.discountValue).toLocaleString("vi-VN")} VND`;
 
     await trackEvent({
       userId: input.userId,

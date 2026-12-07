@@ -212,6 +212,18 @@ export const teamPostRepository = {
         and user_id = ${userId}
     `;
     },
+    /** Moderation removal of any post; members and messages go with it (ON DELETE CASCADE). */
+    /** One transaction for an admin removal and its audit entry. */
+    transaction(work) {
+        return prisma.$transaction(work);
+    },
+    deleteAny(id, db = prisma) {
+        return db.$queryRaw `
+      delete from team_recruitment_posts
+      where id = ${id}
+      returning user_id as "userId", title
+    `.then((rows) => rows[0] ?? null);
+    },
     async join(id, userId) {
         await ensureTeamChatTables();
         // Fast path: already an active member

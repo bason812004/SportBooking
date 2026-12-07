@@ -29,14 +29,14 @@ test("an active account passes with its user attached", async () => {
 test("a locked account's still-valid token is refused", async () => {
   const { req, error } = await run("Bearer locked-user");
   assert.equal(error.statusCode, 401);
-  assert.match(error.message, /bi khoa/);
+  assert.match(error.message, /bị khoá/);
   assert.equal(req.user, undefined);
 });
 
 test("a token issued before the account's sessions were revoked is refused", async () => {
   const { req, error } = await run("Bearer old-token");
   assert.equal(error.statusCode, 401);
-  assert.match(error.message, /het hieu luc/);
+  assert.match(error.message, /hết hiệu lực/);
   assert.equal(req.user, undefined);
 });
 

@@ -1,0 +1,202 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1068 1440" width="1068" height="1440" role="img" aria-label="Sequence Diagram use case Quản lý tài chính">
+<style>
+text { font-family: "Segoe UI", Tahoma, Arial, sans-serif; font-weight: 700; fill: #111; }
+.bg { fill: #fff; }
+.lane { fill: none; stroke: #222; stroke-width: 1.2; }
+.act { fill: #9fdcf5; stroke: #2f6e9c; stroke-width: 1.2; }
+.dec { fill: #9fdcf5; stroke: #2f6e9c; stroke-width: 1.2; }
+.ini { fill: #111; }
+.fin-o { fill: #fff; stroke: #111; stroke-width: 1.5; }
+.fl { fill: none; stroke: #222; stroke-width: 1.2; }
+.ah { fill: #222; }
+.g { fill: #333; paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
+.ll { stroke: #555; stroke-width: 1; stroke-dasharray: 5 4; }
+.bar { fill: #9fdcf5; stroke: #2f6e9c; stroke-width: 1; }
+.icon { fill: #9fdcf5; stroke: #2f6e9c; stroke-width: 1.3; }
+.stick { fill: none; stroke: #222; stroke-width: 1.4; }
+.m { fill: none; stroke: #222; stroke-width: 1.1; }
+.r { fill: none; stroke: #222; stroke-width: 1.1; stroke-dasharray: 5 3; }
+.frag { fill: none; stroke: #333; stroke-width: 1.1; }
+.tag { fill: #f2f2f2; stroke: #333; stroke-width: 1.1; }
+.sep { stroke: #333; stroke-width: 1; stroke-dasharray: 6 4; }
+.ml { paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+</style>
+<rect class="bg" x="0" y="0" width="1068" height="1440"/>
+<circle class="stick" cx="58" cy="24" r="7"/><path class="stick" d="M58,31 V48 M47,37 H69 M58,48 L49,62 M58,48 L67,62"/>
+<text class="lt" x="58" y="78" font-size="13" text-anchor="middle">Đối tác</text>
+<line class="ll" x1="58" y1="86" x2="58" y2="1428"/>
+<circle class="icon" cx="164" cy="42" r="15"/><path class="stick" d="M141,27 V57 M141,42 H149"/>
+<text class="lt" x="159" y="78" font-size="13" text-anchor="middle">UI_Vi</text>
+<line class="ll" x1="159" y1="86" x2="159" y2="1428"/>
+<circle class="icon" cx="260" cy="42" r="15"/><path class="stick" d="M258,27 L265,23 M258,27 L265,31"/>
+<text class="lt" x="260" y="78" font-size="13" text-anchor="middle">Ctrl_Wallet</text>
+<line class="ll" x1="260" y1="86" x2="260" y2="1428"/>
+<circle class="icon" cx="361" cy="41" r="15"/><line class="stick" x1="346" y1="58" x2="376" y2="58"/>
+<text class="lt" x="361" y="78" font-size="13" text-anchor="middle">Settlement</text>
+<line class="ll" x1="361" y1="86" x2="361" y2="1428"/>
+<circle class="icon" cx="462" cy="41" r="15"/><line class="stick" x1="447" y1="58" x2="477" y2="58"/>
+<text class="lt" x="462" y="78" font-size="13" text-anchor="middle">PartnerWallet</text>
+<line class="ll" x1="462" y1="86" x2="462" y2="1428"/>
+<circle class="icon" cx="572" cy="42" r="15"/><path class="stick" d="M570,27 L577,23 M570,27 L577,31"/>
+<text class="lt" x="572" y="78" font-size="13" text-anchor="middle">Ctrl_Withdrawal</text>
+<line class="ll" x1="572" y1="86" x2="572" y2="1428"/>
+<circle class="icon" cx="677" cy="41" r="15"/><line class="stick" x1="662" y1="58" x2="692" y2="58"/>
+<text class="lt" x="677" y="78" font-size="13" text-anchor="middle">Notification</text>
+<line class="ll" x1="677" y1="86" x2="677" y2="1428"/>
+<circle class="icon" cx="793" cy="41" r="15"/><line class="stick" x1="778" y1="58" x2="808" y2="58"/>
+<text class="lt" x="793" y="78" font-size="13" text-anchor="middle">WithdrawalRequest</text>
+<line class="ll" x1="793" y1="86" x2="793" y2="1428"/>
+<circle class="icon" cx="910" cy="42" r="15"/><path class="stick" d="M887,27 V57 M887,42 H895"/>
+<text class="lt" x="905" y="78" font-size="13" text-anchor="middle">UI_RutTien</text>
+<line class="ll" x1="905" y1="86" x2="905" y2="1428"/>
+<circle class="stick" cx="1006" cy="24" r="7"/><path class="stick" d="M1006,31 V48 M995,37 H1017 M1006,48 L997,62 M1006,48 L1015,62"/>
+<text class="lt" x="1006" y="78" font-size="13" text-anchor="middle">Quản trị viên</text>
+<line class="ll" x1="1006" y1="86" x2="1006" y2="1428"/>
+<rect class="frag" x="107" y="464" width="726" height="180"/>
+<path class="tag" d="M107,464 H157 V478 L150,485 H107 Z"/>
+<text x="129" y="480" font-size="13" text-anchor="middle">alt</text>
+<line class="sep" x1="107" y1="578" x2="833" y2="578"/>
+<rect class="frag" x="410" y="814" width="636" height="572"/>
+<path class="tag" d="M410,814 H460 V828 L453,835 H410 Z"/>
+<text x="432" y="830" font-size="13" text-anchor="middle">alt</text>
+<line class="sep" x1="410" y1="1180" x2="1046" y2="1180"/>
+<rect class="bar" x="53" y="107" width="10" height="521"/>
+<rect class="bar" x="154" y="107" width="10" height="179"/>
+<rect class="bar" x="255" y="135" width="10" height="151"/>
+<rect class="bar" x="457" y="163" width="10" height="39"/>
+<rect class="bar" x="356" y="219" width="10" height="39"/>
+<rect class="bar" x="154" y="303" width="10" height="325"/>
+<rect class="bar" x="567" y="331" width="10" height="297"/>
+<rect class="bar" x="457" y="397" width="10" height="39"/>
+<rect class="bar" x="788" y="515" width="10" height="19"/>
+<rect class="bar" x="1001" y="663" width="10" height="567"/>
+<rect class="bar" x="900" y="663" width="10" height="707"/>
+<rect class="bar" x="567" y="691" width="10" height="95"/>
+<rect class="bar" x="788" y="719" width="10" height="39"/>
+<rect class="bar" x="567" y="893" width="10" height="95"/>
+<rect class="bar" x="788" y="921" width="10" height="19"/>
+<rect class="bar" x="672" y="949" width="10" height="19"/>
+<rect class="bar" x="567" y="1033" width="10" height="123"/>
+<rect class="bar" x="788" y="1061" width="10" height="19"/>
+<rect class="bar" x="457" y="1089" width="10" height="19"/>
+<rect class="bar" x="672" y="1117" width="10" height="19"/>
+<rect class="bar" x="567" y="1247" width="10" height="123"/>
+<rect class="bar" x="788" y="1275" width="10" height="19"/>
+<rect class="bar" x="457" y="1303" width="10" height="19"/>
+<rect class="bar" x="672" y="1331" width="10" height="19"/>
+<line class="m" x1="63" y1="112" x2="154" y2="112"/>
+<polygon class="ah" points="154,112 145,108 145,116"/>
+<text class="ml" x="71" y="107" font-size="13" text-anchor="start">1: Mở trang Ví</text>
+<line class="m" x1="164" y1="140" x2="255" y2="140"/>
+<polygon class="ah" points="255,140 246,136 246,144"/>
+<text class="ml" x="172" y="135" font-size="13" text-anchor="start">1.1: Lấy ví của tôi</text>
+<line class="m" x1="265" y1="168" x2="457" y2="168"/>
+<polygon class="ah" points="457,168 448,164 448,172"/>
+<text class="ml" x="273" y="163" font-size="13" text-anchor="start">1.1.1: Lấy số dư, chờ quyết toán, công nợ</text>
+<line class="r" x1="457" y1="196" x2="265" y2="196"/>
+<path class="m" d="M274,192 L265,196 L274,200"/>
+<text class="ml" x="449" y="191" font-size="13" text-anchor="end">1.1.2: Trả về số dư</text>
+<line class="m" x1="265" y1="224" x2="356" y2="224"/>
+<polygon class="ah" points="356,224 347,220 347,228"/>
+<text class="ml" x="273" y="219" font-size="13" text-anchor="start">1.1.3: Lấy lịch sử quyết toán</text>
+<line class="r" x1="356" y1="252" x2="265" y2="252"/>
+<path class="m" d="M274,248 L265,252 L274,256"/>
+<text class="ml" x="348" y="247" font-size="13" text-anchor="end">1.1.4: Trả về các bản quyết toán</text>
+<line class="r" x1="255" y1="280" x2="164" y2="280"/>
+<path class="m" d="M173,276 L164,280 L173,284"/>
+<text class="ml" x="247" y="275" font-size="13" text-anchor="end">1.1.5: Hiển thị ví và lịch sử</text>
+<line class="m" x1="63" y1="308" x2="154" y2="308"/>
+<polygon class="ah" points="154,308 145,304 145,312"/>
+<text class="ml" x="71" y="303" font-size="13" text-anchor="start">2: Chọn Rút tiền, nhập số tiền, Gửi yêu cầu</text>
+<line class="m" x1="164" y1="336" x2="567" y2="336"/>
+<polygon class="ah" points="567,336 558,332 558,340"/>
+<text class="ml" x="172" y="331" font-size="13" text-anchor="start">2.1: Tạo yêu cầu rút tiền(số tiền)</text>
+<path class="m" d="M577,364 H603 V378 H580"/>
+<polygon class="ah" points="577,378 586,374 586,382"/>
+<text class="ml" x="609" y="375" font-size="13" text-anchor="start">2.1.1: Kiểm tra số tiền, tài khoản nhận, hạn đổi tài khoản</text>
+<line class="m" x1="567" y1="402" x2="467" y2="402"/>
+<polygon class="ah" points="467,402 476,398 476,406"/>
+<text class="ml" x="559" y="397" font-size="13" text-anchor="end">2.1.2: Kiểm tra công nợ, tạm giữ số tiền</text>
+<line class="r" x1="467" y1="430" x2="567" y2="430"/>
+<path class="m" d="M558,426 L567,430 L558,434"/>
+<text class="ml" x="475" y="425" font-size="13" text-anchor="start">2.1.3: Trả về kết quả tạm giữ</text>
+<line class="m" x1="577" y1="520" x2="788" y2="520"/>
+<polygon class="ah" points="788,520 779,516 779,524"/>
+<text class="ml" x="585" y="515" font-size="13" text-anchor="start">2.1.4: Tạo yêu cầu Chờ duyệt</text>
+<line class="r" x1="567" y1="548" x2="164" y2="548"/>
+<path class="m" d="M173,544 L164,548 L173,552"/>
+<text class="ml" x="559" y="543" font-size="13" text-anchor="end">2.1.5: Thông báo đã gửi, chờ duyệt</text>
+<line class="r" x1="567" y1="622" x2="164" y2="622"/>
+<path class="m" d="M173,618 L164,622 L173,626"/>
+<text class="ml" x="559" y="617" font-size="13" text-anchor="end">2.1.6: Thông báo lý do</text>
+<line class="m" x1="1001" y1="668" x2="910" y2="668"/>
+<polygon class="ah" points="910,668 919,664 919,672"/>
+<text class="ml" x="993" y="663" font-size="13" text-anchor="end">3: Mở trang Rút tiền, xem yêu cầu</text>
+<line class="m" x1="900" y1="696" x2="577" y2="696"/>
+<polygon class="ah" points="577,696 586,692 586,700"/>
+<text class="ml" x="892" y="691" font-size="13" text-anchor="end">3.1: Lấy danh sách yêu cầu</text>
+<line class="m" x1="577" y1="724" x2="788" y2="724"/>
+<polygon class="ah" points="788,724 779,720 779,728"/>
+<text class="ml" x="585" y="719" font-size="13" text-anchor="start">3.1.1: Lấy yêu cầu Chờ duyệt</text>
+<line class="r" x1="788" y1="752" x2="577" y2="752"/>
+<path class="m" d="M586,748 L577,752 L586,756"/>
+<text class="ml" x="780" y="747" font-size="13" text-anchor="end">3.1.2: Trả về danh sách</text>
+<line class="r" x1="577" y1="780" x2="900" y2="780"/>
+<path class="m" d="M891,776 L900,780 L891,784"/>
+<text class="ml" x="585" y="775" font-size="13" text-anchor="start">3.1.3: Hiển thị yêu cầu, tài khoản nhận</text>
+<line class="m" x1="1001" y1="870" x2="910" y2="870"/>
+<polygon class="ah" points="910,870 919,866 919,874"/>
+<text class="ml" x="993" y="865" font-size="13" text-anchor="end">4: Chọn Duyệt</text>
+<line class="m" x1="900" y1="898" x2="577" y2="898"/>
+<polygon class="ah" points="577,898 586,894 586,902"/>
+<text class="ml" x="892" y="893" font-size="13" text-anchor="end">4.1: Duyệt yêu cầu(id)</text>
+<line class="m" x1="577" y1="926" x2="788" y2="926"/>
+<polygon class="ah" points="788,926 779,922 779,930"/>
+<text class="ml" x="585" y="921" font-size="13" text-anchor="start">4.1.1: Chuyển sang Đã duyệt, ghi nhật ký</text>
+<line class="m" x1="577" y1="954" x2="672" y2="954"/>
+<polygon class="ah" points="672,954 663,950 663,958"/>
+<text class="ml" x="585" y="949" font-size="13" text-anchor="start">4.1.2: Báo đối tác đã duyệt</text>
+<line class="r" x1="577" y1="982" x2="900" y2="982"/>
+<path class="m" d="M891,978 L900,982 L891,986"/>
+<text class="ml" x="585" y="977" font-size="13" text-anchor="start">4.1.3: Trả về Đã duyệt</text>
+<line class="m" x1="1001" y1="1010" x2="910" y2="1010"/>
+<polygon class="ah" points="910,1010 919,1006 919,1014"/>
+<text class="ml" x="993" y="1005" font-size="13" text-anchor="end">5: Chuyển khoản, chọn Đã chuyển khoản, nhập mã giao dịch</text>
+<line class="m" x1="900" y1="1038" x2="577" y2="1038"/>
+<polygon class="ah" points="577,1038 586,1034 586,1042"/>
+<text class="ml" x="892" y="1033" font-size="13" text-anchor="end">5.1: Xác nhận đã chuyển khoản(id, mã giao dịch)</text>
+<line class="m" x1="577" y1="1066" x2="788" y2="1066"/>
+<polygon class="ah" points="788,1066 779,1062 779,1070"/>
+<text class="ml" x="585" y="1061" font-size="13" text-anchor="start">5.1.1: Chuyển sang Đã chuyển khoản, ghi nhật ký</text>
+<line class="m" x1="567" y1="1094" x2="467" y2="1094"/>
+<polygon class="ah" points="467,1094 476,1090 476,1098"/>
+<text class="ml" x="559" y="1089" font-size="13" text-anchor="end">5.1.2: Cộng vào tổng đã rút</text>
+<line class="m" x1="577" y1="1122" x2="672" y2="1122"/>
+<polygon class="ah" points="672,1122 663,1118 663,1126"/>
+<text class="ml" x="585" y="1117" font-size="13" text-anchor="start">5.1.3: Báo đối tác rút tiền thành công</text>
+<line class="r" x1="577" y1="1150" x2="900" y2="1150"/>
+<path class="m" d="M891,1146 L900,1150 L891,1154"/>
+<text class="ml" x="585" y="1145" font-size="13" text-anchor="start">5.1.4: Trả về Đã chuyển khoản</text>
+<line class="m" x1="1001" y1="1224" x2="910" y2="1224"/>
+<polygon class="ah" points="910,1224 919,1220 919,1228"/>
+<text class="ml" x="993" y="1219" font-size="13" text-anchor="end">6: Chọn Từ chối, nhập lý do</text>
+<line class="m" x1="900" y1="1252" x2="577" y2="1252"/>
+<polygon class="ah" points="577,1252 586,1248 586,1256"/>
+<text class="ml" x="892" y="1247" font-size="13" text-anchor="end">6.1: Từ chối yêu cầu(id, lý do)</text>
+<line class="m" x1="577" y1="1280" x2="788" y2="1280"/>
+<polygon class="ah" points="788,1280 779,1276 779,1284"/>
+<text class="ml" x="585" y="1275" font-size="13" text-anchor="start">6.1.1: Chuyển sang Từ chối, ghi nhật ký</text>
+<line class="m" x1="567" y1="1308" x2="467" y2="1308"/>
+<polygon class="ah" points="467,1308 476,1304 476,1312"/>
+<text class="ml" x="559" y="1303" font-size="13" text-anchor="end">6.1.2: Hoàn tiền vào số dư khả dụng</text>
+<line class="m" x1="577" y1="1336" x2="672" y2="1336"/>
+<polygon class="ah" points="672,1336 663,1332 663,1340"/>
+<text class="ml" x="585" y="1331" font-size="13" text-anchor="start">6.1.3: Báo đối tác kèm lý do</text>
+<line class="r" x1="577" y1="1364" x2="900" y2="1364"/>
+<path class="m" d="M891,1360 L900,1364 L891,1368"/>
+<text class="ml" x="585" y="1359" font-size="13" text-anchor="start">6.1.4: Trả về Từ chối</text>
+<text class="g" x="171" y="493" font-size="13" text-anchor="start">[hợp lệ, đủ số dư]</text>
+<text class="g" x="171" y="595" font-size="13" text-anchor="start">[không hợp lệ]</text>
+<text class="g" x="474" y="843" font-size="13" text-anchor="start">[duyệt]</text>
+<text class="g" x="474" y="1197" font-size="13" text-anchor="start">[từ chối]</text>
+</svg>

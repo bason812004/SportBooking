@@ -56,6 +56,7 @@ export const tournamentRepository = {
         limit 1
       ) ci on true
       where t.status in ('OPEN'::tournament_status, 'APPROVED'::tournament_status)
+        and t.end_date >= now()
       order by t.start_date asc
       limit 30
     `;
@@ -110,11 +111,21 @@ export const tournamentRepository = {
     return prisma.tournamentRegistration.findUnique({ where: { tournamentId_userId: { tournamentId, userId } } });
   },
 
+  /**
+   * Takes a place only while one is left and registration is open, in the statement that counts it, so two people
+   * cannot both get the last place. Null when there is none.
+   */
   register(input: { tournamentId: string; userId: string; teamName?: string; contactPhone: string; note?: string }) {
     return prisma.$transaction(async (tx) => {
-      const registration = await tx.tournamentRegistration.create({ data: input });
-      await tx.tournament.update({ where: { id: input.tournamentId }, data: { currentParticipants: { increment: 1 } } });
-      return registration;
+      const taken = await tx.$executeRaw`
+        update tournaments set current_participants = current_participants + 1
+        where id = ${input.tournamentId}
+          and current_participants < max_participants
+          and status in ('OPEN'::tournament_status, 'APPROVED'::tournament_status)
+          and registration_deadline >= now()
+      `;
+      if (!taken) return null;
+      return tx.tournamentRegistration.create({ data: input });
     });
   },
 
@@ -134,6 +145,7 @@ export const tournamentRepository = {
     return prisma.tournament.findFirst({ where: { id, partnerId } });
   },
 
+  /** Always created for the admin to review (PENDING). */
   createPartner(partnerId: string, slug: string, input: any) {
     return prisma.tournament.create({
       data: {
@@ -150,18 +162,18 @@ export const tournamentRepository = {
         maxParticipants: input.maxParticipants,
         entryFee: input.entryFee,
         prizeDescription: input.prizeDescription,
-        status: input.status
+        status: "PENDING"
       }
     });
   },
 
-  updatePartner(id: string, slug: string | undefined, input: any) {
+  /** The content the partner wrote; the link (slug) never changes, and the status only when `status` is given. */
+  updatePartner(id: string, input: any, status?: "PENDING") {
     return prisma.tournament.update({
       where: { id },
       data: {
         courtId: input.courtId,
         title: input.title,
-        slug,
         description: input.description,
         sportType: input.sportType,
         coverImageUrl: input.coverImageUrl,
@@ -171,13 +183,29 @@ export const tournamentRepository = {
         maxParticipants: input.maxParticipants,
         entryFee: input.entryFee,
         prizeDescription: input.prizeDescription,
-        status: input.status
+        status
       }
     });
   },
 
-  deletePartner(id: string) {
-    return prisma.tournament.update({ where: { id }, data: { status: "CANCELLED" } });
+  /**
+   * Cancels the tournament (it stays on record) and the registrations still standing; returns who had registered, to
+   * be told. Null when it was cancelled or completed meanwhile.
+   */
+  cancelPartner(id: string) {
+    return prisma.$transaction(async (tx) => {
+      const { count } = await tx.tournament.updateMany({
+        where: { id, status: { notIn: ["CANCELLED", "COMPLETED"] } },
+        data: { status: "CANCELLED" }
+      });
+      if (!count) return null;
+      return tx.$queryRaw<Array<{ userId: string }>>`
+        update tournament_registrations set status = 'CANCELLED'::tournament_registration_status, updated_at = now()
+        where tournament_id = ${id}
+          and status in ('PENDING'::tournament_registration_status, 'APPROVED'::tournament_registration_status)
+        returning user_id as "userId"
+      `;
+    });
   },
 
   registrations(tournamentId: string, partnerId: string) {
@@ -188,11 +216,35 @@ export const tournamentRepository = {
     });
   },
 
-  updateRegistration(id: string, status: "APPROVED" | "REJECTED") {
-    return prisma.tournamentRegistration.update({ where: { id }, data: { status } });
-  },
-
-  registrationByPartner(id: string, partnerId: string) {
-    return prisma.tournamentRegistration.findFirst({ where: { id, tournament: { partnerId } } });
+  /**
+   * The organiser's decision on a registration of one of their tournaments, with the place count kept true: refusing
+   * frees the place, accepting someone refused before takes one back only while one is left. Null when the
+   * registration is not theirs; `taken: false` when the tournament is full.
+   */
+  decideRegistration(id: string, partnerId: string, status: "APPROVED" | "REJECTED") {
+    return prisma.$transaction(async (tx) => {
+      const [row] = await tx.$queryRaw<Array<{ id: string; status: string; tournamentId: string; userId: string; title: string }>>`
+        select r.id, r.status::text as status, r.tournament_id as "tournamentId", r.user_id as "userId", t.title
+        from tournament_registrations r
+        join tournaments t on t.id = r.tournament_id
+        where r.id = ${id} and t.partner_id = ${partnerId}
+        for update of r, t
+      `;
+      if (!row) return null;
+      if (row.status === status || row.status === "CANCELLED") return { ...row, changed: false, taken: true };
+      if (status === "REJECTED") {
+        await tx.$executeRaw`
+          update tournaments set current_participants = greatest(current_participants - 1, 0) where id = ${row.tournamentId}
+        `;
+      } else if (row.status === "REJECTED") {
+        const taken = await tx.$executeRaw`
+          update tournaments set current_participants = current_participants + 1
+          where id = ${row.tournamentId} and current_participants < max_participants
+        `;
+        if (!taken) return { ...row, changed: false, taken: false };
+      }
+      await tx.tournamentRegistration.update({ where: { id }, data: { status } });
+      return { ...row, status, changed: true, taken: true };
+    });
   }
 };

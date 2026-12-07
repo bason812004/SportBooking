@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { Check, ExternalLink } from "lucide-react";
+import { Check, ExternalLink, MessagesSquare } from "lucide-react";
 import { formatDateTime } from "../../../lib/format";
 import type { NotificationItem } from "../api/notificationApi";
 import { formatRelativeNotificationTime, getNotificationVisual } from "../notificationVisuals";
@@ -9,6 +9,8 @@ export type NotificationItemCardProps = {
   variant?: "compact" | "full";
   focused?: boolean;
   hasTargetRoute?: boolean;
+  targetLabel?: string;
+  targetIcon?: "external" | "messages";
   onSelect?: (item: NotificationItem) => void;
   onMarkRead?: (id: string) => void;
   onOpenTarget?: (item: NotificationItem) => void;
@@ -23,6 +25,8 @@ export const NotificationItemCard = memo(function NotificationItemCard({
   variant = "compact",
   focused = false,
   hasTargetRoute = false,
+  targetLabel = "Mở chi tiết",
+  targetIcon = "external",
   onSelect,
   onMarkRead,
   onOpenTarget
@@ -203,8 +207,12 @@ export const NotificationItemCard = memo(function NotificationItemCard({
                   onClick={() => onOpenTarget(item)}
                   className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  Mở chi tiết
+                  {targetIcon === "messages" ? (
+                    <MessagesSquare className="h-3.5 w-3.5" />
+                  ) : (
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  )}
+                  {targetLabel}
                 </button>
               )}
             </div>
