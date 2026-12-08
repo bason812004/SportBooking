@@ -33,6 +33,7 @@ import { assertNothingOwed } from "../checkout/checkout.balance.js";
 import { sortGroupKeysByBillTotal } from "../checkout/checkout.calculations.js";
 import { enqueueAdminEvent } from "../notifications/notificationOutbox.repository.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { invalidateCourtsCache } from "../courts/court.service.js";
 import { blogService } from "../blogs/blog.service.js";
 import { replyRemovals, reviewRepository } from "../reviews/review.repository.js";
 import { bookingOverdueService } from "../booking-overdue/bookingOverdue.service.js";
@@ -342,7 +343,19 @@ export const partnerService = {
     if (outsideHours.length) {
       await notifyCourtChange(outsideHours, { id: courtId, name: updated?.name ?? existing.name }, `đổi giờ hoạt động thành ${openingTime}-${closingTime}, đơn của bạn nằm ngoài giờ mới`);
     }
+    invalidateCourtsCache(courtId);
     return { ...updated, reviewRequired: reviewNeeded, notifiedBookings: outsideHours.length };
+  },
+
+  /** Updates only the court's deposit percentage; takes effect immediately without admin re-approval. */
+  async updateCourtDeposit(userId: string, courtId: string, depositPercent: number | null) {
+    const profile = await getProfile(userId);
+    const existing = await partnerRepository.courtByPartner(courtId, profile.id);
+    if (!existing) throw new NotFoundError("Không tìm thấy sân của bạn");
+    const normalized = depositPercent && depositPercent > 0 ? Number(depositPercent) : null;
+    await partnerRepository.updateCourtDeposit(courtId, normalized);
+    invalidateCourtsCache(courtId);
+    return { courtId, depositPercent: normalized ?? 0 };
   },
 
   /**

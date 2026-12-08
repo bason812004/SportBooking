@@ -74,7 +74,7 @@ export function PartnerCourtFormPage() {
   // New opening hours wait here while the partner looks at the bookings outside them.
   const [hoursCheck, setHoursCheck] = useState<{ values: FormValues; bookings?: AffectedBooking[] } | null>(null);
   const form = useForm<FormValues>({
-    defaultValues: { openingTime: "06:00", closingTime: "22:00", city: "", categoryId: "", sports: [newSport()] }
+    defaultValues: { openingTime: "06:00", closingTime: "22:00", city: "", categoryId: "", depositPercent: 0, sports: [newSport()] }
   });
   const { errors } = form.formState;
   const court = useQuery({
@@ -94,7 +94,7 @@ export function PartnerCourtFormPage() {
       city: court.data.city,
       openingTime: timeValue(court.data.openingTime),
       closingTime: timeValue(court.data.closingTime),
-      depositPercent: court.data.depositPercent ?? null
+      depositPercent: court.data.depositPercent ?? 0
     });
   }, [court.data, form]);
 
@@ -107,7 +107,7 @@ export function PartnerCourtFormPage() {
     return [...options, { value: savedCity, label: `${savedCity} (tên cũ — nên chọn lại)` }];
   }, [savedCity]);
 
-  const [address, ward, city, images, sports] = form.watch(["address", "ward", "city", "images", "sports"]);
+  const [address, ward, city, images, sports, depositPercentValue] = form.watch(["address", "ward", "city", "images", "sports", "depositPercent"]);
   const cityLabel = VIETNAM_PROVINCES.find((province) => province.value === city)?.label ?? city;
   const addressPreview = courtAddress({ address, ward, city: cityLabel });
   const previews = useMemo(() => Array.from(images ?? []).map((file) => ({ name: file.name, url: URL.createObjectURL(file) })), [images]);
@@ -334,22 +334,51 @@ export function PartnerCourtFormPage() {
                 })}
                 error={errors.closingTime?.message}
               />
-              <Input
-                label="% cọc giữ sân (dưới 50%)"
-                type="number"
-                min={0}
-                max={49.99}
-                step={0.01}
-                placeholder="Bỏ trống nếu không cần cọc"
-                {...form.register("depositPercent", {
-                  setValueAs: (value) => (value === "" || value == null ? null : Number(value)),
-                  min: { value: 0, message: "Cọc không được âm" },
-                  max: { value: 49.99, message: "Cọc phải dưới 50%" }
-                })}
-                error={errors.depositPercent?.message}
-              />
+              <div className="space-y-2">
+                <Input
+                  label="% cọc giữ sân (0 – 49.99%)"
+                  type="number"
+                  min={0}
+                  max={49.99}
+                  step={0.01}
+                  placeholder="0 = Không cần cọc"
+                  {...form.register("depositPercent", {
+                    setValueAs: (value) => (value === "" || value == null ? 0 : Number(value)),
+                    min: { value: 0, message: "Cọc không được âm" },
+                    max: { value: 49.99, message: "Cọc phải dưới 50%" }
+                  })}
+                  error={errors.depositPercent?.message}
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { value: 0, label: "0% (Không cọc)" },
+                    { value: 20, label: "20%" },
+                    { value: 30, label: "30%" },
+                    { value: 40, label: "40%" },
+                    { value: 49, label: "49%" }
+                  ].map((preset) => {
+                    const active = Number(depositPercentValue ?? 0) === preset.value;
+                    return (
+                      <button
+                        key={preset.value}
+                        type="button"
+                        onClick={() => form.setValue("depositPercent", preset.value, { shouldValidate: true, shouldDirty: true })}
+                        className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
+                          active
+                            ? preset.value === 0
+                              ? "border-slate-700 bg-slate-800 text-white"
+                              : "border-emerald-600 bg-emerald-600 text-white"
+                            : "border-slate-200 bg-slate-50 text-slate-700 hover:border-emerald-300 hover:bg-emerald-50"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <div className="self-end rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm text-emerald-800">
-                Nhập từ 1 đến dưới 50% nếu sân cần cọc. Bỏ trống hoặc nhập 0 thì khách được chọn thanh toán tại sân.
+                Nhập từ <strong>1% đến dưới 50%</strong> nếu muốn khách cọc giữ sân qua QR. Để <strong>0</strong> nếu không muốn yêu cầu cọc (khách có thể thanh toán tại sân).
               </div>
             </Section>
 

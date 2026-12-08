@@ -1,4 +1,5 @@
-import { AppError, ForbiddenError } from "../../shared/errors/AppError.js";
+import { AppError, ForbiddenError, ValidationError } from "../../shared/errors/AppError.js";
+import { canCreateBookingCheckout } from "../bookings/booking.calculations.js";
 import { bookingService } from "../bookings/booking.service.js";
 import { courtService } from "../courts/court.service.js";
 import { chatbotRepository } from "./chatbot.repository.js";
@@ -97,7 +98,9 @@ const getCourtDetailTool: ToolDefinition = {
       openingTime: court.openingTime,
       closingTime: court.closingTime,
       minPrice: court.minPrice,
-      averageRating: court.averageRating
+      averageRating: court.averageRating,
+      depositPercent: court.depositPercent ?? 0,
+      requiresDeposit: Boolean(court.depositPercent && court.depositPercent > 0)
     };
   }
 };
@@ -179,9 +182,22 @@ const proposeBookingTool: ToolDefinition = {
     const quote = await bookingService.quote(ctx.userId, quoteInput as any);
     const court = await courtService.detail(input.courtId);
 
-    const paymentType = (input.paymentType ?? "PAY_AT_COURT") as "DEPOSIT" | "FULL_PAYMENT" | "PAY_AT_COURT";
+    const requestedPaymentType = (input.paymentType ?? (quote.depositPercent > 0 ? "DEPOSIT" : "PAY_AT_COURT")) as
+      | "DEPOSIT"
+      | "FULL_PAYMENT"
+      | "PAY_AT_COURT";
+
+    if (!canCreateBookingCheckout({ totalAmount: quote.totalAmount, paymentType: requestedPaymentType, depositPercent: quote.depositPercent })) {
+      throw new ValidationError(
+        quote.depositPercent > 0
+          ? `Sân này yêu cầu đặt cọc ${quote.depositPercent}%. Vui lòng chọn DEPOSIT (đặt cọc) hoặc FULL_PAYMENT (trả đủ tiền sân), không hỗ trợ thanh toán tại sân.`
+          : "Sân này không áp dụng đặt cọc. Vui lòng chọn PAY_AT_COURT (thanh toán tại sân) hoặc FULL_PAYMENT (trả đủ tiền sân)."
+      );
+    }
+
+    const paymentType = requestedPaymentType;
     const paymentAmount =
-      paymentType === "FULL_PAYMENT" ? quote.totalAmount : paymentType === "DEPOSIT" ? quote.minimumDepositAmount : 0;
+      paymentType === "FULL_PAYMENT" ? quote.depositBase : paymentType === "DEPOSIT" ? quote.minimumDepositAmount : 0;
 
     const expiresAt = new Date(Date.now() + PENDING_BOOKING_TTL_MS);
     const checkoutPayload = { ...quoteInput, paymentType };

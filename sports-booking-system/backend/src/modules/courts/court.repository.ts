@@ -29,6 +29,7 @@ const courtListSelect = {
   longitude: true,
   openingTime: true,
   closingTime: true,
+  deposit_percent: true,
   featured: true,
   verified: true,
   approvalStatus: true,

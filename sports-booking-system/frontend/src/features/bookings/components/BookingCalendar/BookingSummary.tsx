@@ -326,7 +326,7 @@ export function BookingSummary(props: BookingSummaryStandaloneProps) {
   const paymentAmount = recurring
     ? paymentType === "DEPOSIT" ? seriesQuote?.minimumDepositAmount ?? 0 : seriesQuote?.depositBase ?? 0
     : paymentType === "DEPOSIT"
-      ? minimumDepositAmount ?? Math.round((Math.max(0, courtSubtotal - discount) * depositPercent) / 100)
+      ? minimumDepositAmount ?? Math.ceil((Math.max(0, courtSubtotal - discount) * depositPercent) / 100)
       : paymentType === "FULL_PAYMENT"
         ? Math.max(0, courtSubtotal - discount)
         : 0;

@@ -82,6 +82,12 @@ export const courtRegistrationSchema = z.object({
 
 export type CourtRegistrationInput = z.infer<typeof courtRegistrationSchema>["body"];
 
+export const courtDepositSchema = z.object({
+  body: z.object({
+    depositPercent: z.coerce.number().min(0, "Cọc không được âm").max(49.99, "Cọc phải dưới 50%").nullable()
+  })
+});
+
 // Saved on its own endpoint: unlike courtWriteSchema it must not send the court back to admin approval.
 export const timeChargePolicySchema = z.object({
   body: z

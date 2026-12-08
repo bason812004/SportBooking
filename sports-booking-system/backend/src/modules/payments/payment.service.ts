@@ -99,6 +99,24 @@ export async function notifyRefundsOwed(result: NonNullable<Awaited<ReturnType<t
   if ("wrongAmountRefund" in result && result.wrongAmountRefund) await notifyWrongAmountRefund(result, result.wrongAmountRefund);
 }
 
+function serializePaymentDetail<
+  T extends { booking?: { court?: { deposit_percent?: unknown } & Record<string, unknown> } & Record<string, unknown> }
+>(payment: T) {
+  if (!payment.booking?.court) return payment;
+  const rawDeposit = payment.booking.court.deposit_percent;
+  const depositPercent = rawDeposit != null && Number(rawDeposit) > 0 ? Number(rawDeposit) : null;
+  return {
+    ...payment,
+    booking: {
+      ...payment.booking,
+      court: {
+        ...payment.booking.court,
+        depositPercent
+      }
+    }
+  };
+}
+
 export const paymentService = {
   async detail(userId: string, paymentId: string) {
     const payment = await paymentRepository.findForUser(paymentId, userId);
@@ -107,9 +125,9 @@ export const paymentService = {
       await expireQrPayment(payment.id, payment.booking.courtId);
       const expiredPayment = await paymentRepository.findForUser(paymentId, userId);
       if (!expiredPayment) throw new NotFoundError("Khong tim thay thanh toan");
-      return expiredPayment;
+      return serializePaymentDetail(expiredPayment);
     }
-    return payment;
+    return serializePaymentDetail(payment);
   },
 
   async status(userId: string, paymentId: string) {

@@ -24,6 +24,7 @@ import { PriceScheduleGrid, type PriceRule, type PriceScheduleRow } from "../../
 import { PricePopover } from "../../components/partner/PricePopover";
 import { partnerApi, type PartnerSurfaceSlot } from "../../features/partner/api/partnerApi";
 import { CourtTimeChargePolicyCard } from "../../features/partner/components/CourtTimeChargePolicyCard";
+import { CourtDepositPolicyCard } from "../../features/partner/components/CourtDepositPolicyCard";
 import { localDateKey, timeText } from "../../lib/format";
 
 type PriceForm = { dayType: string; startTime: string; endTime: string; price: number; note?: string };
@@ -500,6 +501,7 @@ export function PartnerCourtResourcesPage({ mode }: { mode: "prices" | "images" 
             </div>
           )}
 
+          <CourtDepositPolicyCard courtId={id} depositPercent={data.depositPercent} />
           <CourtTimeChargePolicyCard courtId={id} />
         </>
       )}

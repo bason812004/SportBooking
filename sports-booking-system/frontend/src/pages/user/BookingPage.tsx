@@ -306,16 +306,24 @@ export function BookingPage() {
     return (last - first) / 86_400_000 > 6 ? t("recurring.needOneWeek") : null;
   }, [days, t]);
   const repeating = repeatWeeks !== null && !repeatDisabledReason;
-  const requiresDeposit = Boolean(court.data?.depositPercent && court.data.depositPercent > 0);
+  const rawDepositPercent = court.data?.depositPercent ?? (court.data as { deposit_percent?: number | string | null } | undefined)?.deposit_percent;
+  const depositPercent = rawDepositPercent != null && Number(rawDepositPercent) > 0 ? Number(rawDepositPercent) : 0;
+  const requiresDeposit = depositPercent > 0;
 
   useEffect(() => {
     if (repeatWeeks !== null && repeatDisabledReason) setRepeatWeeks(null);
   }, [repeatWeeks, repeatDisabledReason, setRepeatWeeks]);
 
-  // A weekly series is paid upfront by QR: paying at the court is not offered.
+  // Keep paymentType valid for the current court's deposit policy and weekly repeat mode.
   useEffect(() => {
-    if (repeating && paymentType === "PAY_AT_COURT") setPaymentType(requiresDeposit ? "DEPOSIT" : "FULL_PAYMENT");
-  }, [repeating, paymentType, requiresDeposit, setPaymentType]);
+    if (!court.isSuccess) return;
+    if (requiresDeposit) {
+      if (paymentType === "PAY_AT_COURT") setPaymentType("DEPOSIT");
+    } else {
+      if (paymentType === "DEPOSIT") setPaymentType(repeating ? "FULL_PAYMENT" : "PAY_AT_COURT");
+      else if (repeating && paymentType === "PAY_AT_COURT") setPaymentType("FULL_PAYMENT");
+    }
+  }, [court.isSuccess, repeating, paymentType, requiresDeposit, setPaymentType]);
 
   const seriesQuoteKey = ["booking-quote", courtId, days, servicesPayload, appliedVoucher?.code ?? null, repeatWeeks, skipDates] as const;
   const seriesQuote = useQuery({
@@ -471,7 +479,7 @@ export function BookingPage() {
       paymentType={paymentType}
       onChangePaymentType={setPaymentType}
       requiresDeposit={requiresDeposit}
-      depositPercent={c.depositPercent ?? 0}
+      depositPercent={depositPercent}
       agreedToPolicies={agreedToPolicies}
       onToggleAgreed={setAgreedToPolicies}
       onCheckout={() => checkout.mutate()}

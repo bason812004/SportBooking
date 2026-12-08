@@ -29,6 +29,7 @@ function summarizeCourt<
   T extends {
     latitude?: unknown;
     longitude?: unknown;
+    deposit_percent?: unknown;
     reviews?: { rating: number }[];
     prices: { price: unknown }[];
     surfaces?: unknown[];
@@ -58,7 +59,9 @@ function summarizeCourt<
       ? calculateDistanceKm(userLocation, { latitude: Number(court.latitude), longitude: Number(court.longitude) })
       : null;
   const surfaceCount = _count?.surfaces ?? court.surfaces?.length ?? 0;
-  return { ...rest, averageRating: Number(averageRating.toFixed(1)), reviewCount, minPrice, distanceKm, surfaceCount };
+  const rawDeposit = court.deposit_percent == null ? null : Number(court.deposit_percent);
+  const depositPercent = rawDeposit !== null && Number.isFinite(rawDeposit) && rawDeposit > 0 ? rawDeposit : null;
+  return { ...rest, depositPercent, averageRating: Number(averageRating.toFixed(1)), reviewCount, minPrice, distanceKm, surfaceCount };
 }
 
 function buildListCacheKey(query: CourtListQuery) {

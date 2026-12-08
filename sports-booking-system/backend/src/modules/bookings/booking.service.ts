@@ -446,7 +446,7 @@ export const bookingService = {
         subtotal: quoteData.subtotal,
         voucherDiscountAmount: quoteData.voucherDiscountAmount,
         totalAmount: quoteData.totalAmount,
-        depositAmount: minimumDepositAmount,
+        depositAmount: 0,
         paymentType: onlinePaymentType,
         paymentAmount,
         voucherId: quoteData.voucherId ?? undefined,

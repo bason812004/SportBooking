@@ -7,6 +7,7 @@ import { validate } from "../../middlewares/validate.middleware.js";
 import {
   courtRegistrationSchema,
   courtWriteSchema,
+  courtDepositSchema,
   courtStatusSchema,
   affectedBookingsQuerySchema,
   bookingRejectSchema,
@@ -56,6 +57,7 @@ partnerRoutes.post("/courts/register", validate(courtRegistrationSchema), partne
 partnerRoutes.get("/courts/:id", partnerController.courtDetail);
 partnerRoutes.get("/courts/:id/time-charge-policy", partnerController.timeChargePolicy);
 partnerRoutes.put("/courts/:id/time-charge-policy", validate(timeChargePolicySchema), partnerController.updateTimeChargePolicy);
+partnerRoutes.put("/courts/:id/deposit", validate(courtDepositSchema), partnerController.updateCourtDeposit);
 partnerRoutes.get("/courts/:id/surfaces", partnerController.courtSurfaces);
 partnerRoutes.post("/courts/:id/surfaces", validate(courtSurfaceCreateSchema), partnerController.createCourtSurface);
 partnerRoutes.delete("/courts/:id/surfaces/:surfaceId", validate(courtSurfaceParamsSchema), partnerController.deleteCourtSurface);

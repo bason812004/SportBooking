@@ -55,6 +55,18 @@ export function PaymentPage() {
   if (!payment.data) return <ErrorState message="Không tìm thấy thanh toán." />;
 
   const amount = Number(payment.data.amount);
+  const rawCourtDeposit =
+    payment.data.booking.court.depositPercent ??
+    (payment.data.booking.court as { deposit_percent?: number | string | null }).deposit_percent;
+  const courtDepositPercent = rawCourtDeposit != null && Number(rawCourtDeposit) > 0 ? Number(rawCourtDeposit) : null;
+  const paymentTypeLabel =
+    payment.data.paymentType === "DEPOSIT"
+      ? courtDepositPercent
+        ? `Đặt cọc ${courtDepositPercent}%`
+        : "Đặt cọc giữ sân"
+      : payment.data.paymentType === "REMAINING_PAYMENT"
+        ? "Thanh toán phần còn lại"
+        : "Thanh toán toàn bộ";
 
   return (
     <div className="mx-auto grid max-w-5xl gap-6 px-4 py-8 md:grid-cols-[1fr_360px]">
@@ -140,7 +152,7 @@ export function PaymentPage() {
             <Row label="Ngày đặt" value={String(payment.data.booking.bookingDate).slice(0, 10)} />
           )}
           <Row label="Trạng thái" value={currentStatus ?? "PENDING"} />
-          <Row label="Hình thức" value={payment.data.paymentType === "DEPOSIT" ? "Cọc 50%" : "Thanh toán toàn bộ"} />
+          <Row label="Hình thức" value={paymentTypeLabel} />
           <div className="border-t border-slate-100 my-2 pt-2">
             <p className="text-xs font-semibold text-slate-400 mb-2">Khung giờ đã đặt:</p>
             {(payment.data.booking.bookingSlots ?? []).map((slot) => (

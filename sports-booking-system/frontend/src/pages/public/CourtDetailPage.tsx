@@ -179,6 +179,12 @@ export function CourtDetailPage() {
       reviewCount: data?.reviewCount ?? data?.reviews?.length ?? 0,
       bookingCount: data?.reviewCount ?? data?.reviews?.length ?? 0,
       surfaceCount: data?.surfaces?.length ?? data?.courtCount ?? 1,
+      depositPercent:
+        data?.depositPercent != null
+          ? Number(data.depositPercent)
+          : (data as { deposit_percent?: number | string | null } | undefined)?.deposit_percent != null
+            ? Number((data as { deposit_percent?: number | string | null }).deposit_percent)
+            : 0,
       images,
       fallbackImages
     };
@@ -210,6 +216,7 @@ export function CourtDetailPage() {
           reviewCount={view.reviewCount}
           bookingCount={view.bookingCount}
           distance={distanceText}
+          depositPercent={view.depositPercent}
           actions={<ReportCourtButton courtId={view.id} />}
         />
 
@@ -357,7 +364,7 @@ export function CourtDetailPage() {
               <PartnerSection partner={court.data?.partner} />
             </section>
             <section id="chinh-sach" className="scroll-mt-28">
-              <PolicySection />
+              <PolicySection depositPercent={view.depositPercent} />
             </section>
             <section id="danh-gia" className="scroll-mt-28">
               <div className="space-y-6">

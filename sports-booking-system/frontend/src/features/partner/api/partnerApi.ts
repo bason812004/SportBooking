@@ -247,6 +247,13 @@ export const partnerApi = {
     const { data } = await api.put<ApiResponse<CourtTimeChargePolicy>>(`/partner/courts/${courtId}/time-charge-policy`, payload);
     return data.data;
   },
+  /** Updates only the court's deposit % (0 or null = no deposit required); takes effect immediately without admin approval. */
+  async updateCourtDeposit(courtId: string, depositPercent: number | null) {
+    const { data } = await api.put<ApiResponse<{ courtId: string; depositPercent: number }>>(`/partner/courts/${courtId}/deposit`, {
+      depositPercent
+    });
+    return data.data;
+  },
   async addCourtImage(courtId: string, image: File, sortOrder = 0, replaceImageId?: string) {
     const formData = new FormData();
     formData.append("image", image);

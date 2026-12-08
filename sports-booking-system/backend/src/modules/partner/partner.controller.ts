@@ -15,6 +15,9 @@ export const partnerController = {
   updateTimeChargePolicy: asyncHandler(async (req, res) =>
     sendSuccess(res, await partnerService.updateTimeChargePolicy(req.user!.id, req.params.id, req.body), 200, "Đã lưu chính sách giờ phát sinh")
   ),
+  updateCourtDeposit: asyncHandler(async (req, res) =>
+    sendSuccess(res, await partnerService.updateCourtDeposit(req.user!.id, req.params.id, req.body.depositPercent), 200, "Đã cập nhật chính sách cọc sân")
+  ),
   updateCourt: asyncHandler(async (req, res) => sendSuccess(res, await partnerService.updateCourt(req.user!.id, req.params.id, req.body))),
   deactivateCourt: asyncHandler(async (req, res) => sendSuccess(res, await partnerService.deactivateCourt(req.user!.id, req.params.id))),
   updateCourtStatus: asyncHandler(async (req, res) => sendSuccess(res, await partnerService.updateCourtStatus(req.user!.id, req.params.id, req.body.activeStatus))),

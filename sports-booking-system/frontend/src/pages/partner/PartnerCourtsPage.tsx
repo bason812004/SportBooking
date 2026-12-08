@@ -3,9 +3,10 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { BadgeCheck, Boxes, CalendarOff, Clock, Image, Layers, Lock, MapPin, Plus, Star, Unlock, Wrench } from "lucide-react";
+import { BadgeCheck, Boxes, CalendarOff, Clock, Coins, Image, Layers, Lock, MapPin, Plus, Star, Unlock, Wrench } from "lucide-react";
 import { partnerApi } from "../../features/partner/api/partnerApi";
 import { AffectedBookingsModal } from "../../features/partner/components/AffectedBookingsModal";
+import { CourtDepositModal } from "../../features/partner/components/CourtDepositPolicyCard";
 import { LoadingState, ErrorState, EmptyState } from "../../components/common/States";
 import { PageHero } from "../../components/common/PageHero";
 import { StatCard } from "../../components/common/StatCard";
@@ -41,6 +42,7 @@ export function PartnerCourtsPage() {
   const { t } = useLanguage();
   const queryClient = useQueryClient();
   const [deactivateTarget, setDeactivateTarget] = useState<Court | null>(null);
+  const [depositTarget, setDepositTarget] = useState<Court | null>(null);
   const courts = useQuery({ queryKey: ["partner-courts"], queryFn: partnerApi.courts });
   const profile = useQuery({ queryKey: ["partner-profile"], queryFn: partnerApi.profile });
   // Who a pause would touch, shown before the partner confirms it.
@@ -149,6 +151,20 @@ export function PartnerCourtsPage() {
                     <span className="font-medium text-amber-700">Chưa có bảng giá</span>
                   )}
                 </div>
+
+                <div className="mt-2.5 flex items-center gap-2">
+                  {court.depositPercent && court.depositPercent > 0 ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800 border border-amber-200/80">
+                      <Coins className="h-3.5 w-3.5" />
+                      Cọc {court.depositPercent}%
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                      <Coins className="h-3.5 w-3.5" />
+                      Không cọc (0%)
+                    </span>
+                  )}
+                </div>
               </div>
             </Link>
 
@@ -157,6 +173,10 @@ export function PartnerCourtsPage() {
             <div className="mt-auto space-y-3 p-4 pt-3">
               <div className="grid grid-cols-2 gap-2">
                 <Link className="col-span-2" to={`/partner/courts/${court.id}/surfaces`}><Button className="w-full" variant="secondary"><Boxes className="h-4 w-4" />{tp("surfaces.title")}</Button></Link>
+                <Button className="col-span-2" variant="secondary" onClick={() => setDepositTarget(court)}>
+                  <Coins className="h-4 w-4 text-amber-600" />
+                  {court.depositPercent && court.depositPercent > 0 ? `Chỉnh cọc (${court.depositPercent}%)` : "Cài đặt cọc (0%)"}
+                </Button>
                 <Link to={`/partner/courts/${court.id}/edit`}><Button className="w-full" variant="secondary">Sửa</Button></Link>
                 <Link to={`/partner/courts/${court.id}/prices`}><Button className="w-full" variant="secondary"><Wrench className="h-4 w-4" />Giá & dịch vụ</Button></Link>
                 <Link to={`/partner/courts/${court.id}/images`}><Button className="w-full" variant="secondary"><Image className="h-4 w-4" />Ảnh</Button></Link>
@@ -197,6 +217,8 @@ export function PartnerCourtsPage() {
         onClose={() => setDeactivateTarget(null)}
         onConfirm={() => deactivateTarget && toggleStatus.mutate({ id: deactivateTarget.id, activeStatus: "INACTIVE" })}
       />
+
+      <CourtDepositModal court={depositTarget} onClose={() => setDepositTarget(null)} />
     </div>
   );
 }
