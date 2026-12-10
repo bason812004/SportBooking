@@ -68,7 +68,7 @@ export function LoginPage({ mode = "user" }: { mode?: "user" | "partner" }) {
           <div><h1 className="text-2xl font-black text-slate-900">{isPartner ? "Đăng nhập đối tác" : t("auth.login")}</h1><p className="text-sm text-slate-500">Nhập thông tin tài khoản của bạn</p></div>
         </div>
         {searchParams.get("registered") === "1" && (
-          <div className="mt-5 flex gap-3 rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-800"><CheckCircle2 className="h-5 w-5 shrink-0" /><span>Đăng ký thành công. Email của bạn đã được điền sẵn, hãy nhập mật khẩu để đăng nhập.</span></div>
+          <div className="mt-5 flex gap-3 rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-800"><CheckCircle2 className="h-5 w-5 shrink-0" /><span>Đăng ký thành công. Email của bạn đã được điền sẵn, hãy nhập mật khẩu để đăng nhập.{isPartner && " Sau đó hãy đăng ký cụm sân đầu tiên: admin duyệt hồ sơ đối tác khi đã có cụm sân."}</span></div>
         )}
         <form className="mt-6 space-y-4" onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
           <Input label={t("fields.email")} type="email" autoComplete="email" {...form.register("email")} error={form.formState.errors.email?.message ? t(form.formState.errors.email.message) : undefined} />

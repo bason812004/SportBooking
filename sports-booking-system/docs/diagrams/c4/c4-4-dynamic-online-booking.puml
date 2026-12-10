@@ -1,0 +1,44 @@
+@startuml c4-4-dynamic-online-booking
+' C4 dynamic diagram - online booking paid by QR through payOS, AS-IS (December 2026).
+' Evidence: bookings/booking.service.ts checkout(), booking.repository.ts createCheckout() (SERIALIZABLE),
+' payments/providers/qrPayment.provider.ts, payment.service.ts webhook(), payment.repository.ts applyWebhook(),
+' payment.poller.ts, settlements/settlement.service.ts createFromPaidBooking(), realtime/courtAvailability.ts.
+' Rendered: c4-4-dynamic-online-booking.svg / .png
+!pragma layout smetana
+!include <C4/C4_Dynamic>
+LAYOUT_TOP_DOWN()
+
+title Dynamic - online booking paid by QR (payOS), AS-IS
+
+Person(customer, "Customer")
+Container(client, "Web SPA", "React")
+System_Ext(payos, "payOS")
+
+Container_Boundary(api, "API server") {
+  Component(booking, "Booking", "booking.service, booking.repository")
+  Component(pricing, "Pricing and vouchers", "bookingPricing, dynamicPricing, voucher eligibility")
+  Component(payments, "Payments", "payment.service, payment.repository, qrPayment.provider, payment.poller")
+  Component(finance, "Finance", "settlement.service, wallet.repository")
+  Component(realtime, "Realtime and outbox", "realtime.service, notificationOutbox")
+  Component(sweep, "Expiry sweep", "60 s interval timer")
+}
+ContainerDb(db, "PostgreSQL", "Supabase")
+
+Rel(customer, client, "Picks court, hours,\nservices, voucher")
+Rel(client, booking, "POST /api/bookings/quote", "JSON")
+Rel(booking, pricing, "Prices every hour (narrowest\ncourt_prices row, holidays,\ndynamic rules); checks voucher")
+Rel(client, booking, "POST /api/bookings/checkout", "JSON")
+Rel(booking, payments, "createQrPayment(amount,\norderCode = Date.now())")
+Rel(payments, payos, "POST /v2/payment-requests,\nbefore any database write", "HTTPS")
+Rel(booking, db, "SERIALIZABLE transaction:\noverlap check; insert booking\nPENDING_PAYMENT, slots, services,\nstock, voucher use, payment PENDING")
+Rel(booking, realtime, "Availability changed:\nbroadcast to every socket")
+Rel(customer, payos, "Pays from a bank app")
+Rel(payos, payments, "Signed webhook, or the\npoller asks every 25 s")
+Rel(payments, db, "Transaction: payment_transactions\nrow (idempotency), payment PAID,\nbooking CONFIRMED")
+Rel(payments, finance, "Settlement PENDING;\nwallet pending += net")
+Rel(payments, realtime, "payment:paid to user and\nbooking rooms; wallet events\nto partner and admins")
+Rel(realtime, client, "Socket.IO events")
+Rel(sweep, db, "Unpaid after 15 min: payment\nEXPIRED, booking CANCELLED,\nvoucher use released")
+
+SHOW_LEGEND()
+@enduml

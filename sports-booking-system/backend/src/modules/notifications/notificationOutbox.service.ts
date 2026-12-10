@@ -2,7 +2,9 @@ import { realtimeEvents } from "../realtime/realtime.events.js";
 import { realtimeService } from "../realtime/realtime.service.js";
 import { notificationOutboxRepository } from "./notificationOutbox.repository.js";
 
+/** Delivers the queued admin notices that are due; returns how many were delivered. */
 export async function deliverPendingAdminNotifications() {
+  let delivered = 0;
   for (const event of await notificationOutboxRepository.due()) {
     let deliveries;
     try {
@@ -11,11 +13,13 @@ export async function deliverPendingAdminNotifications() {
       await notificationOutboxRepository.retry(event.id, error instanceof Error ? error.message : "Delivery failed");
       continue;
     }
+    if (deliveries.length) delivered += 1;
     // Persistence is committed before emitting. Reconnect/polling recovers a missed socket event.
     for (const notification of deliveries) {
       realtimeService.toUser(notification.userId, realtimeEvents.notificationNew, notification);
     }
   }
+  return delivered;
 }
 
 export function startAdminNotificationWorker() {

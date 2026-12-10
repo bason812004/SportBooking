@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { AlertTriangle, CalendarDays, ClipboardList, TrendingUp, UserRoundCheck, WalletCards } from "lucide-react";
 import { partnerApi } from "../../features/partner/api/partnerApi";
 import { inventoryApi } from "../../features/inventory/api/inventoryApi";
+import { PartnerOnboardingChecklist } from "../../features/partner/components/PartnerOnboardingChecklist";
 import { BarChart } from "../../components/charts/BarChart";
 import { EmptyState, LoadingState, ErrorState } from "../../components/common/States";
 import { PageHero } from "../../components/common/PageHero";
@@ -24,6 +25,8 @@ export function PartnerDashboardPage() {
   return (
     <div className="space-y-8">
       <PageHero eyebrow="Vận hành" title="Tổng quan đối tác" subtitle="Lịch đặt cập nhật trực tiếp. Thực nhận lấy từ sổ quyết toán: tiền các buổi chơi trong tháng đã quyết toán, sau hoa hồng." />
+
+      <PartnerOnboardingChecklist />
 
       {!!lowStock.data?.length && (
         <section className="rounded-2xl border border-amber-200 bg-amber-50 p-6">

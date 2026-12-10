@@ -1,0 +1,69 @@
+@startuml c4-6-component-to-be
+' C4 level 3 - Components of the API and worker code base, TO-BE (proposal, December 2026).
+' Every context exposes one public interface (commands, queries, events) and is the only writer of its tables.
+' Rendered: c4-6-component-to-be.svg / .png
+!pragma layout smetana
+!include <C4/C4_Component>
+
+AddElementTag("surface", $bgColor="#2874a6", $borderColor="#1b4f72", $legendText="role surface: routing, auth, validation, DTOs only")
+AddElementTag("core", $bgColor="#1e8449", $borderColor="#145a32", $legendText="core context, single writer of its tables")
+AddElementTag("support", $bgColor="#7d6608", $borderColor="#5e4c06", $legendText="supporting context")
+AddElementTag("platform", $bgColor="#5d6d7e", $borderColor="#34495e", $legendText="platform service")
+
+title Components - modular monolith (TO-BE): role surfaces, contexts, events\n(green dashed arrows: domain events)
+
+Container(client, "Web SPA", "React")
+System_Ext(gateway, "payOS / SePay")
+ContainerDb(db, "PostgreSQL", "one schema owner per context")
+
+Container_Boundary(app, "API service and worker (one code base)") {
+  Component(surfaces, "Role surfaces", "customer, partner, staff, admin routers + webhook inbox", "No business rules; call context interfaces only.", $tags="surface")
+
+  Component(booking, "Booking", "context", "Booking, series and slot holds; the only writer of bookings, booking_slots, booking_orders, booking_series. State machine: hold, confirm, cancel, check in, extend, complete, no-show.", $tags="core")
+  Component(payments, "Payments", "context", "Payment intents, provider adapters (payOS, SePay, local QR), webhook inbox, reconciliation.", $tags="core")
+  Component(finance, "Finance ledger", "context", "Append-only ledger entries for commission, settlement, refunds, withdrawals; wallet balances derived from it.", $tags="core")
+  Component(counter, "Counter and POS", "context", "Bill, cashier, service catalog, stock; drives Booking through its commands.", $tags="core")
+  Component(pricing, "Pricing", "context", "One price engine: court_prices bands, holidays, dynamic rules, demand signals.", $tags="core")
+
+  Component(catalog, "Court catalog", "context", "Courts, sub-courts, opening hours, images, approval.", $tags="support")
+  Component(promotions, "Promotions", "context", "Vouchers, eligibility, funding split, use reservations.", $tags="support")
+  Component(identity, "Identity and access", "context", "Accounts, roles, staff binding, sessions.", $tags="support")
+  Component(engagement, "Engagement", "context", "Reviews, reports, blogs, team posts, tournaments.", $tags="support")
+  Component(assistant, "Assistant", "context", "Chatbot; proposes bookings through Booking and Pricing.", $tags="support")
+  Component(notifications, "Notifications", "context", "In-app, e-mail and socket delivery; subscribes to events.", $tags="support")
+  Component(reporting, "Reporting", "read models", "SQL views and export jobs; read-only.", $tags="support")
+
+  Component(events, "Event dispatcher and outbox", "platform", "In-transaction handlers for money; outbox for side effects.", $tags="platform")
+  Component(platform, "Platform services", "platform", "Job scheduler, audit hash chain, Money and Vietnam-time kernel, structured logs and metrics.", $tags="platform")
+}
+
+Rel(client, surfaces, "HTTPS, Socket.IO")
+Rel(gateway, surfaces, "Webhook")
+Rel(surfaces, booking, "commands, queries")
+Rel(surfaces, counter, "commands, queries")
+Rel(surfaces, finance, "queries, withdrawals")
+Rel(surfaces, catalog, "commands, queries")
+Rel(surfaces, engagement, "commands, queries")
+Rel(surfaces, assistant, "chat")
+Rel(surfaces, reporting, "dashboards, exports")
+Rel(surfaces, payments, "webhook inbox")
+
+Rel(booking, pricing, "quote(slots)")
+Rel(booking, promotions, "reserve / release voucher use")
+Rel(booking, catalog, "court and sub-court facts")
+Rel(counter, booking, "checkIn, extend, complete")
+Rel(assistant, booking, "quote, propose, confirm")
+
+' Event flows are plain dashed arrows: relationship tags do not restyle lines with smetana.
+payments -[#1e8449,dashed,thickness=2]-> events : <color:#1e8449>**PaymentSucceeded, PaymentFailed,**</color>\n<color:#1e8449>**PaymentExpired, LateMoneyReceived**</color>
+booking -[#1e8449,dashed,thickness=2]-> events : <color:#1e8449>**BookingConfirmed, BookingCancelled,**</color>\n<color:#1e8449>**BookingCompleted, BookingNoShow**</color>
+events -[#1e8449,dashed,thickness=2]-> booking : <color:#1e8449>**confirm or keep cancelled**</color>
+events -[#1e8449,dashed,thickness=2]-> finance : <color:#1e8449>**settle, commission, refund due**</color>
+events -[#1e8449,dashed,thickness=2]-> notifications : <color:#1e8449>**notify users, admins, sockets**</color>
+
+Rel(booking, db, "own tables")
+Rel(finance, db, "own tables")
+Rel(reporting, db, "read-only views")
+
+SHOW_LEGEND()
+@enduml

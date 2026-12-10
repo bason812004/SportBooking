@@ -379,32 +379,44 @@ describe("payment.repository splitPaidAmount", () => {
 });
 
 describe("payment.repository expirePendingPayment", () => {
+  // The fake payment row: the claim (a conditional updateMany) only matches an open payment past its deadline.
+  function paymentRow(row: { status: string; expiresAt: Date }) {
+    let claimArgs: any = null;
+    return {
+      get claimArgs() { return claimArgs; },
+      model: {
+        updateMany: async (args: any) => {
+          claimArgs = args;
+          const open = args.where.status.in.includes(row.status) && row.expiresAt.getTime() <= args.where.expiresAt.lte.getTime();
+          if (!open) return { count: 0 };
+          row.status = args.data.status;
+          return { count: 1 };
+        },
+        findUnique: async () => ({ id: "pay1", bookingId: "bk1", bookingOrder: null, ...row })
+      }
+    };
+  }
+
   it("leaves an unexpired PENDING payment untouched", async (t) => {
-    let updateCalled = false;
+    let bookingUpdated = false;
+    const payment = paymentRow({ status: "PENDING", expiresAt: new Date(Date.now() + 60_000) });
     const paymentRepository = await loadRepository(t, {
-      payment: {
-        findUnique: async () => ({ id: "pay1", status: "PENDING", expiresAt: new Date(Date.now() + 60_000), bookingId: "bk1", bookingOrder: null }),
-        update: async () => {
-          updateCalled = true;
-          return {};
-        }
-      },
-      booking: { updateMany: async () => ({ count: 0 }) }
+      payment: payment.model,
+      booking: { updateMany: async () => { bookingUpdated = true; return { count: 0 }; } }
     });
 
     const result = await paymentRepository.expirePendingPayment("pay1");
 
-    assert.equal(updateCalled, false);
+    assert.equal(bookingUpdated, false);
+    assert.deepEqual(voucherReleases, []);
     assert.equal((result as any).status, "PENDING");
   });
 
   it("expires a PENDING payment past its expiry and cancels the booking", async (t) => {
     let bookingUpdateArgs: any = null;
+    const payment = paymentRow({ status: "PENDING", expiresAt: new Date(Date.now() - 60_000) });
     const paymentRepository = await loadRepository(t, {
-      payment: {
-        findUnique: async () => ({ id: "pay1", status: "PENDING", expiresAt: new Date(Date.now() - 60_000), bookingId: "bk1", bookingOrder: null }),
-        update: async ({ data }: any) => ({ id: "pay1", ...data })
-      },
+      payment: payment.model,
       booking: {
         updateMany: async (args: any) => {
           if (args.data.bookingStatus) bookingUpdateArgs = args;
@@ -416,9 +428,26 @@ describe("payment.repository expirePendingPayment", () => {
     const result = await paymentRepository.expirePendingPayment("pay1");
 
     assert.equal((result as any).status, "EXPIRED");
+    assert.deepEqual(payment.claimArgs.where.status.in, ["PENDING", "UNPAID"]);
     assert.deepEqual(bookingUpdateArgs.where.id.in, ["bk1"]);
     assert.equal(bookingUpdateArgs.data.bookingStatus, "CANCELLED");
     assert.equal(bookingUpdateArgs.data.paymentStatus, "EXPIRED");
+    assert.deepEqual(voucherReleases, [["bk1"]]);
+  });
+
+  it("expires a payment once when two servers sweep it at the same time", async (t) => {
+    let bookingUpdates = 0;
+    const payment = paymentRow({ status: "PENDING", expiresAt: new Date(Date.now() - 60_000) });
+    const paymentRepository = await loadRepository(t, {
+      payment: payment.model,
+      booking: { updateMany: async () => { bookingUpdates += 1; return { count: 1 }; } }
+    });
+
+    await paymentRepository.expirePendingPayment("pay1");
+    const second = await paymentRepository.expirePendingPayment("pay1");
+
+    assert.equal((second as any).status, "EXPIRED");
+    assert.equal(bookingUpdates, 1);
     assert.deepEqual(voucherReleases, [["bk1"]]);
   });
 });

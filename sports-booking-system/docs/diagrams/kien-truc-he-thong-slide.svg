@@ -1,0 +1,205 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1620 600" width="1620" height="600" role="img" aria-label="System architecture of the sports court booking system: a three-tier client-server design. Tier 1: one React web single-page app hosted on Vercel, with role-based interfaces for customers, receptionists, partners and admins. Tier 2: a Node.js Express API server on Render or Railway, with an Express middleware gateway (JWT, roles, Zod validation, rate limiting), a Socket.IO realtime service, and 42 business modules in 8 groups plus background jobs. Tier 3: PostgreSQL on Supabase, 74 tables, Serializable transactions. The API calls a FastAPI demand forecasting service, a large language model (Gemini or Claude), payOS, Cloudinary, Google OAuth and an SMTP email server.">
+<title>System architecture</title>
+<rect x="0" y="0" width="1620" height="600" fill="#FFFFFF"/>
+<rect x="10" y="8" width="132" height="76" rx="12" fill="#DCE9FA"/>
+<text x="26" y="30.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1E5BAE" letter-spacing="1.4">TIER 1</text>
+<text x="26" y="52.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="17.5" font-weight="700" fill="#16244A">Presentation</text>
+<text x="26" y="73.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="17.5" font-weight="700" fill="#16244A">Layer</text>
+<rect x="10" y="110" width="132" height="412" rx="12" fill="#D5EDDF"/>
+<text x="26" y="206.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1C7549" letter-spacing="1.4">TIER 2</text>
+<text x="26" y="228.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="17.5" font-weight="700" fill="#16244A">Application</text>
+<text x="26" y="249.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="17.5" font-weight="700" fill="#16244A">Layer</text>
+<path d="M26,265.5 H126" fill="none" stroke="#A3D3B7" stroke-width="1.2"/>
+<text x="26" y="283.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="12" font-weight="700" fill="#1C7549" letter-spacing="1.2">API SERVER</text>
+<text x="26" y="305.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15" fill="#26334A">Node.js</text>
+<text x="26" y="325.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15" fill="#26334A">Express</text>
+<text x="26" y="345.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15" fill="#26334A">TypeScript</text>
+<text x="26" y="365.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15" fill="#26334A">Prisma ORM</text>
+<text x="26" y="395.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="12" font-weight="700" fill="#1C7549" letter-spacing="1.2">HOSTING</text>
+<text x="26" y="417.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15" fill="#26334A">Render or</text>
+<text x="26" y="437.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15" fill="#26334A">Railway</text>
+<rect x="10" y="546" width="132" height="48" rx="12" fill="#FBE4C8"/>
+<text x="26" y="565.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#A0560F" letter-spacing="1.4">TIER 3</text>
+<text x="26" y="585.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="17.5" font-weight="700" fill="#16244A">Data Layer</text>
+<rect x="150" y="8" width="1016" height="76" rx="14" fill="#EEF5FD" stroke="#A8C6EC" stroke-width="1.3"/>
+<rect x="150" y="110" width="1016" height="412" rx="14" fill="#EDF7F0" stroke="#A3D3B7" stroke-width="1.3"/>
+<rect x="150" y="546" width="1016" height="48" rx="14" fill="#FEF4E8" stroke="#EEC796" stroke-width="1.3"/>
+<rect x="162" y="17.5" width="992" height="60" rx="9" fill="#16244A" fill-opacity="0.045"/>
+<rect x="162" y="19" width="992" height="60" rx="9" fill="#16244A" fill-opacity="0.03"/>
+<rect x="162" y="16" width="992" height="60" rx="9" fill="#FFFFFF" stroke="#1E5BAE" stroke-width="1.4"/>
+<text x="423" y="41" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif"><tspan font-size="19.5" font-weight="600" fill="#1E5BAE">Web SPA</tspan><tspan dx="11.7" font-size="14.5" fill="#5C6A7E">·   React · Vite · TypeScript  |  hosted on Vercel</tspan></text>
+<text x="423" y="62" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">Role-based interfaces for customers, receptionists, partners and admins</text>
+<g transform="translate(381 31)"><rect x="0" y="0" width="30" height="30" rx="7.8" fill="#DCE9FA"/><g transform="translate(5.1 5.1) scale(0.825)"><g fill="none" stroke="#1E5BAE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M3 9h18"/><path d="M6.2 6.8h.01M8.7 6.8h.01M11.2 6.8h.01"/></g></g></g>
+<rect x="162" y="123.5" width="634" height="74" rx="9" fill="#16244A" fill-opacity="0.045"/>
+<rect x="162" y="125" width="634" height="74" rx="9" fill="#16244A" fill-opacity="0.03"/>
+<rect x="162" y="122" width="634" height="74" rx="9" fill="#FFFFFF" stroke="#1C7549" stroke-width="1.4"/>
+<text x="216" y="147" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif"><tspan font-size="19.5" font-weight="600" fill="#1C7549">API Gateway</tspan><tspan dx="11.7" font-size="14.5" fill="#5C6A7E">·   Express middleware chain</tspan></text>
+<text x="216" y="168" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">JWT authentication, role checks and Zod validation,</text>
+<text x="216" y="188" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">rate limiting, JSON error responses</text>
+<g transform="translate(174 134)"><rect x="0" y="0" width="30" height="30" rx="7.8" fill="#D5EDDF"/><g transform="translate(5.1 5.1) scale(0.825)"><g fill="none" stroke="#1C7549" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2l7 2.8v5.3c0 4.4-3 7.7-7 9.4-4-1.7-7-5-7-9.4V6z"/><path d="M8.9 12.1l2.2 2.2 4-4.3"/></g></g></g>
+<rect x="812" y="123.5" width="342" height="74" rx="9" fill="#16244A" fill-opacity="0.045"/>
+<rect x="812" y="125" width="342" height="74" rx="9" fill="#16244A" fill-opacity="0.03"/>
+<rect x="812" y="122" width="342" height="74" rx="9" fill="#FFFFFF" stroke="#1C7549" stroke-width="1.4"/>
+<text x="866" y="147" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif"><tspan font-size="19.5" font-weight="600" fill="#1C7549">Realtime Service</tspan><tspan dx="11.7" font-size="14.5" fill="#5C6A7E">·   Socket.IO</tspan></text>
+<text x="866" y="168" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">Pushes payment, booking and</text>
+<text x="866" y="188" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">free-slot events to users</text>
+<g transform="translate(824 134)"><rect x="0" y="0" width="30" height="30" rx="7.8" fill="#D5EDDF"/><g transform="translate(5.1 5.1) scale(0.825)"><g fill="none" stroke="#1C7549" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.2 2.8L5.6 13.2h5.6l-1 8 7.7-10.6h-5.6z"/></g></g></g>
+<rect x="162" y="222" width="992" height="288" rx="11" fill="#FFFFFF" fill-opacity="0.55" stroke="#A3D3B7" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="176" y="244" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" font-weight="700" fill="#1C7549">42 business modules in 8 groups + background jobs</text>
+<text x="1132" y="244" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" text-anchor="end"><tspan font-size="14" fill="#5C6A7E">Each module:</tspan><tspan dx="3.8" font-size="14" font-weight="600" fill="#26334A">routes → controller → service → repository → Prisma</tspan></text>
+<rect x="174" y="256" width="316" height="76" rx="8" fill="#F8FCFA" stroke="#B5DCC5" stroke-width="1.2"/>
+<text x="188" y="281" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="18" font-weight="600" fill="#16244A">Accounts</text>
+<text x="188" y="303" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">Sign-up, login, OTP, profiles,</text>
+<text x="188" y="323" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">file uploads, notifications</text>
+<rect x="500" y="256" width="316" height="76" rx="8" fill="#F8FCFA" stroke="#B5DCC5" stroke-width="1.2"/>
+<text x="514" y="281" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="18" font-weight="600" fill="#16244A">Courts &amp; Pricing</text>
+<text x="514" y="303" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">Courts, sub-courts, price tables,</text>
+<text x="514" y="323" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">dynamic pricing, holidays</text>
+<rect x="826" y="256" width="316" height="76" rx="8" fill="#F8FCFA" stroke="#B5DCC5" stroke-width="1.2"/>
+<text x="840" y="281" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="18" font-weight="600" fill="#16244A">Booking &amp; Payment</text>
+<text x="840" y="303" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">Bookings, weekly schedules,</text>
+<text x="840" y="323" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">vouchers, QR payment</text>
+<rect x="174" y="340" width="316" height="76" rx="8" fill="#F8FCFA" stroke="#B5DCC5" stroke-width="1.2"/>
+<text x="188" y="365" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="18" font-weight="600" fill="#16244A">Counter Operations</text>
+<text x="188" y="387" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">Cashier, check-in,</text>
+<text x="188" y="407" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">services, inventory</text>
+<rect x="500" y="340" width="316" height="76" rx="8" fill="#F8FCFA" stroke="#B5DCC5" stroke-width="1.2"/>
+<text x="514" y="365" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="18" font-weight="600" fill="#16244A">Finance</text>
+<text x="514" y="387" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">Commission, settlement,</text>
+<text x="514" y="407" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">partner wallet, withdrawals</text>
+<rect x="826" y="340" width="316" height="76" rx="8" fill="#F8FCFA" stroke="#B5DCC5" stroke-width="1.2"/>
+<text x="840" y="365" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="18" font-weight="600" fill="#16244A">Community</text>
+<text x="840" y="387" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">Reviews, blog, tournaments,</text>
+<text x="840" y="407" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">find teammates, violation reports</text>
+<rect x="174" y="424" width="316" height="76" rx="8" fill="#F8FCFA" stroke="#B5DCC5" stroke-width="1.2"/>
+<text x="188" y="449" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="18" font-weight="600" fill="#16244A">Statistics &amp; AI</text>
+<text x="188" y="471" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">Reports, demand forecast,</text>
+<text x="188" y="491" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">chatbot</text>
+<rect x="500" y="424" width="316" height="76" rx="8" fill="#F8FCFA" stroke="#B5DCC5" stroke-width="1.2"/>
+<text x="514" y="449" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="18" font-weight="600" fill="#16244A">Administration</text>
+<text x="514" y="471" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">Partner approval, account</text>
+<text x="514" y="491" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">locking, audit log</text>
+<rect x="826" y="424" width="316" height="76" rx="8" fill="#FFFFFF" stroke="#B5DCC5" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="840" y="449" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="18" font-weight="600" fill="#16244A">Background Jobs</text>
+<text x="840" y="471" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">payOS reconciliation, QR expiry,</text>
+<text x="840" y="491" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" fill="#26334A">overdue bookings</text>
+<g transform="translate(1112 433)"><g transform="translate(0 0) scale(0.8)"><g fill="none" stroke="#1C7549" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></g></g></g>
+<path d="M358,560.5 A300,7 0 0 1 958,560.5 L958,584.5 A300,7 0 0 1 358,584.5 Z" fill="#16244A" fill-opacity="0.05"/>
+<path d="M358,558 A300,7 0 0 1 958,558 L958,582 A300,7 0 0 1 358,582 Z" fill="#FFF8EF" stroke="#A0560F" stroke-width="1.5"/>
+<path d="M358,558 A300,7 0 0 0 958,558" fill="none" stroke="#A0560F" stroke-width="1.5"/>
+<text x="658" y="579" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" text-anchor="middle"><tspan font-size="18" font-weight="700" fill="#A0560F">PostgreSQL · Supabase</tspan><tspan dx="12.2" font-size="15" fill="#5C6A7E">|</tspan><tspan dx="12.2" font-size="15" fill="#26334A">74 tables · Serializable transactions</tspan></text>
+<rect x="1286" y="92" width="324" height="154" rx="12" fill="#F4F0FC" stroke="#C9B8EE" stroke-width="1.3"/>
+<text x="1300" y="111" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#6243B5" letter-spacing="1.3">AI SERVICES</text>
+<rect x="1286" y="258" width="324" height="282" rx="12" fill="#F3F5F8" stroke="#CBD2DC" stroke-width="1.3"/>
+<text x="1300" y="277" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#4D5A6D" letter-spacing="1.3">EXTERNAL INTEGRATIONS</text>
+<rect x="1296" y="121.5" width="304" height="52" rx="9" fill="#16244A" fill-opacity="0.045"/>
+<rect x="1296" y="123" width="304" height="52" rx="9" fill="#16244A" fill-opacity="0.03"/>
+<rect x="1296" y="120" width="304" height="52" rx="9" fill="#FFFFFF" stroke="#6243B5" stroke-width="1.4"/>
+<text x="1350" y="142" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="18.5" font-weight="600" fill="#6243B5">Demand Forecasting</text>
+<text x="1350" y="161" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#26334A">Python · FastAPI · Random Forest</text>
+<g transform="translate(1308 131)"><rect x="0" y="0" width="30" height="30" rx="7.8" fill="#E7DEF9"/><g transform="translate(5.1 5.1) scale(0.825)"><g fill="none" stroke="#6243B5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16"/><path d="M7.5 15.5l3.6-4.2 3 2.6 5-6.2"/></g></g></g>
+<rect x="1296" y="185.5" width="304" height="52" rx="9" fill="#16244A" fill-opacity="0.045"/>
+<rect x="1296" y="187" width="304" height="52" rx="9" fill="#16244A" fill-opacity="0.03"/>
+<rect x="1296" y="184" width="304" height="52" rx="9" fill="#FFFFFF" stroke="#CBD2DC" stroke-width="1.3"/>
+<text x="1350" y="206" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="18.5" font-weight="600" fill="#16244A">Large Language Model</text>
+<text x="1350" y="225" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#26334A">Gemini or Claude (external API)</text>
+<g transform="translate(1308 195)"><rect x="0" y="0" width="30" height="30" rx="7.8" fill="#E2E7EE"/><g transform="translate(5.1 5.1) scale(0.825)"><g fill="none" stroke="#4D5A6D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 5h13A2.5 2.5 0 0 1 21 7.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 3.5V17h-1A2.5 2.5 0 0 1 3 14.5v-7A2.5 2.5 0 0 1 5.5 5z"/><path d="M8 11h.01M12 11h.01M16 11h.01"/></g></g></g>
+<rect x="1296" y="287.5" width="304" height="52" rx="9" fill="#16244A" fill-opacity="0.045"/>
+<rect x="1296" y="289" width="304" height="52" rx="9" fill="#16244A" fill-opacity="0.03"/>
+<rect x="1296" y="286" width="304" height="52" rx="9" fill="#FFFFFF" stroke="#CBD2DC" stroke-width="1.3"/>
+<text x="1350" y="308" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="18.5" font-weight="600" fill="#16244A">payOS</text>
+<text x="1350" y="327" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#26334A">Payment gateway, QR codes</text>
+<g transform="translate(1308 297)"><rect x="0" y="0" width="30" height="30" rx="7.8" fill="#E2E7EE"/><g transform="translate(5.1 5.1) scale(0.825)"><g fill="none" stroke="#4D5A6D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.2"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.2"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.2"/><path d="M13.5 13.5h3v3h-3zM17.5 17.5h3v3h-3zM13.5 20.5h1M20.5 13.5v1"/></g></g></g>
+<rect x="1296" y="351.5" width="304" height="52" rx="9" fill="#16244A" fill-opacity="0.045"/>
+<rect x="1296" y="353" width="304" height="52" rx="9" fill="#16244A" fill-opacity="0.03"/>
+<rect x="1296" y="350" width="304" height="52" rx="9" fill="#FFFFFF" stroke="#CBD2DC" stroke-width="1.3"/>
+<text x="1350" y="372" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="18.5" font-weight="600" fill="#16244A">Cloudinary</text>
+<text x="1350" y="391" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#26334A">Image and video storage, CDN</text>
+<g transform="translate(1308 361)"><rect x="0" y="0" width="30" height="30" rx="7.8" fill="#E2E7EE"/><g transform="translate(5.1 5.1) scale(0.825)"><g fill="none" stroke="#4D5A6D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.2 18.5h9.6a4.2 4.2 0 0 0 .5-8.4 6 6 0 0 0-11.4 1.6 3.4 3.4 0 0 0 1.3 6.8z"/><path d="M12 16v-5M9.8 13.1L12 10.9l2.2 2.2"/></g></g></g>
+<rect x="1296" y="415.5" width="304" height="52" rx="9" fill="#16244A" fill-opacity="0.045"/>
+<rect x="1296" y="417" width="304" height="52" rx="9" fill="#16244A" fill-opacity="0.03"/>
+<rect x="1296" y="414" width="304" height="52" rx="9" fill="#FFFFFF" stroke="#CBD2DC" stroke-width="1.3"/>
+<text x="1350" y="436" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="18.5" font-weight="600" fill="#16244A">Google OAuth</text>
+<text x="1350" y="455" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#26334A">Sign in with Google</text>
+<g transform="translate(1308 425)"><rect x="0" y="0" width="30" height="30" rx="7.8" fill="#E2E7EE"/><g transform="translate(5.1 5.1) scale(0.825)"><g fill="none" stroke="#4D5A6D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15.5" r="4"/><path d="M10.9 12.6L19.5 4M16.2 7.3l2.4 2.4M14 9.5l2 2"/></g></g></g>
+<rect x="1296" y="479.5" width="304" height="52" rx="9" fill="#16244A" fill-opacity="0.045"/>
+<rect x="1296" y="481" width="304" height="52" rx="9" fill="#16244A" fill-opacity="0.03"/>
+<rect x="1296" y="478" width="304" height="52" rx="9" fill="#FFFFFF" stroke="#CBD2DC" stroke-width="1.3"/>
+<text x="1350" y="500" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="18.5" font-weight="600" fill="#16244A">Email Server</text>
+<text x="1350" y="519" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#26334A">SMTP: OTP and notifications</text>
+<g transform="translate(1308 489)"><rect x="0" y="0" width="30" height="30" rx="7.8" fill="#E2E7EE"/><g transform="translate(5.1 5.1) scale(0.825)"><g fill="none" stroke="#4D5A6D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2.2"/><path d="M3.8 7.2l8.2 6 8.2-6"/></g></g></g>
+<rect x="1286" y="8" width="324" height="76" rx="10" fill="#FFFFFF" stroke="#D7DDE5" stroke-width="1.2"/>
+<path d="M1300,29 H1322" fill="none" stroke="#1E5BAE" stroke-width="1.7"/>
+<path d="M1330,29 L1321,24.4 L1321,33.6 Z" fill="#1E5BAE"/>
+<text x="1338" y="34" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14" fill="#26334A">API request</text>
+<path d="M1300,51 H1322" fill="none" stroke="#1A8452" stroke-width="1.7" stroke-dasharray="6 4"/>
+<path d="M1330,51 L1321,46.4 L1321,55.6 Z" fill="#1A8452"/>
+<text x="1338" y="56" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14" fill="#26334A">Realtime event</text>
+<path d="M1300,73 H1322" fill="none" stroke="#B4611A" stroke-width="1.7"/>
+<path d="M1330,73 L1321,68.4 L1321,77.6 Z" fill="#B4611A"/>
+<text x="1338" y="78" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14" fill="#26334A">Data access</text>
+<path d="M1456,29 H1478" fill="none" stroke="#6243B5" stroke-width="1.7"/>
+<path d="M1486,29 L1477,24.4 L1477,33.6 Z" fill="#6243B5"/>
+<text x="1494" y="34" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14" fill="#26334A">AI service call</text>
+<path d="M1456,51 H1478" fill="none" stroke="#5C6A7E" stroke-width="1.7"/>
+<path d="M1486,51 L1477,46.4 L1477,55.6 Z" fill="#5C6A7E"/>
+<text x="1494" y="56" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14" fill="#26334A">External call</text>
+<path d="M640,76 L640,114" fill="none" stroke="#1E5BAE" stroke-width="1.7"/>
+<path d="M640,122 L635.4,113 L644.6,113 Z" fill="#1E5BAE"/>
+<circle cx="640" cy="97" r="10.5" fill="#1E5BAE" stroke="#FFFFFF" stroke-width="1.6"/>
+<text x="640" y="101.4" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+<text x="657" y="102" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif"><tspan font-size="14.5" font-weight="600" fill="#1E5BAE">API calls</tspan><tspan dx="7.3" font-size="13.5" fill="#5C6A7E">·  JSON over HTTPS</tspan></text>
+<path d="M1080,122 L1080,84" fill="none" stroke="#1A8452" stroke-width="1.7" stroke-dasharray="6 4"/>
+<path d="M1080,76 L1075.4,85 L1084.6,85 Z" fill="#1A8452"/>
+<circle cx="1080" cy="97" r="10.5" fill="#1A8452" stroke="#FFFFFF" stroke-width="1.6"/>
+<text x="1080" y="101.4" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+<text x="1054" y="102" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" text-anchor="end"><tspan font-size="14.5" font-weight="600" fill="#1A8452">Pushes events</tspan><tspan dx="7.3" font-size="13.5" fill="#5C6A7E">·  WebSocket</tspan></text>
+<path d="M420,196 L420,214" fill="none" stroke="#1E5BAE" stroke-width="1.4"/>
+<path d="M420,222 L415.4,213 L424.6,213 Z" fill="#1E5BAE"/>
+<text x="432" y="214" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14" fill="#5C6A7E">routes requests to modules</text>
+<path d="M872,222 L872,204" fill="none" stroke="#1A8452" stroke-width="1.4" stroke-dasharray="6 4"/>
+<path d="M872,196 L867.4,205 L876.6,205 Z" fill="#1A8452"/>
+<text x="860" y="214" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14" fill="#5C6A7E" text-anchor="end">modules emit events</text>
+<path d="M658,510 L658,543" fill="none" stroke="#B4611A" stroke-width="1.7"/>
+<path d="M658,551 L653.4,542 L662.6,542 Z" fill="#B4611A"/>
+<circle cx="658" cy="534" r="10.5" fill="#B4611A" stroke="#FFFFFF" stroke-width="1.6"/>
+<text x="658" y="538.4" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+<text x="675" y="539" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif"><tspan font-size="14.5" font-weight="600" fill="#B4611A">Reads and writes data</tspan><tspan dx="7.3" font-size="13.5" fill="#5C6A7E">·  Prisma, SQL</tspan></text>
+<path d="M1166,146 L1288,146" fill="none" stroke="#6243B5" stroke-width="1.7"/>
+<path d="M1296,146 L1287,141.4 L1287,150.6 Z" fill="#6243B5"/>
+<circle cx="1226" cy="146" r="10.5" fill="#6243B5" stroke="#FFFFFF" stroke-width="1.6"/>
+<text x="1226" y="150.4" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">5</text>
+<text x="1226" y="131" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#6243B5" text-anchor="middle">Forecast</text>
+<text x="1226" y="171" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#5C6A7E" text-anchor="middle">JSON/HTTPS</text>
+<path d="M1166,210 L1288,210" fill="none" stroke="#6243B5" stroke-width="1.7"/>
+<path d="M1296,210 L1287,205.4 L1287,214.6 Z" fill="#6243B5"/>
+<circle cx="1226" cy="210" r="10.5" fill="#6243B5" stroke="#FFFFFF" stroke-width="1.6"/>
+<text x="1226" y="214.4" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">6</text>
+<text x="1226" y="195" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#6243B5" text-anchor="middle">Chatbot</text>
+<text x="1226" y="235" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#5C6A7E" text-anchor="middle">SDK/HTTPS</text>
+<path d="M1174,312 L1288,312" fill="none" stroke="#5C6A7E" stroke-width="1.7"/>
+<path d="M1296,312 L1287,307.4 L1287,316.6 Z" fill="#5C6A7E"/>
+<path d="M1166,312 L1175,307.4 L1175,316.6 Z" fill="#5C6A7E"/>
+<circle cx="1226" cy="312" r="10.5" fill="#5C6A7E" stroke="#FFFFFF" stroke-width="1.6"/>
+<text x="1226" y="316.4" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
+<text x="1226" y="297" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#5C6A7E" text-anchor="middle">QR, webhook</text>
+<text x="1226" y="337" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#5C6A7E" text-anchor="middle">HTTPS</text>
+<path d="M1166,376 L1288,376" fill="none" stroke="#5C6A7E" stroke-width="1.7"/>
+<path d="M1296,376 L1287,371.4 L1287,380.6 Z" fill="#5C6A7E"/>
+<circle cx="1226" cy="376" r="10.5" fill="#5C6A7E" stroke="#FFFFFF" stroke-width="1.6"/>
+<text x="1226" y="380.4" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">8</text>
+<text x="1226" y="361" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#5C6A7E" text-anchor="middle">Upload media</text>
+<text x="1226" y="401" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#5C6A7E" text-anchor="middle">HTTPS</text>
+<path d="M1166,440 L1288,440" fill="none" stroke="#5C6A7E" stroke-width="1.7"/>
+<path d="M1296,440 L1287,435.4 L1287,444.6 Z" fill="#5C6A7E"/>
+<circle cx="1226" cy="440" r="10.5" fill="#5C6A7E" stroke="#FFFFFF" stroke-width="1.6"/>
+<text x="1226" y="444.4" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">9</text>
+<text x="1226" y="425" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#5C6A7E" text-anchor="middle">Authenticate</text>
+<text x="1226" y="465" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#5C6A7E" text-anchor="middle">OAuth/HTTPS</text>
+<path d="M1166,504 L1288,504" fill="none" stroke="#5C6A7E" stroke-width="1.7"/>
+<path d="M1296,504 L1287,499.4 L1287,508.6 Z" fill="#5C6A7E"/>
+<circle cx="1226" cy="504" r="10.5" fill="#5C6A7E" stroke="#FFFFFF" stroke-width="1.6"/>
+<text x="1226" y="508.4" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">7</text>
+<text x="1226" y="489" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#5C6A7E" text-anchor="middle">Send email</text>
+<text x="1226" y="529" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#5C6A7E" text-anchor="middle">SMTP</text>
+</svg>

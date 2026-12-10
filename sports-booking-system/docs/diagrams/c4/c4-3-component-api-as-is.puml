@@ -1,0 +1,75 @@
+@startuml c4-3-component-api-as-is
+' C4 level 3 - Components of the API server, AS-IS (December 2026).
+' Each component groups backend/src/modules/* folders into one business context. Line counts exclude tests.
+' Arrows are cross-context imports in non-test code, counted by a static scan of import statements
+' (only pairs with 3 or more imports are drawn; the full list is in ARCHITECTURE_ANALYSIS.md section 5).
+' Rendered: c4-3-component-api-as-is.svg / .png
+!pragma layout smetana
+!include <C4/C4_Component>
+
+AddElementTag("hotspot", $bgColor="#b03a2e", $borderColor="#7b241c", $legendText="architectural hotspot")
+AddElementTag("infra", $bgColor="#5d6d7e", $borderColor="#34495e", $legendText="cross-cutting runtime part")
+
+title Components - API server (AS-IS): business contexts and their imports\n(red arrows: two contexts that import each other)
+
+ContainerDb(db, "PostgreSQL (Supabase)", "74 tables")
+Container(spa, "Web SPA", "React")
+System_Ext(gateway, "payOS / SePay")
+
+Container_Boundary(api, "API server (single Node.js process)") {
+  Component(routes, "HTTP routing", "app.ts, middlewares", "Mounts 45 routers; helmet, CORS, JSON 1 MB, JWT check per request, role guard, Zod validation, error mapping.")
+  Component(backoffice, "Back-office facades", "admin, partner, business-report, analytics: 8,622 lines", "Role-shaped services holding business rules of every context; admin.repository 2,004 and admin.service 1,720 lines.", $tags="hotspot")
+  Component(counter, "Counter and POS", "recipient, cashier, checkout, services, inventory: 6,831 lines", "Walk-ins, check-in, bills, sales, stock.")
+  Component(booking, "Booking and schedule", "bookings, weekly-schedule, booking-overdue, booking-reminders: 4,051 lines", "Quote, checkout, series, cancel, calendar, overdue finishing.")
+  Component(engagement, "Engagement", "reviews, reports, blogs, team-posts, tournaments, chatbot: 4,128 lines")
+  Component(finance, "Finance", "commission, settlements, wallets, withdrawals, payouts: 2,382 lines", "Settlements, wallet balances, commission, withdrawals.")
+  Component(promotions, "Promotions", "vouchers: 2,061 lines")
+  Component(pricing, "Pricing and demand", "pricing, dynamic-pricing, demand-prediction: 1,339 lines")
+  Component(identity, "Identity and access", "auth, users: 1,310 lines")
+  Component(payments, "Payments", "payments: 982 lines", "QR provider switch, webhook, status poller, expiry.")
+  Component(catalog, "Court catalog", "courts, categories, sport-types, court-images, holidays: 709 lines")
+  Component(notify, "Notifications and realtime", "notifications, realtime, email: 620 lines", "Imported directly by every context (57 imports).", $tags="infra")
+  Component(jobs, "Interval timers", "server.ts", "Payment poller 25 s, expiry sweep 60 s, overdue 15 min, reminders 6 h, admin outbox 3 s.", $tags="infra")
+  Component(ddl, "Start-up schema helpers", "ensure*Tables()", "CREATE/ALTER TABLE, DROP CONSTRAINT at start and lazily on request paths.", $tags="hotspot")
+}
+
+Rel(spa, routes, "HTTPS, Socket.IO")
+Rel(gateway, payments, "Webhook")
+Rel(routes, backoffice, "/api/admin, /api/partner")
+Rel(routes, booking, "/api/bookings")
+
+' Pairs that import each other are drawn as plain PlantUML arrows so they can carry the red cycle colour
+' (relationship tags do not restyle lines in PlantUML 1.2024.3 with the smetana layout).
+backoffice -[#b03a2e,thickness=2]-> counter : <color:#b03a2e>**11 imports**</color>
+counter -[#b03a2e,thickness=2]-> backoffice : <color:#b03a2e>**3 imports**</color>
+Rel(backoffice, engagement, "10 imports")
+Rel(backoffice, catalog, "8 imports")
+Rel(backoffice, booking, "7 imports")
+Rel(backoffice, promotions, "7 imports")
+Rel(backoffice, identity, "6 imports")
+backoffice -[#b03a2e,thickness=2]-> finance : <color:#b03a2e>**5 imports**</color>
+finance -[#b03a2e,thickness=2]-> backoffice : <color:#b03a2e>**4 imports (admin.audit,**</color>\n<color:#b03a2e>**partner.repository)**</color>
+booking -[#b03a2e,thickness=2]-> counter : <color:#b03a2e>**8 imports**</color>
+counter -[#b03a2e,thickness=2]-> booking : <color:#b03a2e>**5 imports**</color>
+Rel(booking, promotions, "4 imports")
+Rel(booking, pricing, "3 imports")
+Rel(counter, payments, "4 imports")
+Rel(counter, finance, "3 imports")
+Rel(engagement, catalog, "3 imports")
+Rel(payments, finance, "settlement on payment")
+Rel(jobs, payments, "poll, expire")
+Rel(jobs, booking, "overdue, reminders")
+Rel(jobs, notify, "outbox delivery")
+Rel(backoffice, notify, "10 imports")
+Rel(booking, notify, "9 imports")
+Rel(counter, notify, "9 imports")
+Rel(finance, notify, "9 imports")
+Rel(payments, notify, "8 imports")
+
+Rel(backoffice, db, "ORM + raw SQL (70 raw calls in admin)")
+Rel(counter, db, "writes bookings, stock")
+Rel(booking, db, "writes bookings")
+Rel(ddl, db, "DDL")
+
+SHOW_LEGEND()
+@enduml

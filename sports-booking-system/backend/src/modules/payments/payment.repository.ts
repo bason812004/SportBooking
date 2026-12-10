@@ -257,13 +257,22 @@ export const paymentRepository = {
     });
   },
 
+  /**
+   * Expires a QR payment whose time is up and cancels the bookings it holds. The payment is claimed by a conditional
+   * update, so two servers expiring it at once (a sweep on each, or a sweep and a status read) do it once: the second
+   * waits on the row lock, then matches nothing and changes nothing.
+   */
   expirePendingPayment(paymentId: string) {
     return prisma.$transaction(async (tx) => {
+      const claimed = await tx.payment.updateMany({
+        where: { id: paymentId, status: { in: ["PENDING", "UNPAID"] }, expiresAt: { lte: new Date() } },
+        data: { status: "EXPIRED" }
+      });
       const payment = await tx.payment.findUnique({
         where: { id: paymentId },
         include: { bookingOrder: { include: { bookings: true } } }
       });
-      if (!payment || (payment.status !== "PENDING" && payment.status !== "UNPAID") || payment.expiresAt.getTime() > Date.now()) return payment;
+      if (!claimed.count || !payment) return payment;
       const bookingIds = payment.bookingOrder?.bookings.length
         ? payment.bookingOrder.bookings.map((b) => b.id)
         : [payment.bookingId];
@@ -272,7 +281,7 @@ export const paymentRepository = {
         data: { bookingStatus: "CANCELLED", paymentStatus: "EXPIRED" }
       });
       await voucherRepository.releaseVoucherUses(bookingIds, tx);
-      return tx.payment.update({ where: { id: paymentId }, data: { status: "EXPIRED" } });
+      return payment;
     });
   }
 };

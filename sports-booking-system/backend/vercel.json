@@ -17,5 +17,11 @@
       "source": "/(.*)",
       "destination": "/api"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/internal/jobs/run",
+      "schedule": "0 0 * * *"
+    }
   ]
 }

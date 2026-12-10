@@ -33,7 +33,14 @@ import { assertVoucherCodeFree, requireFullTerms, voucherService, withVoucherCod
 import { activationProblem, normalizeVoucherTerms, runningVoucherChanges, type VoucherTermsInput } from "../vouchers/voucher.terms.js";
 import { recordAdminAction, verifyAuditChain } from "./admin.audit.js";
 import { adminBookingChanges, type AdminBookingUpdate } from "./admin.bookingUpdate.js";
-import { APPROVAL_REVOKE_HOURS, COURT_DECISION_ACTIONS, approvalRevocableUntil, courtReviewChecks, partnerProfileChecks } from "./admin.courtReview.js";
+import {
+  APPROVAL_REVOKE_HOURS,
+  COURT_DECISION_ACTIONS,
+  approvalRevocableUntil,
+  courtReviewChecks,
+  partnerApprovalBlockers,
+  partnerProfileChecks
+} from "./admin.courtReview.js";
 import { adminRepository, type AdminVoucherTerms, type CampaignAudience } from "./admin.repository.js";
 import { recipientGroups, type RecipientGrouping } from "./admin.campaignRecipients.js";
 import { commissionPdf, commissionSheets } from "./admin.commissionExport.js";
@@ -67,10 +74,14 @@ async function courtDecisionError(id: string) {
   return new ConflictError("Không thể cập nhật trạng thái sân, hãy thử lại");
 }
 
-/** Why a partner approval/rejection changed nothing: the profile is gone or no longer pending. */
-async function partnerDecisionError(id: string) {
+/** Why a partner approval/rejection changed nothing: the profile is gone, no longer pending, or has no venue yet. */
+async function partnerDecisionError(id: string, outcome: "APPROVED" | "REJECTED") {
   const partner = await adminRepository.partnerApprovalState(id);
   if (!partner) return new NotFoundError("Không tìm thấy đối tác");
+  if (outcome === "APPROVED" && partner.approvalStatus === "PENDING") {
+    const [blocker] = partnerApprovalBlockers({ courtCount: partner._count.courts });
+    if (blocker) return new ConflictError(blocker, "PARTNER_HAS_NO_COURT");
+  }
   return new ConflictError("Hồ sơ đối tác không còn ở trạng thái chờ duyệt, hãy tải lại trang");
 }
 
@@ -78,7 +89,7 @@ const partnerDecisionNotices = {
   APPROVED: {
     title: "Hồ sơ đối tác đã được duyệt",
     type: "PARTNER_APPROVED",
-    body: "Bạn có thể đăng ký sân để admin duyệt và bắt đầu nhận đặt sân.",
+    body: "Admin sẽ duyệt tiếp các cụm sân bạn đã gửi; sân được duyệt sẽ hiện cho khách tìm và đặt.",
     reasonLabel: "Ghi chú"
   },
   REJECTED: {
@@ -781,6 +792,7 @@ export const adminService = {
       ...partner,
       user,
       courtCount: _count.courts,
+      approvalBlockers: partner.approvalStatus === "PENDING" ? partnerApprovalBlockers({ courtCount: _count.courts }) : [],
       missingChecks: partnerProfileChecks({
         emailVerified,
         phone: user.phone,
@@ -795,9 +807,18 @@ export const adminService = {
   async partnerDetail(id: string) {
     const partner = await adminRepository.partnerDetail(id);
     if (!partner) throw new NotFoundError("Không tìm thấy đối tác");
+    const courts = partner.courts.map(({ category, images, imageRequests, _count, ...court }) => ({
+      ...court,
+      sport: category?.name ?? null,
+      imageUrl: images[0]?.imageUrl ?? imageRequests[0]?.imageUrl ?? null,
+      surfaceCount: _count.surfaces,
+      priceCount: _count.prices
+    }));
     return {
       ...partner,
+      courts,
       commissionRate: partner.commissionRate == null ? null : Number(partner.commissionRate),
+      approvalBlockers: partner.approvalStatus === "PENDING" ? partnerApprovalBlockers({ courtCount: courts.length }) : [],
       history: await adminRepository.moderationHistory("PARTNER", id),
       checks: partnerProfileChecks({
         emailVerified: partner.user.emailVerified,
@@ -816,7 +837,7 @@ export const adminService = {
       await recordAdminAction(actorId, "PARTNER_APPROVED", "PARTNER", id, { reason }, tx);
       return true;
     });
-    if (!decided) throw await partnerDecisionError(id);
+    if (!decided) throw await partnerDecisionError(id, "APPROVED");
     const partner = await adminRepository.partnerApprovalState(id);
     if (partner) await notifyPartnerDecision(partner.userId, id, "APPROVED", reason);
     return { id, approvalStatus: "APPROVED" as const };
@@ -829,7 +850,7 @@ export const adminService = {
       await recordAdminAction(actorId, "PARTNER_REJECTED", "PARTNER", id, { reason }, tx);
       return true;
     });
-    if (!decided) throw await partnerDecisionError(id);
+    if (!decided) throw await partnerDecisionError(id, "REJECTED");
     const partner = await adminRepository.partnerApprovalState(id);
     if (partner) await notifyPartnerDecision(partner.userId, id, "REJECTED", reason);
     return { id, approvalStatus: "REJECTED" as const };

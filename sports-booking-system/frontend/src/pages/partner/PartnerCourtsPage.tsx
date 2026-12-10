@@ -7,6 +7,7 @@ import { BadgeCheck, Boxes, CalendarOff, Clock, Coins, Image, Layers, Lock, MapP
 import { partnerApi } from "../../features/partner/api/partnerApi";
 import { AffectedBookingsModal } from "../../features/partner/components/AffectedBookingsModal";
 import { CourtDepositModal } from "../../features/partner/components/CourtDepositPolicyCard";
+import { PartnerOnboardingChecklist } from "../../features/partner/components/PartnerOnboardingChecklist";
 import { LoadingState, ErrorState, EmptyState } from "../../components/common/States";
 import { PageHero } from "../../components/common/PageHero";
 import { StatCard } from "../../components/common/StatCard";
@@ -44,7 +45,6 @@ export function PartnerCourtsPage() {
   const [deactivateTarget, setDeactivateTarget] = useState<Court | null>(null);
   const [depositTarget, setDepositTarget] = useState<Court | null>(null);
   const courts = useQuery({ queryKey: ["partner-courts"], queryFn: partnerApi.courts });
-  const profile = useQuery({ queryKey: ["partner-profile"], queryFn: partnerApi.profile });
   // Who a pause would touch, shown before the partner confirms it.
   const affected = useQuery({
     queryKey: ["partner-court-affected", deactivateTarget?.id],
@@ -79,15 +79,8 @@ export function PartnerCourtsPage() {
         actions={<Link to="/partner/courts/create"><Button variant="secondary"><Plus className="h-4 w-4" />{t("Thêm sân")}</Button></Link>}
       />
 
-      {/* Admin only approves courts of an approved partner, so explain why courts may stay pending. */}
-      {profile.data && profile.data.approvalStatus !== "APPROVED" && (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          {profile.data.approvalStatus === "REJECTED"
-            ? "Hồ sơ đối tác của bạn đã bị từ chối nên sân chưa thể được duyệt. Hãy cập nhật hồ sơ hoặc liên hệ quản trị viên."
-            : "Hồ sơ đối tác của bạn đang chờ duyệt. Sân chỉ được duyệt sau khi hồ sơ được duyệt."}{" "}
-          <Link to="/partner/settings" className="font-semibold underline">Xem hồ sơ</Link>
-        </div>
-      )}
+      {/* Admin approves courts only of an approved partner: until then, show where the partner stands. */}
+      <PartnerOnboardingChecklist />
 
       {totalCourts > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

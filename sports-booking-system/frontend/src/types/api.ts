@@ -345,6 +345,26 @@ export type AdminPartnerListItem = Pick<PartnerProfile, "id" | "businessName" | 
   user: { id: string; fullName: string; email: string; phone?: string | null; status: "ACTIVE" | "LOCKED" };
   courtCount: number;
   missingChecks: number;
+  /** Why the admin cannot approve this pending partner yet (no venue sent); empty when nothing stops it. */
+  approvalBlockers: string[];
+};
+
+/** A partner's venue as the partner review shows it: enough to judge the partner, the court review page has the rest. */
+export type AdminPartnerCourt = {
+  id: string;
+  name: string;
+  approvalStatus: string;
+  activeStatus: string;
+  address: string;
+  ward?: string | null;
+  district?: string | null;
+  city: string;
+  createdAt: string;
+  sport: string | null;
+  /** The first published photo, else the first one waiting for review. */
+  imageUrl: string | null;
+  surfaceCount: number;
+  priceCount: number;
 };
 
 export type AdminPartner = Omit<PartnerProfile, "user"> & {
@@ -352,7 +372,8 @@ export type AdminPartner = Omit<PartnerProfile, "user"> & {
   /** A partner-specific rate; null means the system default applies. */
   commissionRate?: number | null;
   user: { id: string; fullName: string; email: string; phone?: string | null; status: "ACTIVE" | "LOCKED"; createdAt: string };
-  courts?: Array<{ id: string; name: string; approvalStatus: string; activeStatus: string }>;
+  courts?: AdminPartnerCourt[];
+  approvalBlockers?: string[];
   history?: Array<{ id: string; action: string; reason?: string; createdAt: string }>;
   checks?: CourtReviewCheck[];
 };

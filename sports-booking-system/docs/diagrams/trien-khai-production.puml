@@ -1,7 +1,7 @@
 @startuml trien-khai-production
 ' Sơ đồ kiến trúc triển khai — Hệ thống đặt sân thể thao
 ' Phạm vi: môi trường production (mục tiêu) theo docs/DEPLOYMENT.md và mã nguồn
-' Phiên bản 2.0 · 04/12/2026 · hình trình bày: trien-khai-production.png
+' Phiên bản 2.1 · 10/12/2026 (bỏ ứng dụng di động, đánh số lại kết nối) · hình trình bày: trien-khai-production.png
 ' Số [n] trên đường nối khớp bảng kết nối trong tài liệu kiến trúc triển khai.
 ' Máy không có Graphviz thì giữ dòng pragma dưới để PlantUML tự dàn trang (smetana).
 !pragma layout smetana
@@ -22,14 +22,11 @@ skinparam rectangleFontStyle bold
 skinparam legendBackgroundColor #ffffff
 skinparam legendBorderColor #93a1b0
 
-title Sơ đồ kiến trúc triển khai — Hệ thống đặt sân thể thao\nMôi trường production (mục tiêu) · phiên bản 2.0 · 04/12/2026
+title Sơ đồ kiến trúc triển khai — Hệ thống đặt sân thể thao\nMôi trường production (mục tiêu) · phiên bản 2.1 · 10/12/2026
 
 rectangle "Internet · thiết bị người dùng" as INET #eef1f5;line:33475c;line.dashed {
   node "Máy tính, điện thoại có trình duyệt\n[Chrome, Edge, Safari] · mọi vai trò" <<thiết bị>> as BROWSER {
     artifact "① Ứng dụng web (SPA)\nchạy trong trình duyệt, JWT ở localStorage" as SPA
-  }
-  node "Điện thoại Android\n[Android] · khách hàng" <<thiết bị>> as PHONE {
-    artifact "② Ứng dụng di động\ntệp APK do EAS Build tạo" as APK
   }
 }
 
@@ -42,7 +39,7 @@ rectangle "Vercel\n[PaaS · CDN]" as VERCEL #f2f7fd;line:2f6fb7;line.dashed {
 rectangle "Render hoặc Railway (TBD)\n[PaaS · vùng triển khai TBD]" as PAAS #e6f4eb;line:2a8a5c;line.dashed {
   node "Proxy biên của nền tảng\n[kết thúc TLS · HTTPS, WSS 443]" <<hạ tầng>> as PROXY
   node "Container dịch vụ web · 1 phiên bản\n[Node.js (TBD) · lệnh node dist/server.js · cổng $PORT]" <<container>> as CT {
-    artifact "③ Máy chủ API · dist/server.js" as SERVER {
+    artifact "② Máy chủ API · dist/server.js" as SERVER {
       component "Cổng API REST\n[Express · /api, /health, /api/docs]" as REST
       component "Realtime\n[Socket.IO · /socket.io, chung cổng]" as RT
       component "Tác vụ nền\n[bộ hẹn giờ trong tiến trình]\nđối soát payOS 25 giây, huỷ QR 60 giây,\nđơn quá giờ 15 phút, thông báo 3 giây" as JOBS
@@ -51,7 +48,7 @@ rectangle "Render hoặc Railway (TBD)\n[PaaS · vùng triển khai TBD]" as PAA
 }
 
 rectangle "Dịch vụ học máy (TBD)\n[máy chủ TBD · tuỳ chọn]" as MLZONE #f0eafc;line:7550bf;line.dashed {
-  node "⑤ Dự đoán nhu cầu\n[FastAPI · Uvicorn]" as ML {
+  node "④ Dự đoán nhu cầu\n[FastAPI · Uvicorn]" as ML {
     artifact "serve.py" as SERVE
     artifact "demand_model.joblib\nmô hình Random Forest" as MODEL
   }
@@ -59,7 +56,7 @@ rectangle "Dịch vụ học máy (TBD)\n[máy chủ TBD · tuỳ chọn]" as ML
 
 rectangle "Supabase\n[DBaaS · AWS ap-southeast-2, Sydney]" as SUPA #fdf3e7;line:c26a1f;line.dashed {
   node "Supavisor · bộ gộp kết nối\n[6543 chế độ transaction · 5432 chế độ session]" <<hạ tầng>> as POOL
-  database "④ PostgreSQL · cơ sở dữ liệu\n[73 bảng · giao dịch Serializable]" as PG
+  database "③ PostgreSQL · cơ sở dữ liệu\n[74 bảng · giao dịch Serializable]" as PG
 }
 
 rectangle "Dịch vụ bên ngoài\n[SaaS trên Internet]" as EXT #f6f7f9;line:93a1b0;line.dashed {
@@ -71,30 +68,27 @@ rectangle "Dịch vụ bên ngoài\n[SaaS trên Internet]" as EXT #f6f7f9;line:9
   node "Gemini hoặc Claude\n[Mô hình ngôn ngữ lớn]\nđang cấu hình: Gemini" as LLM
 }
 
-' Thiết bị gọi vào hệ thống
+' Trình duyệt gọi vào hệ thống
 BROWSER --> VEDGE : [1] Tải giao diện\n[HTTPS 443]
 BROWSER --> PROXY : [2] Gọi API, nhận sự kiện\n[HTTPS, WSS 443]
-PHONE --> PROXY : [3] Gọi API\n[HTTPS 443]
 PROXY --> SERVER : HTTP · cổng $PORT
 
 ' Máy chủ API gọi ra
-SERVER --> POOL : [4] Đọc ghi dữ liệu · Prisma\n[PostgreSQL qua TLS · 6543]
+SERVER --> POOL : [3] Đọc ghi dữ liệu · Prisma\n[PostgreSQL qua TLS · 6543]
 POOL --> PG
-SERVER --> ML : [5] Dự đoán\n[HTTP · TBD]
-SERVER --> PAYOS : [6] Gọi API\n[HTTPS 443]
-PAYOS ..> PROXY : [7] Webhook\n[HTTPS 443]
-SERVER --> GOOGLE : [8] Xác minh\n[HTTPS 443]
-SERVER --> CLOUDINARY : [9] Tải tệp lên\n[HTTPS 443]
-SERVER --> SMTP : [10] Gửi email\n[SMTP 587]
-SERVER --> LLM : [11] Chatbot\n[HTTPS 443]
+SERVER --> ML : [4] Dự đoán\n[HTTP · TBD]
+SERVER --> PAYOS : [5] Gọi API\n[HTTPS 443]
+PAYOS ..> PROXY : [6] Webhook\n[HTTPS 443]
+SERVER --> GOOGLE : [7] Xác minh\n[HTTPS 443]
+SERVER --> CLOUDINARY : [8] Tải tệp lên\n[HTTPS 443]
+SERVER --> SMTP : [9] Gửi email\n[SMTP 587]
+SERVER --> LLM : [10] Chatbot\n[HTTPS 443]
 
-' Thiết bị gọi thẳng dịch vụ bên ngoài
-BROWSER --> PAYOS : [12] Trang thanh toán\n[HTTPS 443]
-PHONE --> PAYOS : [12]
-BROWSER --> GOOGLE : [13] Đăng nhập Google\n[HTTPS 443]
-BROWSER --> CLOUDINARY : [14] Ảnh, video từ CDN\n[HTTPS 443]
-PHONE --> CLOUDINARY : [14]
-BROWSER --> EMBED : [15] Bản đồ, QR\n[HTTPS 443]
+' Trình duyệt gọi thẳng dịch vụ bên ngoài
+BROWSER --> PAYOS : [11] Trang thanh toán\n[HTTPS 443]
+BROWSER --> GOOGLE : [12] Đăng nhập Google\n[HTTPS 443]
+BROWSER --> CLOUDINARY : [13] Ảnh, video từ CDN\n[HTTPS 443]
+BROWSER --> EMBED : [14] Bản đồ, QR\n[HTTPS 443]
 
 legend right
   <b>Chú thích</b>

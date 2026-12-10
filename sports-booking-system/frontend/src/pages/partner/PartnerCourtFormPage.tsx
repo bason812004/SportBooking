@@ -11,6 +11,7 @@ import { ErrorState, LoadingState } from "../../components/common/States";
 import { useCategories } from "../../features/courts/hooks/useCourts";
 import { partnerApi, type AffectedBooking } from "../../features/partner/api/partnerApi";
 import { AffectedBookingsModal } from "../../features/partner/components/AffectedBookingsModal";
+import { PartnerOnboardingChecklist } from "../../features/partner/components/PartnerOnboardingChecklist";
 import { CourtSportsSection, newSport, type SportValues } from "../../features/partner/components/CourtSportsSection";
 import { VIETNAM_PROVINCES } from "../../lib/constants";
 import { courtAddress, formatDateTime } from "../../lib/format";
@@ -82,6 +83,10 @@ export function PartnerCourtFormPage() {
     queryFn: () => partnerApi.courtDetail(id!),
     enabled: editing
   });
+  // A partner with no venue yet lands here after signing up (PartnerFirstVenueGate): the admin approves the partner
+  // only once this first venue is in.
+  const ownCourts = useQuery({ queryKey: ["partner-courts"], queryFn: partnerApi.courts, enabled: !editing });
+  const firstVenue = !editing && ownCourts.data?.length === 0;
 
   useEffect(() => {
     if (!court.data) return;
@@ -203,18 +208,24 @@ export function PartnerCourtFormPage() {
     <FormProvider {...form}>
       <form className="mx-auto max-w-6xl space-y-5" onSubmit={form.handleSubmit(submit)}>
         <div>
-          <Link to="/partner/courts" className="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-emerald-700">
-            <ArrowLeft className="h-4 w-4" />
-            Danh sách sân
-          </Link>
-          <h1 className="mt-2 text-3xl font-bold">{editing ? "Chỉnh sửa sân" : "Đăng ký sân mới"}</h1>
+          {!firstVenue && (
+            <Link to="/partner/courts" className="mb-2 inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-emerald-700">
+              <ArrowLeft className="h-4 w-4" />
+              Danh sách sân
+            </Link>
+          )}
+          <h1 className="text-3xl font-bold">{editing ? "Chỉnh sửa sân" : firstVenue ? "Đăng ký cụm sân đầu tiên" : "Đăng ký sân mới"}</h1>
           <p className="mt-1 text-slate-600">
             {editing
               ? "Đổi tên, địa chỉ hoặc môn sẽ đưa sân về chờ admin duyệt lại. Mô tả, giờ mở cửa và % cọc áp dụng ngay; ảnh mới được admin duyệt riêng."
-              : "Điền thông tin cơ sở, các môn và sân con. Admin sẽ duyệt trước khi sân hiển thị cho khách đặt."}
+              : firstVenue
+                ? "Tài khoản đối tác đã sẵn sàng. Gửi cụm sân đầu tiên (thông tin cơ sở, các môn, sân con và bảng giá) để admin duyệt hồ sơ của bạn; các chức năng quản lý mở sau khi bạn gửi."
+                : "Điền thông tin cơ sở, các môn và sân con. Admin sẽ duyệt trước khi sân hiển thị cho khách đặt."}
           </p>
           {editing && court.data && <EditFeedback court={court.data} />}
         </div>
+
+        {firstVenue && <PartnerOnboardingChecklist always hideAction="/partner/courts/create" />}
 
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
           <div className="space-y-5">
@@ -474,7 +485,7 @@ export function PartnerCourtFormPage() {
         </div>
 
         <div className="sticky bottom-4 z-30 flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-line bg-white/95 p-3 shadow-lg backdrop-blur">
-          <Button type="button" variant="secondary" onClick={() => navigate("/partner/courts")}>Hủy</Button>
+          {!firstVenue && <Button type="button" variant="secondary" onClick={() => navigate("/partner/courts")}>Hủy</Button>}
           <Button disabled={mutation.isPending}>
             {mutation.isPending
               ? uploadStatus ?? (editing ? "Đang lưu..." : "Đang đăng ký...")

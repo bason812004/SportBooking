@@ -6,6 +6,7 @@ import { LoadingState } from "../components/common/States";
 
 const DashboardLayout = lazy(() => import("../components/layout/DashboardLayout").then((m) => ({ default: m.DashboardLayout })));
 const RoleLayout = lazy(() => import("../components/layout/RoleLayout").then((m) => ({ default: m.RoleLayout })));
+const PartnerFirstVenueGate = lazy(() => import("./PartnerFirstVenueGate").then((m) => ({ default: m.PartnerFirstVenueGate })));
 const HomePage = lazy(() => import("../pages/public/HomePage").then((m) => ({ default: m.HomePage })));
 const CourtsPage = lazy(() => import("../pages/public/CourtsPage").then((m) => ({ default: m.CourtsPage })));
 const CourtDetailPage = lazy(() => import("../pages/public/CourtDetailPage").then((m) => ({ default: m.CourtDetailPage })));
@@ -171,41 +172,44 @@ export function AppRoutes() {
 
         <Route element={<ProtectedRoute roles={["PARTNER"]} />}>
           <Route element={<DashboardLayout />}>
-            <Route path="partner/dashboard" element={<PartnerDashboardPage />} />
-            <Route path="partner/courts" element={<PartnerCourtsPage />} />
+            {/* Open before the first venue is sent: registering it, and the profile. */}
             <Route path="partner/courts/create" element={<PartnerCourtFormPage />} />
-            <Route path="partner/courts/:id/edit" element={<PartnerCourtFormPage />} />
-            <Route path="partner/courts/:id/surfaces" element={<PartnerCourtSurfacesPage />} />
-            <Route path="partner/courts/:id/prices" element={<PartnerCourtResourcesPage mode="prices" />} />
-            <Route path="partner/courts/:id/services" element={<CourtServicesRedirect />} />
-            <Route path="partner/courts/:id/images" element={<PartnerCourtResourcesPage mode="images" />} />
-            <Route path="partner/courts/:id/blocks" element={<PartnerCourtResourcesPage mode="blocks" />} />
-            <Route path="partner/bookings" element={<PartnerBookingsPage />} />
-            <Route path="partner/vouchers" element={<PartnerVouchersPage />} />
-            <Route path="partner/vouchers/create" element={<PartnerVoucherFormPage />} />
-            <Route path="partner/vouchers/:id/edit" element={<PartnerVoucherFormPage />} />
-            <Route path="partner/reviews" element={<PartnerReviewsPage />} />
-            <Route path="partner/tournaments" element={<PartnerTournamentsPage />} />
-            <Route path="partner/tournaments/create" element={<PartnerTournamentFormPage />} />
-            <Route path="partner/tournaments/:id/edit" element={<PartnerTournamentFormPage />} />
-            <Route path="partner/blogs" element={<PartnerBlogsPage />} />
-            <Route path="partner/blogs/create" element={<PartnerBlogFormPage />} />
-            <Route path="partner/blogs/:id/edit" element={<PartnerBlogFormPage />} />
-            <Route path="partner/calendar" element={<Navigate to="/partner/bookings?view=calendar" replace />} />
-            <Route path="partner/statistics" element={<PartnerStatisticsPage />} />
-            <Route path="partner/report" element={<PartnerReportPage />} />
-            <Route path="partner/dynamic-pricing" element={<PartnerDynamicPricingPage />} />
-            <Route path="partner/dynamic-pricing/create" element={<PartnerDynamicPricingFormPage />} />
-            <Route path="partner/dynamic-pricing/:id/edit" element={<PartnerDynamicPricingFormPage />} />
-            <Route path="partner/demand-prediction" element={<PartnerDemandPredictionPage />} />
-            <Route path="partner/wallet" element={<PartnerWalletPage />} />
-            <Route path="partner/services" element={<PartnerServicesPage />} />
-            <Route path="partner/inventory" element={<PartnerInventoryPage />} />
-            <Route path="partner/purchases" element={<PartnerPurchasesPage />} />
-            <Route path="partner/cashier" element={<PartnerCashierPage />} />
-            <Route path="partner/pos/:bookingId" element={<LegacyPosRedirect base="/partner/cashier" />} />
             <Route path="partner/settings" element={<PartnerSettingsPage />} />
-            <Route path="partner/staff" element={<PartnerStaffPage />} />
+            <Route element={<PartnerFirstVenueGate />}>
+              <Route path="partner/dashboard" element={<PartnerDashboardPage />} />
+              <Route path="partner/courts" element={<PartnerCourtsPage />} />
+              <Route path="partner/courts/:id/edit" element={<PartnerCourtFormPage />} />
+              <Route path="partner/courts/:id/surfaces" element={<PartnerCourtSurfacesPage />} />
+              <Route path="partner/courts/:id/prices" element={<PartnerCourtResourcesPage mode="prices" />} />
+              <Route path="partner/courts/:id/services" element={<CourtServicesRedirect />} />
+              <Route path="partner/courts/:id/images" element={<PartnerCourtResourcesPage mode="images" />} />
+              <Route path="partner/courts/:id/blocks" element={<PartnerCourtResourcesPage mode="blocks" />} />
+              <Route path="partner/bookings" element={<PartnerBookingsPage />} />
+              <Route path="partner/vouchers" element={<PartnerVouchersPage />} />
+              <Route path="partner/vouchers/create" element={<PartnerVoucherFormPage />} />
+              <Route path="partner/vouchers/:id/edit" element={<PartnerVoucherFormPage />} />
+              <Route path="partner/reviews" element={<PartnerReviewsPage />} />
+              <Route path="partner/tournaments" element={<PartnerTournamentsPage />} />
+              <Route path="partner/tournaments/create" element={<PartnerTournamentFormPage />} />
+              <Route path="partner/tournaments/:id/edit" element={<PartnerTournamentFormPage />} />
+              <Route path="partner/blogs" element={<PartnerBlogsPage />} />
+              <Route path="partner/blogs/create" element={<PartnerBlogFormPage />} />
+              <Route path="partner/blogs/:id/edit" element={<PartnerBlogFormPage />} />
+              <Route path="partner/calendar" element={<Navigate to="/partner/bookings?view=calendar" replace />} />
+              <Route path="partner/statistics" element={<PartnerStatisticsPage />} />
+              <Route path="partner/report" element={<PartnerReportPage />} />
+              <Route path="partner/dynamic-pricing" element={<PartnerDynamicPricingPage />} />
+              <Route path="partner/dynamic-pricing/create" element={<PartnerDynamicPricingFormPage />} />
+              <Route path="partner/dynamic-pricing/:id/edit" element={<PartnerDynamicPricingFormPage />} />
+              <Route path="partner/demand-prediction" element={<PartnerDemandPredictionPage />} />
+              <Route path="partner/wallet" element={<PartnerWalletPage />} />
+              <Route path="partner/services" element={<PartnerServicesPage />} />
+              <Route path="partner/inventory" element={<PartnerInventoryPage />} />
+              <Route path="partner/purchases" element={<PartnerPurchasesPage />} />
+              <Route path="partner/cashier" element={<PartnerCashierPage />} />
+              <Route path="partner/pos/:bookingId" element={<LegacyPosRedirect base="/partner/cashier" />} />
+              <Route path="partner/staff" element={<PartnerStaffPage />} />
+            </Route>
           </Route>
         </Route>
 

@@ -1,7 +1,7 @@
 @startuml trien-khai-phat-trien
 ' Sơ đồ triển khai — môi trường phát triển (môi trường đang chạy thực tế)
-' Phiên bản 2.0 · 04/12/2026 · hình trình bày: trien-khai-phat-trien.png
-' Chữ cái (a)–(k) khớp bảng kết nối môi trường phát triển trong tài liệu.
+' Phiên bản 2.1 · 10/12/2026 (bỏ ứng dụng di động và Expo Metro) · hình trình bày: trien-khai-phat-trien.png
+' Chữ cái (a)–(i) khớp bảng kết nối môi trường phát triển trong tài liệu.
 !pragma layout smetana
 
 skinparam defaultFontName "SansSerif"
@@ -17,21 +17,14 @@ skinparam databaseBackgroundColor #fcefdf
 skinparam databaseBorderColor #c0691f
 skinparam rectangleFontStyle bold
 
-title Sơ đồ triển khai — môi trường phát triển\nphiên bản 2.0 · 04/12/2026 · ký hiệu như sơ đồ production
-
-rectangle "Mạng LAN Wi-Fi\n[mạng nội bộ]" as LAN #eef1f5;line:33475c;line.dashed {
-  node "Điện thoại Android\n[Expo Go hoặc bản development]" <<thiết bị>> as PHONE {
-    artifact "② Ứng dụng di động\ngọi http://<IP LAN>:8080/api" as APP
-  }
-}
+title Sơ đồ triển khai — môi trường phát triển\nphiên bản 2.1 · 10/12/2026 · ký hiệu như sơ đồ production
 
 rectangle "Máy tính phát triển\n[Windows 11 · Node.js 22.14 · Python .venv]" as DEV #e6f4eb;line:2a8a5c;line.dashed {
-  component "Expo Metro\n[cổng 8081]\ngói JS cho ②" as METRO
   component "Trình duyệt\n[localhost]\nkiểm thử giao diện" as BROWSER
   component "Vite dev server\n[localhost:5173]\n① SPA từ mã nguồn" as VITE
-  component "③ Máy chủ API\n[Node.js · tsx watch · 0.0.0.0:8080]\nREST, Socket.IO và tác vụ nền\nNODE_ENV=development: CORS nhận mọi nguồn,\ncho phép hoàn tất thanh toán thủ công" as API
+  component "② Máy chủ API\n[Node.js · tsx watch · 0.0.0.0:8080]\nREST, Socket.IO và tác vụ nền\nNODE_ENV=development: CORS nhận mọi nguồn,\ncho phép hoàn tất thanh toán thủ công" as API
   component "ngrok agent\n[đường hầm ra Internet]\nchuyển tiếp tới :8080" as AGENT
-  component "⑤ Dự đoán nhu cầu\n[Uvicorn · 127.0.0.1:8001]\ndemand_model.joblib" as ML
+  component "④ Dự đoán nhu cầu\n[Uvicorn · 127.0.0.1:8001]\ndemand_model.joblib" as ML
   component "Script vận hành\n[Prisma CLI, tsx, Python]\nmigration SQL, seed, huấn luyện mô hình" as SCRIPTS
 }
 
@@ -42,19 +35,17 @@ rectangle "Internet\n[dịch vụ bên ngoài]" as NET #f6f7f9;line:93a1b0;line.
 
 rectangle "Supabase\n[AWS ap-southeast-2]" as SUPA #fdf3e7;line:c26a1f;line.dashed {
   node "Supavisor\n[6543 transaction · 5432 session]" <<hạ tầng>> as POOL
-  database "④ PostgreSQL\n[73 bảng]" as PG
+  database "③ PostgreSQL\n[74 bảng]" as PG
 }
 
 BROWSER --> VITE : (a) HTTP 5173
 BROWSER --> API : (b) HTTP, WS 8080
-PHONE --> METRO : (c) HTTP 8081
-PHONE --> API : (d) HTTP 8080 qua IP LAN
-API --> ML : (e) HTTP 8001
-API --> POOL : (f) PostgreSQL/TLS 6543
-SCRIPTS --> POOL : (g) TLS 5432, 6543
+API --> ML : (c) HTTP 8001
+API --> POOL : (d) PostgreSQL/TLS 6543
+SCRIPTS --> POOL : (e) TLS 5432, 6543
 POOL --> PG
-SAAS ..> NGROK : (h) webhook\n[HTTPS 443]
-NGROK --> AGENT : (i) đường hầm TLS
-AGENT --> API : (j) HTTP 8080
-API --> SAAS : (k) HTTPS 443, SMTP 587\nnhư [6], [8]–[11]
+SAAS ..> NGROK : (f) webhook\n[HTTPS 443]
+NGROK --> AGENT : (g) đường hầm TLS
+AGENT --> API : (h) HTTP 8080
+API --> SAAS : (i) HTTPS 443, SMTP 587\nnhư [5], [7]–[10]
 @enduml

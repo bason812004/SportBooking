@@ -1,10 +1,19 @@
 let cachedApp = null;
 let initPromise = null;
+let requestJobs = null;
 
 async function loadApp() {
   if (cachedApp) return cachedApp;
   const { app } = await import("../dist/app.js");
   cachedApp = app;
+  // Vercel runs no timers between requests (server.ts is never started here): requests themselves expire abandoned
+  // QR holds and deliver admin notices, at most once a minute per instance (modules/scheduled-jobs).
+  requestJobs = await import("../dist/modules/scheduled-jobs/scheduledJobs.service.js")
+    .then((m) => m.scheduledJobsService)
+    .catch((error) => {
+      console.error("[Vercel Backend] Request jobs unavailable:", error);
+      return null;
+    });
 
   if (!initPromise) {
     initPromise = Promise.all([
@@ -23,6 +32,9 @@ export default async function handler(req, res) {
     const app = await loadApp();
     if (req.url !== "/health" && req.url !== "/") {
       await initPromise;
+      if (requestJobs && req.method !== "OPTIONS" && !req.url.startsWith("/api/internal/jobs")) {
+        await requestJobs.runDueRequestJobs();
+      }
     }
     return app(req, res);
   } catch (error) {

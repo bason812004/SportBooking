@@ -1,0 +1,199 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1348" width="1000" height="1348">
+<defs><marker id="a0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7d8a9a"/></marker><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2f66d0"/></marker><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8150d4"/></marker><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f8d67"/></marker><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c63a51"/></marker></defs>
+<rect width="1000" height="1348" fill="#ffffff"/>
+<path d="M166.0,104.0 L461.0,104.0" fill="none" stroke="#7d8a9a" stroke-width="1.8" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#a0)"/>
+<path d="M652.0,104.0 L690.0,104.0" fill="none" stroke="#7d8a9a" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M690.0,32.0 L690.0,176.0" fill="none" stroke="#7d8a9a" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M690.0,32.0 L711.0,32.0" fill="none" stroke="#7d8a9a" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,56.0 L711.0,56.0" fill="none" stroke="#7d8a9a" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,80.0 L711.0,80.0" fill="none" stroke="#7d8a9a" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,104.0 L711.0,104.0" fill="none" stroke="#7d8a9a" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,128.0 L711.0,128.0" fill="none" stroke="#7d8a9a" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,152.0 L711.0,152.0" fill="none" stroke="#7d8a9a" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,176.0 L711.0,176.0" fill="none" stroke="#7d8a9a" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M166.0,316.0 L222.0,316.0 L222.0,712.0 L237.0,712.0" fill="none" stroke="#2f66d0" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#a1)"/>
+<path d="M388.0,712.0 L404.0,712.0 L404.0,316.0 L461.0,316.0" fill="none" stroke="#2f66d0" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#a1)"/>
+<path d="M652.0,316.0 L690.0,316.0" fill="none" stroke="#2f66d0" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M690.0,220.0 L690.0,412.0" fill="none" stroke="#2f66d0" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M690.0,220.0 L711.0,220.0" fill="none" stroke="#2f66d0" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,244.0 L711.0,244.0" fill="none" stroke="#2f66d0" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,268.0 L711.0,268.0" fill="none" stroke="#2f66d0" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,292.0 L711.0,292.0" fill="none" stroke="#2f66d0" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,316.0 L711.0,316.0" fill="none" stroke="#2f66d0" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,340.0 L711.0,340.0" fill="none" stroke="#2f66d0" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,364.0 L711.0,364.0" fill="none" stroke="#2f66d0" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,388.0 L711.0,388.0" fill="none" stroke="#2f66d0" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,412.0 L711.0,412.0" fill="none" stroke="#2f66d0" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M166.0,600.0 L210.0,600.0 L210.0,728.0 L237.0,728.0" fill="none" stroke="#8150d4" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#a2)"/>
+<path d="M388.0,728.0 L416.0,728.0 L416.0,600.0 L461.0,600.0" fill="none" stroke="#8150d4" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#a2)"/>
+<path d="M652.0,600.0 L690.0,600.0" fill="none" stroke="#8150d4" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M690.0,456.0 L690.0,744.0" fill="none" stroke="#8150d4" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M690.0,456.0 L711.0,456.0" fill="none" stroke="#8150d4" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,480.0 L711.0,480.0" fill="none" stroke="#8150d4" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,504.0 L711.0,504.0" fill="none" stroke="#8150d4" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,528.0 L711.0,528.0" fill="none" stroke="#8150d4" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,552.0 L711.0,552.0" fill="none" stroke="#8150d4" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,576.0 L711.0,576.0" fill="none" stroke="#8150d4" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,600.0 L711.0,600.0" fill="none" stroke="#8150d4" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,624.0 L711.0,624.0" fill="none" stroke="#8150d4" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,648.0 L711.0,648.0" fill="none" stroke="#8150d4" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,672.0 L711.0,672.0" fill="none" stroke="#8150d4" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,696.0 L711.0,696.0" fill="none" stroke="#8150d4" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,720.0 L711.0,720.0" fill="none" stroke="#8150d4" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,744.0 L711.0,744.0" fill="none" stroke="#8150d4" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M166.0,872.0 L210.0,872.0 L210.0,744.0 L237.0,744.0" fill="none" stroke="#1f8d67" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#a3)"/>
+<path d="M388.0,744.0 L416.0,744.0 L416.0,872.0 L461.0,872.0" fill="none" stroke="#1f8d67" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#a3)"/>
+<path d="M652.0,872.0 L690.0,872.0" fill="none" stroke="#1f8d67" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M690.0,788.0 L690.0,956.0" fill="none" stroke="#1f8d67" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M690.0,788.0 L711.0,788.0" fill="none" stroke="#1f8d67" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,812.0 L711.0,812.0" fill="none" stroke="#1f8d67" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,836.0 L711.0,836.0" fill="none" stroke="#1f8d67" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,860.0 L711.0,860.0" fill="none" stroke="#1f8d67" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,884.0 L711.0,884.0" fill="none" stroke="#1f8d67" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,908.0 L711.0,908.0" fill="none" stroke="#1f8d67" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,932.0 L711.0,932.0" fill="none" stroke="#1f8d67" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,956.0 L711.0,956.0" fill="none" stroke="#1f8d67" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M166.0,1156.0 L222.0,1156.0 L222.0,760.0 L237.0,760.0" fill="none" stroke="#c63a51" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#a4)"/>
+<path d="M388.0,760.0 L404.0,760.0 L404.0,1156.0 L461.0,1156.0" fill="none" stroke="#c63a51" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#a4)"/>
+<path d="M652.0,1156.0 L690.0,1156.0" fill="none" stroke="#c63a51" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M690.0,1000.0 L690.0,1312.0" fill="none" stroke="#c63a51" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M690.0,1000.0 L711.0,1000.0" fill="none" stroke="#c63a51" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,1024.0 L711.0,1024.0" fill="none" stroke="#c63a51" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,1048.0 L711.0,1048.0" fill="none" stroke="#c63a51" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,1072.0 L711.0,1072.0" fill="none" stroke="#c63a51" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,1096.0 L711.0,1096.0" fill="none" stroke="#c63a51" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,1120.0 L711.0,1120.0" fill="none" stroke="#c63a51" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,1144.0 L711.0,1144.0" fill="none" stroke="#c63a51" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,1168.0 L711.0,1168.0" fill="none" stroke="#c63a51" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,1192.0 L711.0,1192.0" fill="none" stroke="#c63a51" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,1216.0 L711.0,1216.0" fill="none" stroke="#c63a51" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,1240.0 L711.0,1240.0" fill="none" stroke="#c63a51" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,1264.0 L711.0,1264.0" fill="none" stroke="#c63a51" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,1288.0 L711.0,1288.0" fill="none" stroke="#c63a51" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M690.0,1312.0 L711.0,1312.0" fill="none" stroke="#c63a51" stroke-width="1.4" stroke-linejoin="round"/>
+<rect x="16.0" y="84.0" width="150" height="40" rx="7" fill="#5b6b7d"/>
+<text x="91.0" y="104.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" dominant-baseline="central">Khách vãng lai</text>
+<rect x="462.0" y="84.0" width="190" height="40" rx="9" fill="#eef1f5" stroke="#7d8a9a" stroke-width="1.6"/>
+<text x="557.0" y="104.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#46525f" text-anchor="middle" dominant-baseline="central">Trang chủ công khai</text>
+<rect x="712.0" y="22.0" width="272" height="20" rx="4" fill="#eef2f6" stroke="#b4bfcc" stroke-width="1"/>
+<text x="848.0" y="32.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Khám phá sân</text>
+<rect x="712.0" y="46.0" width="272" height="20" rx="4" fill="#eef2f6" stroke="#b4bfcc" stroke-width="1"/>
+<text x="848.0" y="56.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Chi tiết sân, lịch trống</text>
+<rect x="712.0" y="70.0" width="272" height="20" rx="4" fill="#eef2f6" stroke="#b4bfcc" stroke-width="1"/>
+<text x="848.0" y="80.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Voucher</text>
+<rect x="712.0" y="94.0" width="272" height="20" rx="4" fill="#eef2f6" stroke="#b4bfcc" stroke-width="1"/>
+<text x="848.0" y="104.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Tìm đồng đội</text>
+<rect x="712.0" y="118.0" width="272" height="20" rx="4" fill="#eef2f6" stroke="#b4bfcc" stroke-width="1"/>
+<text x="848.0" y="128.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Blog, giải đấu</text>
+<rect x="712.0" y="142.0" width="272" height="20" rx="4" fill="#eef2f6" stroke="#b4bfcc" stroke-width="1"/>
+<text x="848.0" y="152.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Đăng ký đối tác</text>
+<rect x="712.0" y="166.0" width="272" height="20" rx="4" fill="#eef2f6" stroke="#b4bfcc" stroke-width="1"/>
+<text x="848.0" y="176.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Trợ lý ảo (chatbot)</text>
+<rect x="16.0" y="296.0" width="150" height="40" rx="7" fill="#2358c7"/>
+<text x="91.0" y="316.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" dominant-baseline="central">Khách hàng</text>
+<rect x="462.0" y="296.0" width="190" height="40" rx="9" fill="#e8f0fe" stroke="#2f66d0" stroke-width="1.6"/>
+<text x="557.0" y="316.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#1d4fb8" text-anchor="middle" dominant-baseline="central">Trang khách hàng</text>
+<rect x="712.0" y="210.0" width="272" height="20" rx="4" fill="#e7effd" stroke="#9dbbef" stroke-width="1"/>
+<text x="848.0" y="220.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Đặt sân</text>
+<rect x="712.0" y="234.0" width="272" height="20" rx="4" fill="#e7effd" stroke="#9dbbef" stroke-width="1"/>
+<text x="848.0" y="244.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Thanh toán QR</text>
+<rect x="712.0" y="258.0" width="272" height="20" rx="4" fill="#e7effd" stroke="#9dbbef" stroke-width="1"/>
+<text x="848.0" y="268.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Lịch sử và chi tiết đơn</text>
+<rect x="712.0" y="282.0" width="272" height="20" rx="4" fill="#e7effd" stroke="#9dbbef" stroke-width="1"/>
+<text x="848.0" y="292.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Voucher của tôi</text>
+<rect x="712.0" y="306.0" width="272" height="20" rx="4" fill="#e7effd" stroke="#9dbbef" stroke-width="1"/>
+<text x="848.0" y="316.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Nhóm đã tham gia</text>
+<rect x="712.0" y="330.0" width="272" height="20" rx="4" fill="#e7effd" stroke="#9dbbef" stroke-width="1"/>
+<text x="848.0" y="340.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Bài đăng tìm đồng đội</text>
+<rect x="712.0" y="354.0" width="272" height="20" rx="4" fill="#e7effd" stroke="#9dbbef" stroke-width="1"/>
+<text x="848.0" y="364.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Bài viết của tôi</text>
+<rect x="712.0" y="378.0" width="272" height="20" rx="4" fill="#e7effd" stroke="#9dbbef" stroke-width="1"/>
+<text x="848.0" y="388.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Hồ sơ cá nhân</text>
+<rect x="712.0" y="402.0" width="272" height="20" rx="4" fill="#e7effd" stroke="#9dbbef" stroke-width="1"/>
+<text x="848.0" y="412.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Thông báo</text>
+<rect x="16.0" y="580.0" width="150" height="40" rx="7" fill="#7039c8"/>
+<text x="91.0" y="600.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" dominant-baseline="central">Đối tác</text>
+<rect x="462.0" y="580.0" width="190" height="40" rx="9" fill="#f3ecfd" stroke="#8150d4" stroke-width="1.6"/>
+<text x="557.0" y="600.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#5b2ea6" text-anchor="middle" dominant-baseline="central">Cổng đối tác</text>
+<rect x="712.0" y="446.0" width="272" height="20" rx="4" fill="#f2ebfd" stroke="#c4aaec" stroke-width="1"/>
+<text x="848.0" y="456.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Bảng điều khiển</text>
+<rect x="712.0" y="470.0" width="272" height="20" rx="4" fill="#f2ebfd" stroke="#c4aaec" stroke-width="1"/>
+<text x="848.0" y="480.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Thu ngân (POS)</text>
+<rect x="712.0" y="494.0" width="272" height="20" rx="4" fill="#f2ebfd" stroke="#c4aaec" stroke-width="1"/>
+<text x="848.0" y="504.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Quản lý sân, bảng giá</text>
+<rect x="712.0" y="518.0" width="272" height="20" rx="4" fill="#f2ebfd" stroke="#c4aaec" stroke-width="1"/>
+<text x="848.0" y="528.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Đơn đặt sân</text>
+<rect x="712.0" y="542.0" width="272" height="20" rx="4" fill="#f2ebfd" stroke="#c4aaec" stroke-width="1"/>
+<text x="848.0" y="552.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Dịch vụ, tồn kho, nhập hàng</text>
+<rect x="712.0" y="566.0" width="272" height="20" rx="4" fill="#f2ebfd" stroke="#c4aaec" stroke-width="1"/>
+<text x="848.0" y="576.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Nhân viên quầy</text>
+<rect x="712.0" y="590.0" width="272" height="20" rx="4" fill="#f2ebfd" stroke="#c4aaec" stroke-width="1"/>
+<text x="848.0" y="600.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Định giá động</text>
+<rect x="712.0" y="614.0" width="272" height="20" rx="4" fill="#f2ebfd" stroke="#c4aaec" stroke-width="1"/>
+<text x="848.0" y="624.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Dự đoán nhu cầu</text>
+<rect x="712.0" y="638.0" width="272" height="20" rx="4" fill="#f2ebfd" stroke="#c4aaec" stroke-width="1"/>
+<text x="848.0" y="648.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Voucher, đánh giá</text>
+<rect x="712.0" y="662.0" width="272" height="20" rx="4" fill="#f2ebfd" stroke="#c4aaec" stroke-width="1"/>
+<text x="848.0" y="672.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Bài viết, giải đấu</text>
+<rect x="712.0" y="686.0" width="272" height="20" rx="4" fill="#f2ebfd" stroke="#c4aaec" stroke-width="1"/>
+<text x="848.0" y="696.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Doanh thu, báo cáo</text>
+<rect x="712.0" y="710.0" width="272" height="20" rx="4" fill="#f2ebfd" stroke="#c4aaec" stroke-width="1"/>
+<text x="848.0" y="720.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Ví và quyết toán</text>
+<rect x="712.0" y="734.0" width="272" height="20" rx="4" fill="#f2ebfd" stroke="#c4aaec" stroke-width="1"/>
+<text x="848.0" y="744.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Cài đặt</text>
+<rect x="16.0" y="852.0" width="150" height="40" rx="7" fill="#13795a"/>
+<text x="91.0" y="872.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" dominant-baseline="central">Nhân viên quầy</text>
+<rect x="462.0" y="852.0" width="190" height="40" rx="9" fill="#e7f5ef" stroke="#1f8d67" stroke-width="1.6"/>
+<text x="557.0" y="872.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#11694a" text-anchor="middle" dominant-baseline="central">Cổng nhân viên</text>
+<rect x="712.0" y="778.0" width="272" height="20" rx="4" fill="#e7f4ee" stroke="#94cfb4" stroke-width="1"/>
+<text x="848.0" y="788.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Bảng điều khiển</text>
+<rect x="712.0" y="802.0" width="272" height="20" rx="4" fill="#e7f4ee" stroke="#94cfb4" stroke-width="1"/>
+<text x="848.0" y="812.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Thu ngân (POS)</text>
+<rect x="712.0" y="826.0" width="272" height="20" rx="4" fill="#e7f4ee" stroke="#94cfb4" stroke-width="1"/>
+<text x="848.0" y="836.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Đặt sân tại quầy</text>
+<rect x="712.0" y="850.0" width="272" height="20" rx="4" fill="#e7f4ee" stroke="#94cfb4" stroke-width="1"/>
+<text x="848.0" y="860.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Đơn đặt sân</text>
+<rect x="712.0" y="874.0" width="272" height="20" rx="4" fill="#e7f4ee" stroke="#94cfb4" stroke-width="1"/>
+<text x="848.0" y="884.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Dịch vụ &amp; Món</text>
+<rect x="712.0" y="898.0" width="272" height="20" rx="4" fill="#e7f4ee" stroke="#94cfb4" stroke-width="1"/>
+<text x="848.0" y="908.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Tồn kho (chỉ xem)</text>
+<rect x="712.0" y="922.0" width="272" height="20" rx="4" fill="#e7f4ee" stroke="#94cfb4" stroke-width="1"/>
+<text x="848.0" y="932.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Báo cáo</text>
+<rect x="712.0" y="946.0" width="272" height="20" rx="4" fill="#e7f4ee" stroke="#94cfb4" stroke-width="1"/>
+<text x="848.0" y="956.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Tài khoản</text>
+<rect x="16.0" y="1136.0" width="150" height="40" rx="7" fill="#b42a40"/>
+<text x="91.0" y="1156.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle" dominant-baseline="central">Quản trị viên</text>
+<rect x="462.0" y="1136.0" width="190" height="40" rx="9" fill="#fdecef" stroke="#c63a51" stroke-width="1.6"/>
+<text x="557.0" y="1156.0" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#a02338" text-anchor="middle" dominant-baseline="central">Cổng quản trị</text>
+<rect x="712.0" y="990.0" width="272" height="20" rx="4" fill="#fdeaed" stroke="#eaa5b1" stroke-width="1"/>
+<text x="848.0" y="1000.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Bảng điều khiển, thống kê</text>
+<rect x="712.0" y="1014.0" width="272" height="20" rx="4" fill="#fdeaed" stroke="#eaa5b1" stroke-width="1"/>
+<text x="848.0" y="1024.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Báo cáo doanh thu</text>
+<rect x="712.0" y="1038.0" width="272" height="20" rx="4" fill="#fdeaed" stroke="#eaa5b1" stroke-width="1"/>
+<text x="848.0" y="1048.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Đơn đặt sân</text>
+<rect x="712.0" y="1062.0" width="272" height="20" rx="4" fill="#fdeaed" stroke="#eaa5b1" stroke-width="1"/>
+<text x="848.0" y="1072.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Tất cả sân, duyệt sân</text>
+<rect x="712.0" y="1086.0" width="272" height="20" rx="4" fill="#fdeaed" stroke="#eaa5b1" stroke-width="1"/>
+<text x="848.0" y="1096.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Danh mục sân</text>
+<rect x="712.0" y="1110.0" width="272" height="20" rx="4" fill="#fdeaed" stroke="#eaa5b1" stroke-width="1"/>
+<text x="848.0" y="1120.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Người dùng, đối tác</text>
+<rect x="712.0" y="1134.0" width="272" height="20" rx="4" fill="#fdeaed" stroke="#eaa5b1" stroke-width="1"/>
+<text x="848.0" y="1144.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Voucher, thông báo</text>
+<rect x="712.0" y="1158.0" width="272" height="20" rx="4" fill="#fdeaed" stroke="#eaa5b1" stroke-width="1"/>
+<text x="848.0" y="1168.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Đánh giá</text>
+<rect x="712.0" y="1182.0" width="272" height="20" rx="4" fill="#fdeaed" stroke="#eaa5b1" stroke-width="1"/>
+<text x="848.0" y="1192.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Duyệt bài viết, giải đấu</text>
+<rect x="712.0" y="1206.0" width="272" height="20" rx="4" fill="#fdeaed" stroke="#eaa5b1" stroke-width="1"/>
+<text x="848.0" y="1216.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Tài chính, hoa hồng</text>
+<rect x="712.0" y="1230.0" width="272" height="20" rx="4" fill="#fdeaed" stroke="#eaa5b1" stroke-width="1"/>
+<text x="848.0" y="1240.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Quyết toán, rút tiền</text>
+<rect x="712.0" y="1254.0" width="272" height="20" rx="4" fill="#fdeaed" stroke="#eaa5b1" stroke-width="1"/>
+<text x="848.0" y="1264.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Báo cáo vi phạm</text>
+<rect x="712.0" y="1278.0" width="272" height="20" rx="4" fill="#fdeaed" stroke="#eaa5b1" stroke-width="1"/>
+<text x="848.0" y="1288.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Nhật ký kiểm toán, blockchain</text>
+<rect x="712.0" y="1302.0" width="272" height="20" rx="4" fill="#fdeaed" stroke="#eaa5b1" stroke-width="1"/>
+<text x="848.0" y="1312.5" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2937" text-anchor="middle" dominant-baseline="central">Tài khoản quản trị</text>
+<rect x="238.0" y="694.0" width="150" height="84" rx="9" fill="#24584a"/>
+<text x="313.0" y="725.0" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="700" fill="#ffffff" text-anchor="middle" dominant-baseline="central">Đăng nhập</text>
+<text x="313.0" y="751.0" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#d8ebe3" text-anchor="middle" dominant-baseline="central">Điểm vào chung</text>
+</svg>

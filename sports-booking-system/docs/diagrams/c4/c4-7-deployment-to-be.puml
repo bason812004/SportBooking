@@ -1,0 +1,55 @@
+@startuml c4-7-deployment-to-be
+' C4 deployment diagram, TO-BE (proposal, December 2026). Providers and regions are examples to verify, not facts.
+' AS-IS for comparison: docs/diagrams/trien-khai-production.puml and docs/DEPLOYMENT.md (one API instance,
+' Supabase in ap-southeast-2 about 0.6 s per query from Vietnam, no CI, no container image).
+' Rendered: c4-7-deployment-to-be.svg / .png
+!pragma layout smetana
+!include <C4/C4_Deployment>
+
+AddElementTag("later", $borderStyle=DashedLine(), $legendText="added only when needed")
+
+title Deployment - TO-BE: one region next to users and data, API and worker split
+
+Deployment_Node(devices, "User devices") {
+  Deployment_Node(browser, "Web browser", "computer or phone") {
+    Container(spa, "Web SPA", "React bundle")
+  }
+}
+
+Deployment_Node(cdn, "Vercel", "static hosting and CDN") {
+  Container(static, "SPA assets", "Vite build output")
+}
+
+Deployment_Node(region, "Cloud region in Singapore", "one region for compute and database") {
+  Deployment_Node(apiNode, "API service", "container image, 2+ instances behind a load balancer, /health checks") {
+    Container(api, "API service", "Node.js, Express")
+  }
+  Deployment_Node(workerNode, "Worker service", "same image, 1 instance") {
+    Container(worker, "Worker", "Node.js")
+  }
+  Deployment_Node(supabase, "Supabase project", "moved next to the API") {
+    ContainerDb(db, "PostgreSQL", "pooler for API, direct connection for worker and migrations")
+  }
+  Deployment_Node(redisNode, "Managed Redis", "only with 2+ API instances", $tags="later") {
+    ContainerDb(redis, "Redis", "Socket.IO adapter, cache, rate limits")
+  }
+  Deployment_Node(mlNode, "Private service", "no public ingress") {
+    Container(ml, "Demand model service", "FastAPI")
+  }
+}
+
+Deployment_Node(ci, "GitHub Actions") {
+  Container(pipeline, "CI/CD pipeline", "type-check, tests, migration check, image build, deploy")
+}
+
+Rel(browser, cdn, "Loads app", "HTTPS")
+Rel(spa, api, "REST + Socket.IO", "HTTPS / WSS")
+Rel(api, db, "SQL", "TLS")
+Rel(worker, db, "SQL, job leases", "TLS")
+Rel(api, redis, "pub/sub, cache")
+Rel(worker, ml, "Scoring", "HTTP + token")
+Rel(pipeline, apiNode, "Deploys image")
+Rel(pipeline, supabase, "Applies versioned migrations")
+
+SHOW_LEGEND()
+@enduml

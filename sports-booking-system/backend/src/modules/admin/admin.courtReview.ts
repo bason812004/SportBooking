@@ -66,6 +66,14 @@ export function partnerProfileChecks(input: PartnerProfileCheckInput): CourtRevi
   ];
 }
 
+/**
+ * What stops an admin approving a pending partner: a partner is a business with a venue, so its first venue must be in
+ * (enforced again in adminRepository.decidePendingPartner). Rejecting needs nothing.
+ */
+export function partnerApprovalBlockers(input: { courtCount: number }) {
+  return input.courtCount > 0 ? [] : ["Đối tác chưa gửi cụm sân nào. Chỉ duyệt hồ sơ khi đối tác đã đăng ký ít nhất một cụm sân."];
+}
+
 export function courtReviewChecks(input: CourtReviewInput) {
   const blockers: string[] = [];
   if (input.courtStatus !== "PENDING") blockers.push("Sân không còn ở trạng thái chờ duyệt");

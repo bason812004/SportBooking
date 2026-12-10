@@ -1,0 +1,52 @@
+@startuml c4-2-container-as-is
+' C4 level 2 - Containers, AS-IS (December 2026).
+' Evidence: backend/src/server.ts (timers, start-up DDL), app.ts, config/db.ts, realtime/realtime.server.ts,
+' frontend/src/lib/axios.ts + socket.ts, ml/serve.py, ml/scripts/export_training_data.py,
+' docs/DEPLOYMENT.md (single instance, Vercel, Render/Railway, Supabase ap-southeast-2). Rendered: c4-2-container-as-is.svg / .png
+!pragma layout smetana
+!include <C4/C4_Container>
+
+AddElementTag("optional", $borderStyle=DashedLine(), $legendText="optional, off unless configured")
+AddElementTag("offline", $bgColor="#6b7b8c", $borderColor="#4f5b68", $legendText="offline tooling, run by hand")
+AddElementTag("hotspot", $bgColor="#b03a2e", $borderColor="#7b241c", $legendText="architectural hotspot")
+
+title Containers - Sports Booking System (AS-IS)\n(dashed arrow: polling on a timer)
+
+Person(customer, "Customer")
+Person(ops, "Court owner, court staff, admin")
+
+System_Boundary(sbs, "Sports Booking System") {
+  Container(spa, "Web SPA", "React 19, Vite, TanStack Query, Socket.IO client", "All four roles, about 52,000 lines. Access and refresh tokens in localStorage. Static hosting (Vercel).")
+  Container(api, "API server, one process", "Node.js, Express 4, TypeScript, Prisma 6, Socket.IO 4", "42 modules, 385 endpoints, WebSocket gateway, 5 interval timers, in-memory caches and rate limits, schema DDL at start.", $tags="hotspot")
+  ContainerDb(db, "PostgreSQL", "Supabase, ap-southeast-2", "74 tables. Triggers: updated_at, append-only ledgers, admin notification outbox. About 100 SQL files applied by hand.")
+  Container(ml, "Demand model service", "Python, FastAPI, scikit-learn", "POST /predict/batch; used when ML_SERVICE_URL is set and a court has 50+ bookings.", $tags="optional")
+  Container(train, "ML training scripts", "Python, pandas, psycopg2", "Export booking history, train and evaluate demand_model.joblib.", $tags="offline")
+}
+
+System_Ext(gateway, "payOS / SePay")
+System_Ext(vietqr, "VietQR images")
+System_Ext(google, "Google Identity")
+System_Ext(smtp, "SMTP (Gmail)")
+System_Ext(cloud, "Cloudinary")
+System_Ext(llm, "Gemini / Claude")
+
+Rel(customer, spa, "Uses", "HTTPS")
+Rel(ops, spa, "Uses", "HTTPS")
+Rel(spa, api, "REST and live updates", "HTTPS JSON + Socket.IO, Bearer JWT")
+Rel(api, db, "Prisma ORM + about 310 raw SQL calls; DDL at start", "TLS, pool forced to 30")
+Rel(api, ml, "Scores slots, 2 s timeout, else rules", "HTTP JSON")
+Rel(train, db, "Reads booking history", "SQL")
+Rel(train, ml, "Writes model file", "joblib")
+Rel(api, gateway, "Creates payment links", "HTTPS")
+' Plain arrow so the dashed style shows (relationship tags do not restyle lines with smetana).
+api -[#666666,dashed]-> gateway : **Polls every pending payment, every 25 s**\n//<size:11>[HTTPS]</size>//
+Rel(gateway, api, "Webhook", "HTTPS")
+Rel(spa, vietqr, "Loads QR image", "HTTPS")
+Rel(api, google, "Verifies ID token", "HTTPS")
+Rel(api, smtp, "Registration code, notices", "SMTP")
+Rel(api, cloud, "Uploads media from memory", "HTTPS")
+Rel(spa, cloud, "Loads media", "HTTPS")
+Rel(api, llm, "Chat with tools, up to 6 rounds, 45 s", "HTTPS")
+
+SHOW_LEGEND()
+@enduml

@@ -6,6 +6,7 @@ import { realtimeService } from "../realtime/realtime.service.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
 import { announceCourtAvailability } from "../realtime/courtAvailability.js";
 import { invalidateWeeklyScheduleCache } from "../weekly-schedule/weeklySchedule.service.js";
+import { expireOverdueQrPayments } from "./payment.expiry.js";
 
 function releaseCourtSlots(courtId: string) {
   invalidateWeeklyScheduleCache(courtId);
@@ -13,21 +14,13 @@ function releaseCourtSlots(courtId: string) {
 }
 
 /**
- * Cancels bookings whose payment deadline passed. Before this ran, an unpaid booking was only
+ * Cancels bookings whose payment deadline passed (payment.expiry.ts). Before this ran, an unpaid booking was only
  * expired when its owner reopened the payment screen, and until then it kept the slot taken.
- * The payment status reads expire an overdue QR the same way at once (payment.expiry.ts).
  */
 async function expireOverduePayments() {
   try {
-    const overdue = await paymentRepository.findExpiredPending();
-    if (!overdue.length) return;
-    const courtIds = new Set<string>();
-    for (const payment of overdue) {
-      await paymentRepository.expirePendingPayment(payment.id);
-      courtIds.add(payment.booking.courtId);
-    }
-    courtIds.forEach(releaseCourtSlots);
-    console.log(`[PaymentExpiry] Expired ${overdue.length} overdue payment(s).`);
+    const expired = await expireOverdueQrPayments();
+    if (expired) console.log(`[PaymentExpiry] Expired ${expired} overdue payment(s).`);
   } catch (error) {
     console.error("[PaymentExpiry] Sweep error:", error);
   }
@@ -159,10 +152,15 @@ export async function syncPaymentWithProvider(payment: PendingPayment) {
   }
 }
 
-async function pollPayments() {
+/**
+ * Asks the provider about every open, unexpired payment once: the fallback for a webhook that never arrived.
+ * Returns how many payments it asked about (0 without a pollable provider). Errors are logged, not thrown.
+ */
+export async function pollPendingPayments() {
+  let checked = 0;
   try {
     if (!providerPollingEnabled()) {
-      return;
+      return checked;
     }
 
     let pendingPayments;
@@ -172,26 +170,28 @@ async function pollPayments() {
         include: { booking: true }
       });
     } catch {
-      return;
+      return checked;
     }
 
-    if (!pendingPayments || pendingPayments.length === 0) return;
+    if (!pendingPayments || pendingPayments.length === 0) return checked;
 
     for (const payment of pendingPayments) {
       if (payment.expiresAt.getTime() <= Date.now()) {
         continue;
       }
       await syncPaymentWithProvider(payment);
+      checked += 1;
     }
   } catch (error) {
     console.error("[Poller] Payment poller error:", error);
   }
+  return checked;
 }
 
 export function startPaymentPoller() {
   const provider = env.PAYMENT_PROVIDER;
   if (provider === "PAYOS" || provider === "SEPAY") {
     console.log(`[Poller] Starting background payment transaction poller for ${provider} (every 25s)...`);
-    setInterval(pollPayments, 25000);
+    setInterval(pollPendingPayments, 25000);
   }
 }

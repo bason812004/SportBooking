@@ -2,6 +2,7 @@ import { BookingStatus } from "@prisma/client";
 import { prisma } from "../../config/db.js";
 import { ForbiddenError, NotFoundError, ValidationError, ConflictError } from "../../shared/errors/AppError.js";
 import { cloudinaryService } from "../../shared/services/cloudinary.service.js";
+import { geocodingService } from "../../shared/services/geocoding.service.js";
 import { paginationMeta } from "../../shared/utils/response.js";
 import { maskAccountNumber } from "../../shared/utils/bankAccount.js";
 import { bookingStartsAt, parseLimit, parsePage, timeToDate, timeToMinutes, toDbDate, vietnamNow } from "../../shared/utils/time.js";
@@ -61,6 +62,16 @@ function priceRowProblem(input: PriceRowInput, others: PriceBand[]) {
     `Khung ${input.startTime}-${input.endTime} trùng hoặc chồng một phần lên khung ${minutesClock(conflict.start)}-${minutesClock(conflict.end)} (${dayTypeNames[conflict.dayType] ?? conflict.dayType}). ` +
     "Một khung nằm trọn trong khung khác thì được: giờ đó lấy giá của khung hẹp hơn."
   );
+}
+
+/**
+ * Where a court is, for "near me" searches and distances: the coordinates the client sent, else the address looked up
+ * (geocodingService), else null, which also clears the point of an address that changed.
+ */
+async function venueLocation(input: { address: string; ward?: string | null; city: string; latitude?: number | null; longitude?: number | null }) {
+  if (input.latitude != null && input.longitude != null) return { latitude: input.latitude, longitude: input.longitude };
+  const found = await geocodingService.locate({ address: input.address, ward: input.ward, city: input.city });
+  return { latitude: found?.latitude ?? null, longitude: found?.longitude ?? null };
 }
 
 async function assertPriceRow(courtId: string, input: PriceRowInput, excludeId?: string) {
@@ -250,8 +261,7 @@ export const partnerService = {
       // No district level any more: address + ward + city (see partner.validation courtWriteSchema).
       district: null,
       ward: input.ward,
-      latitude: input.latitude,
-      longitude: input.longitude,
+      ...(await venueLocation(input)),
       openingTime: timeToDate(input.openingTime),
       closingTime: timeToDate(input.closingTime),
       approvalStatus: "PENDING",
@@ -266,6 +276,8 @@ export const partnerService = {
     const categories = new Map((await partnerRepository.activeCategoriesByIds(categoryIds)).map((category) => [category.id, category]));
     if (categoryIds.some((id) => !categories.has(id))) throw new ValidationError("Môn thể thao không tồn tại hoặc đã ngừng hoạt động");
     for (const sport of input.sports) assertRegistrationPrices(categories.get(sport.categoryId)!.name, sport.prices);
+    // One venue, one address: looked up once for all its sports.
+    const location = await venueLocation(input);
 
     const multiSport = input.sports.length > 1;
     const slugs = new Set<string>();
@@ -285,8 +297,7 @@ export const partnerService = {
           city: input.city,
           district: null,
           ward: input.ward,
-          latitude: input.latitude,
-          longitude: input.longitude,
+          ...location,
           openingTime: timeToDate(input.openingTime),
           closingTime: timeToDate(input.closingTime),
           approvalStatus: "PENDING" as const,
@@ -331,10 +342,20 @@ export const partnerService = {
       : [];
     // The form re-enters the address as address + ward + city, so an old district would no longer match it.
     const addressChanged = ["address", "ward", "city"].some((field) => courtInput[field] !== undefined && !sameText(courtInput[field], (existing as Record<string, unknown>)[field]));
+    // A new address gets its own point: the old one would show the court where it no longer is.
+    const location = addressChanged
+      ? await venueLocation({
+          address: courtInput.address ?? existing.address,
+          ward: courtInput.ward ?? existing.ward,
+          city: courtInput.city ?? existing.city,
+          latitude: courtInput.latitude,
+          longitude: courtInput.longitude
+        })
+      : {};
 
     const updated = await partnerRepository.updateCourt(courtId, {
       ...courtInput,
-      ...(addressChanged ? { district: null } : {}),
+      ...(addressChanged ? { district: null, ...location } : {}),
       openingTime: timeToDate(openingTime),
       closingTime: timeToDate(closingTime),
       ...(reviewNeeded ? { approvalStatus: "PENDING" as const } : {})

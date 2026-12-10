@@ -1,0 +1,50 @@
+@startuml c4-5-container-to-be
+' C4 level 2 - Containers, TO-BE (proposal, December 2026). See ARCHITECTURE_ANALYSIS.md sections 13-15.
+' Rendered: c4-5-container-to-be.svg / .png
+!pragma layout smetana
+!include <C4/C4_Container>
+
+AddElementTag("changed", $bgColor="#1e8449", $borderColor="#145a32", $legendText="new or changed container")
+AddElementTag("later", $borderStyle=DashedLine(), $legendText="added only when needed (scale-out)")
+
+title Containers - Sports Booking System (TO-BE): modular monolith, split runtime\n(dashed arrows: asynchronous, after commit)
+
+Person(customer, "Customer")
+Person(ops, "Court owner, court staff, admin")
+
+System_Boundary(sbs, "Sports Booking System") {
+  Container(spa, "Web SPA", "React, Vite", "Access token in memory, refresh token in an httpOnly cookie. API client generated from the OpenAPI contract.", $tags="changed")
+  Container(api, "API service, 1..N replicas", "Node.js, Express, Prisma", "Stateless. Role-specific routers over bounded-context modules. No timers, no DDL.", $tags="changed")
+  Container(worker, "Worker service, 1 active", "Same code, worker entry point", "Outbox relay, scheduled jobs, payment reconciliation, exports, demand scoring.", $tags="changed")
+  ContainerQueue(queue, "Outbox and job tables", "PostgreSQL tables (pg-boss)", "Events and jobs written in the business transaction; leased with SKIP LOCKED.", $tags="changed")
+  ContainerDb(db, "PostgreSQL", "Supabase, same region as the API", "One owner context per table; versioned migrations with a ledger; overlap exclusion constraint; append-only ledgers.", $tags="changed")
+  ContainerDb(redis, "Redis", "Managed Redis", "Socket.IO adapter, shared cache, rate-limit store.", $tags="later")
+  Container(ml, "Demand model service", "Python, FastAPI", "Private network, service token; called only by the worker.")
+}
+
+System_Ext(gateway, "payOS / SePay")
+System_Ext(smtp, "SMTP")
+System_Ext(cloud, "Cloudinary")
+System_Ext(llm, "Gemini / Claude")
+
+Rel(customer, spa, "Uses")
+Rel(ops, spa, "Uses")
+Rel(spa, api, "REST + Socket.IO", "HTTPS")
+Rel(api, db, "Reads and writes its contexts' tables", "pooled connection")
+Rel(api, queue, "Appends events and jobs in the same transaction")
+' Dashed arrows are drawn as plain PlantUML arrows: relationship tags do not restyle lines with smetana.
+worker -[#666666,dashed]-> queue : **Leases events and jobs**
+Rel(worker, db, "Runs handlers and jobs", "direct connection")
+Rel(api, redis, "Socket rooms, cache, rate limits")
+worker -[#666666,dashed]-> redis : **Emits socket events**
+Rel(gateway, api, "Webhook into an inbox table", "HTTPS")
+Rel(api, gateway, "Creates payment links", "HTTPS")
+worker -[#666666,dashed]-> gateway : **Reconciles pending payments**\n**in one batch call**\n//<size:11>[HTTPS]</size>//
+worker -[#666666,dashed]-> ml : **Scores the coming days' slots;**\n**stores demand_predictions**\n//<size:11>[HTTP]</size>//
+worker -[#666666,dashed]-> smtp : **Sends mail**\n//<size:11>[SMTP]</size>//
+worker -[#666666,dashed]-> cloud : **Stores generated exports**\n//<size:11>[HTTPS]</size>//
+Rel(api, cloud, "Uploads media", "HTTPS")
+Rel(api, llm, "Streams chat with tools", "HTTPS")
+
+SHOW_LEGEND()
+@enduml

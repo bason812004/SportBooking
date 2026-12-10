@@ -17,6 +17,10 @@ mock.module("./partner.repository.js", { namedExports: { partnerRepository: {
     return entries.map((entry, index) => ({ id: `c${index + 1}`, ...entry.data }));
   }
 } } });
+let located: unknown[];
+mock.module("../../shared/services/geocoding.service.js", { namedExports: { geocodingService: {
+  locate: async (input: unknown) => { located.push(input); return { latitude: 10.77, longitude: 106.7, precision: "STREET" }; }
+} } });
 const { partnerService } = await import("./partner.service.js");
 const { courtRegistrationSchema } = await import("./partner.validation.js");
 
@@ -32,7 +36,7 @@ const register = (body: unknown) => {
   return partnerService.registerCourts("user1", parsed.data!.body);
 };
 
-beforeEach(() => { created = []; });
+beforeEach(() => { created = []; located = []; });
 
 describe("venue registration validation", () => {
   it("accepts 1-5 distinct sports with 1-30 sub-courts each", () => {
@@ -86,6 +90,12 @@ describe("venue registration service", () => {
     assert.equal(deposit, null);
   });
 
+  it("looks the venue's address up once and gives every sport its point", async () => {
+    await register({ ...venue, sports: [sport("cat-pb", "Sân 1"), sport("cat-bd", "Sân 1")] });
+    assert.deepEqual(located, [{ address: "12 Lê Lợi", ward: "Phường Bến Thành", city: "TP.HCM" }]);
+    for (const entry of created[0].entries) assert.deepEqual([entry.data.latitude, entry.data.longitude], [10.77, 106.7]);
+  });
+
   it("fits long venue names into the court name column", async () => {
     await register({ ...venue, name: "x".repeat(150), sports: [sport("cat-pb", "Sân 1"), sport("cat-bd", "Sân 1")] });
     for (const entry of created[0].entries) assert.ok(entry.data.name.length <= 180);
@@ -98,6 +108,7 @@ describe("venue registration service", () => {
       return true;
     });
     assert.equal(created.length, 0);
+    assert.equal(located.length, 0, "a refused registration is not looked up");
   });
 
   it("saves each sport's expected prices as its price rows", async () => {

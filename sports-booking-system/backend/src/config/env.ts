@@ -50,6 +50,12 @@ const envSchema = z.object({
   ML_SERVICE_URL: z.string().optional(),
   ML_SERVICE_TIMEOUT_MS: z.coerce.number().int().positive().default(2000),
   ML_MIN_HISTORY: z.coerce.number().int().positive().default(50),
+  // Court coordinates looked up from the address when a court is saved (shared/services/geocoding.service.ts).
+  // OpenStreetMap Nominatim asks each application to name itself in the User-Agent; "off" skips the lookup.
+  GEOCODING_PROVIDER: z.enum(["nominatim", "off"]).default("nominatim"),
+  GEOCODING_BASE_URL: z.string().url().default("https://nominatim.openstreetmap.org"),
+  GEOCODING_USER_AGENT: z.string().default("court-address-geocoder/1.0"),
+  GEOCODING_TIMEOUT_MS: z.coerce.number().int().positive().default(8000),
   ANTHROPIC_API_KEY: z.string().optional(),
   ANTHROPIC_MODEL: z.string().default("claude-sonnet-5"),
   GEMINI_API_KEY: z.string().optional(),
@@ -68,7 +74,10 @@ const envSchema = z.object({
   // FINISH hours (see booking-overdue). 0 turns that step off.
   BOOKING_OVERDUE_REMIND_HOURS: z.coerce.number().int().min(0).default(2),
   BOOKING_AUTO_FINISH_HOURS: z.coerce.number().int().min(0).default(48),
-  BOOKING_OVERDUE_INTERVAL_MS: z.coerce.number().int().positive().default(900_000)
+  BOOKING_OVERDUE_INTERVAL_MS: z.coerce.number().int().positive().default(900_000),
+  // Opens GET/POST /api/internal/jobs/run (Authorization: Bearer <CRON_SECRET>): one pass of the background jobs, for a
+  // host with no long-running process (Vercel). Unset, the endpoint refuses every call.
+  CRON_SECRET: z.string().min(16, "CRON_SECRET should be at least 16 characters").optional()
 });
 
 // Treat empty env strings (common when leaving optional fields blank in Vercel/Render UI) as unset.

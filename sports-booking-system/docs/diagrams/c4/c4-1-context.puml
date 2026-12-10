@@ -1,0 +1,43 @@
+@startuml c4-1-context
+' C4 level 1 - System context, AS-IS (December 2026). Same actors and external systems in the TO-BE.
+' Evidence: backend/src/config/env.ts, app.ts, modules/payments/providers/qrPayment.provider.ts, auth.service.ts,
+' email.service.ts, shared/services/cloudinary.service.ts, chatbot/providers/*. Rendered: c4-1-context.svg / .png
+!pragma layout smetana
+!include <C4/C4_Context>
+
+title System Context - Sports Booking System (AS-IS)
+
+Person(customer, "Customer", "Role USER. Finds courts, books and pays online, reviews, joins team posts and tournaments, asks the chatbot.")
+Person(partner, "Court owner", "Role PARTNER. Courts, prices, sub-courts, services, stock, vouchers, staff accounts, wallet and withdrawals.")
+Person(staff, "Court staff", "Role RECIPIENT, bound to one court. Walk-in bookings, check-in, cashier, check-out.")
+Person(admin, "Platform admin", "Role ADMIN. Approvals, moderation, refunds, settlements, withdrawals, commission, audit.")
+
+System(sbs, "Sports Booking System", "Marketplace for booking sports courts and running court counters: web app, API, database.")
+
+System_Ext(gateway, "payOS / SePay", "Payment gateway or bank-transfer notifier, chosen by PAYMENT_PROVIDER (default LOCAL_QR: none).")
+System_Ext(vietqr, "VietQR image service", "img.vietqr.io draws bank-transfer QR codes.")
+System_Ext(bank, "Banks", "Customers pay QR codes from a bank app; withdrawals are transferred by hand.")
+System_Ext(google, "Google Identity", "Sign in with Google.")
+System_Ext(smtp, "SMTP mail (Gmail)", "Registration codes and e-mail notices.")
+System_Ext(cloudinary, "Cloudinary", "Image and video storage, CDN.")
+System_Ext(llm, "LLM API", "Google Gemini (default) or Anthropic Claude.")
+
+Rel(customer, sbs, "Books, pays, reviews", "web")
+Rel(partner, sbs, "Manages courts and money", "web")
+Rel(staff, sbs, "Runs the counter", "web")
+Rel(admin, sbs, "Moderates and settles", "web")
+
+Rel(customer, bank, "Transfers the QR amount")
+Rel(admin, bank, "Pays approved withdrawals by hand")
+Rel(bank, gateway, "Reports incoming transfers")
+
+Rel(sbs, gateway, "Creates payment links, polls status", "HTTPS")
+Rel(gateway, sbs, "Payment webhook", "HTTPS, HMAC or bearer")
+Rel(sbs, vietqr, "Links QR images", "HTTPS")
+Rel(sbs, google, "Verifies ID tokens", "HTTPS")
+Rel(sbs, smtp, "Sends mail", "SMTP")
+Rel(sbs, cloudinary, "Stores and serves media", "HTTPS")
+Rel(sbs, llm, "Tool-calling chat", "HTTPS")
+
+SHOW_LEGEND()
+@enduml

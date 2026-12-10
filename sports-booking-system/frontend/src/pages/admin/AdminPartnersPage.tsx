@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Building2, CheckCircle2, ChevronDown, ChevronUp, ExternalLink, Lock, Unlock, XCircle } from "lucide-react";
+import { AlertTriangle, Ban, Building2, CheckCircle2, ChevronDown, ChevronUp, ExternalLink, ImageOff, Lock, MapPin, Unlock, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { adminApi } from "../../features/admin/api/adminApi";
 import { LockAccountModal } from "../../features/admin/components/LockAccountModal";
-import type { AdminPartner, AdminPartnerListItem, CourtReviewCheck } from "../../types/api";
+import type { AdminPartner, AdminPartnerCourt, AdminPartnerListItem, CourtReviewCheck } from "../../types/api";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
 import { Select } from "../../components/ui/Select";
@@ -15,7 +15,7 @@ import { ReasonModal } from "../../components/common/ReasonModal";
 import { PageHero } from "../../components/common/PageHero";
 import { ReportExportButtons } from "../../components/common/ReportExportButtons";
 import { useDebounce } from "../../hooks/useDebounce";
-import { formatDate, httpUrl } from "../../lib/format";
+import { courtAddress, formatDate, httpUrl } from "../../lib/format";
 
 const approvalLabel: Record<string, { label: string; className: string }> = {
   PENDING: { label: "Chờ duyệt", className: "bg-amber-100 text-amber-800" },
@@ -145,6 +145,11 @@ export function AdminPartnersPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${approval.className}`}>{approval.label}</span>
                         {locked && <span className="rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-800">Tài khoản bị khóa · sân đang ẩn</span>}
+                        {p.approvalBlockers.length > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700">
+                            <Ban className="h-3.5 w-3.5" /> Chưa gửi cụm sân
+                          </span>
+                        )}
                         {p.missingChecks > 0 && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
                             <AlertTriangle className="h-3.5 w-3.5" /> Thiếu {p.missingChecks} mục hồ sơ
@@ -175,7 +180,11 @@ export function AdminPartnersPage() {
                       </Link>
                       {p.approvalStatus === "PENDING" && (
                         <>
-                          <Button disabled={action.isPending} onClick={() => setPending({ id: p.id, action: "approve" })}>
+                          <Button
+                            disabled={action.isPending || p.approvalBlockers.length > 0}
+                            title={p.approvalBlockers[0]}
+                            onClick={() => setPending({ id: p.id, action: "approve" })}
+                          >
                             <CheckCircle2 className="h-4 w-4" /> Duyệt
                           </Button>
                           <Button disabled={action.isPending} variant="danger" onClick={() => setPending({ id: p.id, action: "reject" })}>
@@ -259,69 +268,98 @@ const missing = <span className="font-normal text-slate-400">Chưa cập nhật<
 function PartnerDetail({ partner }: { partner: AdminPartner }) {
   const courts = partner.courts ?? [];
   return (
-    <div className="mt-4 grid gap-5 border-t pt-4 lg:grid-cols-3">
-      <div className="space-y-3">
-        <Field label="Người đại diện">
-          {partner.user.fullName}
-          <p className="font-normal text-slate-500">{partner.user.email}{partner.user.phone ? ` · ${partner.user.phone}` : ""}</p>
-        </Field>
-        <Field label="Mã số thuế">{partner.taxCode || missing}</Field>
-        <Field label="Địa chỉ kinh doanh">{partner.address || missing}</Field>
-        <Field label="Ngân hàng">
-          {partner.bankName || missing}
-          {partner.bankAccountNumber && <p className="font-normal text-slate-500">STK {partner.bankAccountNumber}</p>}
-          {partner.bankAccountHolder && <p className="font-normal text-slate-500">Chủ TK: {partner.bankAccountHolder}</p>}
-        </Field>
-        <Field label="Hoa hồng">
-          {partner.commissionRate == null ? <span className="font-normal text-slate-500">Theo mức mặc định của hệ thống</span> : `${partner.commissionRate}% (mức riêng)`}
-        </Field>
-        <Field label="Ngày đăng ký">{formatDate(partner.createdAt)}</Field>
-      </div>
-
-      <div className="space-y-4">
-        <div>
-          <p className="text-xs font-bold uppercase text-slate-400">Kiểm tra hồ sơ</p>
-          <ul className="mt-2 space-y-1.5">
-            {(partner.checks ?? []).map((check) => <CheckItem key={check.key} check={check} />)}
-          </ul>
+    <div className="mt-4 space-y-5 border-t pt-4">
+      {(partner.approvalBlockers ?? []).map((blocker) => (
+        <p key={blocker} className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-800">
+          <Ban className="mt-0.5 h-4 w-4 shrink-0" /> {blocker}
+        </p>
+      ))}
+      <div className="grid gap-5 lg:grid-cols-3">
+        <div className="space-y-3">
+          <Field label="Người đại diện">
+            {partner.user.fullName}
+            <p className="font-normal text-slate-500">{partner.user.email}{partner.user.phone ? ` · ${partner.user.phone}` : ""}</p>
+          </Field>
+          <Field label="Mã số thuế">{partner.taxCode || missing}</Field>
+          <Field label="Địa chỉ kinh doanh">{partner.address || missing}</Field>
+          <Field label="Ngân hàng">
+            {partner.bankName || missing}
+            {partner.bankAccountNumber && <p className="font-normal text-slate-500">STK {partner.bankAccountNumber}</p>}
+            {partner.bankAccountHolder && <p className="font-normal text-slate-500">Chủ TK: {partner.bankAccountHolder}</p>}
+          </Field>
+          <Field label="Hoa hồng">
+            {partner.commissionRate == null ? <span className="font-normal text-slate-500">Theo mức mặc định của hệ thống</span> : `${partner.commissionRate}% (mức riêng)`}
+          </Field>
+          <Field label="Ngày đăng ký">{formatDate(partner.createdAt)}</Field>
         </div>
-        <div>
-          <p className="text-xs font-bold uppercase text-slate-400">Sân ({courts.length})</p>
-          {courts.length ? (
-            <ul className="mt-2 max-h-48 space-y-1 overflow-y-auto pr-1 text-sm">
-              {courts.map((court) => (
-                <li key={court.id} className="flex items-center justify-between gap-2">
-                  <span className="min-w-0 truncate text-slate-700">{court.name}</span>
-                  <span className="shrink-0 text-xs text-slate-500">
-                    {courtApprovalLabel[court.approvalStatus] ?? court.approvalStatus}
-                    {court.activeStatus !== "ACTIVE" ? " · tạm ngưng" : ""}
-                  </span>
-                </li>
-              ))}
+
+        <div className="space-y-4">
+          <div>
+            <p className="text-xs font-bold uppercase text-slate-400">Kiểm tra hồ sơ</p>
+            <ul className="mt-2 space-y-1.5">
+              {(partner.checks ?? []).map((check) => <CheckItem key={check.key} check={check} />)}
             </ul>
-          ) : (
-            <p className="mt-2 text-sm text-slate-400">Chưa đăng ký sân nào</p>
-          )}
+          </div>
+        </div>
+
+        <div>
+          <p className="text-xs font-bold uppercase text-slate-400">Lịch sử duyệt</p>
+          <div className="mt-2 space-y-2">
+            {partner.history?.length ? partner.history.map((h) => (
+              <div key={h.id} className="rounded-lg bg-slate-50 p-2.5">
+                <p className="text-sm font-semibold">
+                  <span className={`mr-2 rounded-full px-2 py-0.5 text-xs font-bold ${h.action === "APPROVED" ? "bg-emerald-100 text-emerald-800" : h.action === "REJECTED" ? "bg-red-100 text-red-800" : "bg-slate-100 text-slate-700"}`}>
+                    {h.action === "APPROVED" ? "Duyệt" : h.action === "REJECTED" ? "Từ chối" : h.action}
+                  </span>
+                  {new Date(h.createdAt).toLocaleString("vi-VN")}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">{h.reason || "Không ghi chú"}</p>
+              </div>
+            )) : (
+              <p className="text-sm text-slate-400">Chưa có lịch sử</p>
+            )}
+          </div>
         </div>
       </div>
 
       <div>
-        <p className="text-xs font-bold uppercase text-slate-400">Lịch sử duyệt</p>
-        <div className="mt-2 space-y-2">
-          {partner.history?.length ? partner.history.map((h) => (
-            <div key={h.id} className="rounded-lg bg-slate-50 p-2.5">
-              <p className="text-sm font-semibold">
-                <span className={`mr-2 rounded-full px-2 py-0.5 text-xs font-bold ${h.action === "APPROVED" ? "bg-emerald-100 text-emerald-800" : h.action === "REJECTED" ? "bg-red-100 text-red-800" : "bg-slate-100 text-slate-700"}`}>
-                  {h.action === "APPROVED" ? "Duyệt" : h.action === "REJECTED" ? "Từ chối" : h.action}
-                </span>
-                {new Date(h.createdAt).toLocaleString("vi-VN")}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">{h.reason || "Không ghi chú"}</p>
-            </div>
-          )) : (
-            <p className="text-sm text-slate-400">Chưa có lịch sử</p>
-          )}
-        </div>
+        <p className="text-xs font-bold uppercase text-slate-400">Cụm sân đã gửi ({courts.length})</p>
+        {courts.length ? (
+          <div className="mt-2 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {courts.map((court) => <PartnerCourtCard key={court.id} court={court} />)}
+          </div>
+        ) : (
+          <p className="mt-2 text-sm text-slate-400">Đối tác chưa đăng ký cụm sân nào.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** One venue of the partner under review; the court review page holds its full details and the court's own decision. */
+function PartnerCourtCard({ court }: { court: AdminPartnerCourt }) {
+  const image = httpUrl(court.imageUrl);
+  return (
+    <div className="flex gap-3 rounded-xl border bg-slate-50 p-3">
+      {image ? (
+        <img src={image} alt={court.name} className="h-20 w-24 shrink-0 rounded-lg object-cover" loading="lazy" />
+      ) : (
+        <div className="flex h-20 w-24 shrink-0 items-center justify-center rounded-lg bg-slate-200 text-slate-400"><ImageOff className="h-6 w-6" /></div>
+      )}
+      <div className="min-w-0 flex-1 text-sm">
+        <p className="truncate font-bold text-slate-800" title={court.name}>{court.name}</p>
+        <p className="text-xs text-slate-500">
+          {court.sport ?? "Chưa rõ môn"} · {courtApprovalLabel[court.approvalStatus] ?? court.approvalStatus}
+          {court.activeStatus !== "ACTIVE" ? " · tạm ngưng" : ""}
+        </p>
+        <p className="mt-1 flex items-start gap-1 text-xs text-slate-600"><MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />{courtAddress(court)}</p>
+        <p className="mt-1 text-xs text-slate-600">
+          {court.surfaceCount} sân con ·{" "}
+          {court.priceCount ? `${court.priceCount} khung giá` : <span className="font-semibold text-amber-700">chưa có bảng giá</span>}
+        </p>
+        <Link to={`/admin/courts/pending/${court.id}`} className="mt-1 inline-block text-xs font-semibold text-blue-700 hover:underline">
+          {court.approvalStatus === "PENDING" ? "Xem và duyệt sân" : "Xem chi tiết sân"}
+        </Link>
       </div>
     </div>
   );

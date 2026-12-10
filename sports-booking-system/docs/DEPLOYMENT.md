@@ -27,6 +27,44 @@ Làm theo thứ tự: chuẩn bị bảo mật, backend, frontend, rồi kiểm 
 - Chọn region gần database: Supabase hiện ở `ap-southeast-2` (Sydney). Render/Railway không có Sydney thì chọn
   Singapore. Từ máy ở Việt Nam mỗi truy vấn tới Sydney mất khoảng 0,6 giây, nên đặt backend xa database sẽ chậm rõ.
 
+### Backend trên Vercel: tác vụ nền
+
+`backend/vercel.json` và `backend/api/index.js` chạy backend trên Vercel. Ở đó không có tiến trình chạy liên tục nên
+`server.ts` không bao giờ được gọi, và các tác vụ nền của nó (hết hạn QR, hỏi lại payOS, nhắc và tự kết thúc đơn quá
+giờ, hàng đợi thông báo admin, nhắc lịch định kỳ) chạy theo hai đường (`backend/src/modules/scheduled-jobs`):
+
+- **Theo request, không cần cài gì:** mỗi instance, tối đa 1 lần/phút, trước khi xử lý request sẽ nhả QR đã hết hạn
+  và gửi thông báo admin đang chờ. QR bỏ dở vì vậy chỉ giữ giờ thêm tối đa khoảng 1 phút khi site có người dùng.
+- **Endpoint cho bộ lập lịch:** `GET` hoặc `POST /api/internal/jobs/run` với header
+  `Authorization: Bearer <CRON_SECRET>` chạy mọi tác vụ một lượt, chạy lại an toàn. Đặt `CRON_SECRET` (ít nhất 16 ký
+  tự ngẫu nhiên) trong Environment Variables của project backend; thiếu biến này endpoint từ chối mọi lời gọi.
+  `vercel.json` đã có Vercel Cron gọi endpoint mỗi ngày lúc 00:00 UTC (gói Hobby chỉ cho cron 1 lần/ngày). Muốn nhắc
+  đơn quá giờ sau 2 giờ, tự kết thúc đúng 48 giờ và có payOS dự phòng khi webhook trượt, cần gọi mỗi phút: dùng gói
+  Vercel Pro (đổi `schedule` thành `* * * * *`), hoặc pg_cron của Supabase (miễn phí). Với Supabase, chạy một lần trong
+  SQL Editor, thay `<backend>` và `<CRON_SECRET>`:
+
+```sql
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+select vault.create_secret('https://<backend>', 'sportbooking_backend_url');
+select vault.create_secret('<CRON_SECRET>', 'sportbooking_cron_secret');
+select cron.schedule('sportbooking-jobs', '* * * * *', $$
+  select net.http_post(
+    url := (select decrypted_secret from vault.decrypted_secrets where name = 'sportbooking_backend_url') || '/api/internal/jobs/run',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'sportbooking_cron_secret')
+    ),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 30000
+  );
+$$);
+```
+
+Kiểm tra: `select * from cron.job_run_details order by start_time desc limit 5;` và
+`select status_code, content from net._http_response order by created desc limit 5;` (mong đợi 200). Tắt:
+`select cron.unschedule('sportbooking-jobs');`.
+
 ### Biến môi trường
 
 Danh sách đầy đủ và giải thích nằm trong `backend/.env.example`. Trên server thật backend **từ chối khởi động**

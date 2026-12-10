@@ -1347,18 +1347,38 @@ export const adminRepository = {
       where: { id },
       include: {
         user: { select: { id: true, fullName: true, email: true, phone: true, status: true, emailVerified: true, createdAt: true } },
-        courts: { select: { id: true, name: true, approvalStatus: true, activeStatus: true }, orderBy: { createdAt: "asc" } }
+        // Enough of each venue to judge the partner by it; the court review page has the rest.
+        courts: {
+          select: {
+            id: true, name: true, approvalStatus: true, activeStatus: true, address: true, ward: true, district: true, city: true, createdAt: true,
+            category: { select: { name: true } },
+            images: { orderBy: { sortOrder: "asc" }, take: 1, select: { imageUrl: true } },
+            // A newly registered court only has image requests until an admin reviews them.
+            imageRequests: { where: { status: "PENDING" }, orderBy: { sortOrder: "asc" }, take: 1, select: { imageUrl: true } },
+            _count: { select: { surfaces: true, prices: true } }
+          },
+          orderBy: { createdAt: "asc" }
+        }
       }
     });
   },
 
   partnerApprovalState(id: string) {
-    return prisma.partnerProfile.findUnique({ where: { id }, select: { id: true, userId: true, approvalStatus: true } });
+    return prisma.partnerProfile.findUnique({
+      where: { id },
+      select: { id: true, userId: true, approvalStatus: true, _count: { select: { courts: true } } }
+    });
   },
 
-  /** Decides a partner only while it is still pending, so a double click or a second admin cannot decide it twice. */
+  /**
+   * Decides a partner only while it is still pending, so a double click or a second admin cannot decide it twice.
+   * Approving also needs a registered venue (partnerApprovalBlockers), checked in the same statement.
+   */
   async decidePendingPartner(id: string, approvalStatus: "APPROVED" | "REJECTED", db: Db = prisma) {
-    const { count } = await db.partnerProfile.updateMany({ where: { id, approvalStatus: "PENDING" }, data: { approvalStatus } });
+    const { count } = await db.partnerProfile.updateMany({
+      where: { id, approvalStatus: "PENDING", ...(approvalStatus === "APPROVED" ? { courts: { some: {} } } : {}) },
+      data: { approvalStatus }
+    });
     return count > 0;
   },
 

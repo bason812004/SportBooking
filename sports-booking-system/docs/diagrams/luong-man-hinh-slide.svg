@@ -1,0 +1,232 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1620 744" width="1620" height="744" role="img" aria-label="Screen flow of the sports court booking web app. A guest browses the public site without an account (browse courts, court details and free slots, vouchers, find teammates, blog and tournaments, partner sign-up, chatbot) or signs up and logs in. Customers, partners, receptionists and admins pass through one login page (/login for customers and admins, /partner/login for partners and receptionists), which redirects each role to its own area: customer pages (9 screens), partner portal (13), receptionist portal (8) and admin portal (14). Every portal is protected by a role-based route guard.">
+<title>Screen flow</title>
+<rect x="0" y="0" width="1620" height="744" fill="#FFFFFF"/>
+<rect x="68" y="8" width="188" height="36" rx="18" fill="#5C6A7E"/>
+<text x="173" y="32" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="600" fill="#FFFFFF" text-anchor="middle">Guest</text>
+<g transform="translate(123.8 16)"><g transform="scale(0.8332999999999999)"><g fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 19.5c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6"/></g></g></g>
+<rect x="392" y="8" width="188" height="36" rx="18" fill="#1F5BC4"/>
+<text x="497" y="32" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="600" fill="#FFFFFF" text-anchor="middle">Customer</text>
+<g transform="translate(432 16)"><g transform="scale(0.8332999999999999)"><g fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 19.5c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6"/></g></g></g>
+<rect x="716" y="8" width="188" height="36" rx="18" fill="#6A3FC8"/>
+<text x="821" y="32" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="600" fill="#FFFFFF" text-anchor="middle">Partner</text>
+<g transform="translate(765.8 16)"><g transform="scale(0.8332999999999999)"><g fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 19.5c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6"/></g></g></g>
+<rect x="1040" y="8" width="188" height="36" rx="18" fill="#13795B"/>
+<text x="1145" y="32" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="600" fill="#FFFFFF" text-anchor="middle">Receptionist</text>
+<g transform="translate(1069.6 16)"><g transform="scale(0.8332999999999999)"><g fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 19.5c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6"/></g></g></g>
+<rect x="1364" y="8" width="188" height="36" rx="18" fill="#C0283F"/>
+<text x="1469" y="32" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="600" fill="#FFFFFF" text-anchor="middle">Admin</text>
+<g transform="translate(1416.6 16)"><g transform="scale(0.8332999999999999)"><g fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 19.5c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6"/></g></g></g>
+<rect x="336" y="82" width="1272" height="48" rx="10" fill="#16244A" fill-opacity="0.08"/>
+<rect x="336" y="80" width="1272" height="48" rx="10" fill="#16244A"/>
+<text x="510.4" y="110.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif"><tspan font-size="19.5" font-weight="700" fill="#FFFFFF">Log in</tspan><tspan dx="12.2" font-size="15" fill="#D6DEEC">one login page:  /login  for customers and admins,  /partner/login  for partners and receptionists   ·   redirects each role to its portal</tspan></text>
+<g transform="translate(480.4 93)"><g transform="scale(0.9167000000000001)"><g fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.2"/><path d="M8.2 10.5V7.8a3.8 3.8 0 0 1 7.6 0v2.7"/><path d="M12 14.5v2.2"/></g></g></g>
+<rect x="12" y="158" width="300" height="54" rx="10" fill="#16244A" fill-opacity="0.05"/>
+<rect x="12" y="156" width="300" height="54" rx="10" fill="#EEF1F5" stroke="#5C6A7E" stroke-width="1.6"/>
+<text x="162" y="180" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="19.5" font-weight="700" fill="#5C6A7E" text-anchor="middle">Public site</text>
+<text x="162" y="200" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" fill="#5C6A7E" text-anchor="middle">no account needed</text>
+<path d="M28,210 V445.2" fill="none" stroke="#C9D1DC" stroke-width="1.6"/>
+<path d="M28,240 H42" fill="none" stroke="#C9D1DC" stroke-width="1.6"/>
+<rect x="42" y="226" width="270" height="28" rx="6" fill="#EEF1F5" stroke="#C9D1DC" stroke-width="1.1"/>
+<text x="54" y="245.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Browse courts</text>
+<path d="M28,274.2 H42" fill="none" stroke="#C9D1DC" stroke-width="1.6"/>
+<rect x="42" y="260.2" width="270" height="28" rx="6" fill="#EEF1F5" stroke="#C9D1DC" stroke-width="1.1"/>
+<text x="54" y="279.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Court details, free slots</text>
+<path d="M28,308.4 H42" fill="none" stroke="#C9D1DC" stroke-width="1.6"/>
+<rect x="42" y="294.4" width="270" height="28" rx="6" fill="#EEF1F5" stroke="#C9D1DC" stroke-width="1.1"/>
+<text x="54" y="313.7" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Vouchers</text>
+<path d="M28,342.6 H42" fill="none" stroke="#C9D1DC" stroke-width="1.6"/>
+<rect x="42" y="328.6" width="270" height="28" rx="6" fill="#EEF1F5" stroke="#C9D1DC" stroke-width="1.1"/>
+<text x="54" y="347.9" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Find teammates</text>
+<path d="M28,376.8 H42" fill="none" stroke="#C9D1DC" stroke-width="1.6"/>
+<rect x="42" y="362.8" width="270" height="28" rx="6" fill="#EEF1F5" stroke="#C9D1DC" stroke-width="1.1"/>
+<text x="54" y="382.1" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Blog, tournaments</text>
+<path d="M28,411 H42" fill="none" stroke="#C9D1DC" stroke-width="1.6"/>
+<rect x="42" y="397" width="270" height="28" rx="6" fill="#EEF1F5" stroke="#C9D1DC" stroke-width="1.1"/>
+<text x="54" y="416.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Partner sign-up</text>
+<path d="M28,445.2 H42" fill="none" stroke="#C9D1DC" stroke-width="1.6"/>
+<rect x="42" y="431.2" width="270" height="28" rx="6" fill="#EEF1F5" stroke="#C9D1DC" stroke-width="1.1"/>
+<text x="54" y="450.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Chatbot assistant</text>
+<rect x="336" y="158" width="300" height="54" rx="10" fill="#16244A" fill-opacity="0.05"/>
+<rect x="336" y="156" width="300" height="54" rx="10" fill="#E9F0FD" stroke="#1F5BC4" stroke-width="1.6"/>
+<text x="486" y="180" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="19.5" font-weight="700" fill="#1F5BC4" text-anchor="middle">Customer pages</text>
+<text x="486" y="200" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" fill="#5C6A7E" text-anchor="middle">lands on: Browse courts</text>
+<path d="M352,210 V513.6" fill="none" stroke="#B3CBF3" stroke-width="1.6"/>
+<path d="M352,240 H366" fill="none" stroke="#B3CBF3" stroke-width="1.6"/>
+<rect x="366" y="226" width="270" height="28" rx="6" fill="#E9F0FD" stroke="#B3CBF3" stroke-width="1.1"/>
+<text x="378" y="245.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Book a court</text>
+<path d="M352,274.2 H366" fill="none" stroke="#B3CBF3" stroke-width="1.6"/>
+<rect x="366" y="260.2" width="270" height="28" rx="6" fill="#E9F0FD" stroke="#B3CBF3" stroke-width="1.1"/>
+<text x="378" y="279.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">QR payment</text>
+<path d="M352,308.4 H366" fill="none" stroke="#B3CBF3" stroke-width="1.6"/>
+<rect x="366" y="294.4" width="270" height="28" rx="6" fill="#E9F0FD" stroke="#B3CBF3" stroke-width="1.1"/>
+<text x="378" y="313.7" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Booking history, details</text>
+<path d="M352,342.6 H366" fill="none" stroke="#B3CBF3" stroke-width="1.6"/>
+<rect x="366" y="328.6" width="270" height="28" rx="6" fill="#E9F0FD" stroke="#B3CBF3" stroke-width="1.1"/>
+<text x="378" y="347.9" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">My vouchers</text>
+<path d="M352,376.8 H366" fill="none" stroke="#B3CBF3" stroke-width="1.6"/>
+<rect x="366" y="362.8" width="270" height="28" rx="6" fill="#E9F0FD" stroke="#B3CBF3" stroke-width="1.1"/>
+<text x="378" y="382.1" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">My team groups</text>
+<path d="M352,411 H366" fill="none" stroke="#B3CBF3" stroke-width="1.6"/>
+<rect x="366" y="397" width="270" height="28" rx="6" fill="#E9F0FD" stroke="#B3CBF3" stroke-width="1.1"/>
+<text x="378" y="416.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Teammate posts</text>
+<path d="M352,445.2 H366" fill="none" stroke="#B3CBF3" stroke-width="1.6"/>
+<rect x="366" y="431.2" width="270" height="28" rx="6" fill="#E9F0FD" stroke="#B3CBF3" stroke-width="1.1"/>
+<text x="378" y="450.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">My blog posts</text>
+<path d="M352,479.4 H366" fill="none" stroke="#B3CBF3" stroke-width="1.6"/>
+<rect x="366" y="465.4" width="270" height="28" rx="6" fill="#E9F0FD" stroke="#B3CBF3" stroke-width="1.1"/>
+<text x="378" y="484.7" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Profile</text>
+<path d="M352,513.6 H366" fill="none" stroke="#B3CBF3" stroke-width="1.6"/>
+<rect x="366" y="499.6" width="270" height="28" rx="6" fill="#E9F0FD" stroke="#B3CBF3" stroke-width="1.1"/>
+<text x="378" y="518.9" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Notifications</text>
+<rect x="660" y="158" width="300" height="54" rx="10" fill="#16244A" fill-opacity="0.05"/>
+<rect x="660" y="156" width="300" height="54" rx="10" fill="#F2ECFC" stroke="#6A3FC8" stroke-width="1.6"/>
+<text x="810" y="180" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="19.5" font-weight="700" fill="#6A3FC8" text-anchor="middle">Partner portal</text>
+<text x="810" y="200" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" fill="#5C6A7E" text-anchor="middle">lands on: Dashboard</text>
+<path d="M676,210 V650.4" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
+<path d="M676,240 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
+<rect x="690" y="226" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
+<text x="702" y="245.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Dashboard</text>
+<path d="M676,274.2 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
+<rect x="690" y="260.2" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
+<text x="702" y="279.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Cashier (POS)</text>
+<path d="M676,308.4 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
+<rect x="690" y="294.4" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
+<text x="702" y="313.7" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Courts, price tables</text>
+<path d="M676,342.6 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
+<rect x="690" y="328.6" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
+<text x="702" y="347.9" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Bookings</text>
+<path d="M676,376.8 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
+<rect x="690" y="362.8" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
+<text x="702" y="382.1" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Services, stock, purchasing</text>
+<path d="M676,411 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
+<rect x="690" y="397" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
+<text x="702" y="416.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Receptionist accounts</text>
+<path d="M676,445.2 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
+<rect x="690" y="431.2" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
+<text x="702" y="450.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Dynamic pricing</text>
+<path d="M676,479.4 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
+<rect x="690" y="465.4" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
+<text x="702" y="484.7" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Demand forecast</text>
+<path d="M676,513.6 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
+<rect x="690" y="499.6" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
+<text x="702" y="518.9" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Vouchers, reviews</text>
+<path d="M676,547.8 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
+<rect x="690" y="533.8" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
+<text x="702" y="553.1" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Blog posts, tournaments</text>
+<path d="M676,582 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
+<rect x="690" y="568" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
+<text x="702" y="587.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Revenue, reports</text>
+<path d="M676,616.2 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
+<rect x="690" y="602.2" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
+<text x="702" y="621.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Wallet, settlement</text>
+<path d="M676,650.4 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
+<rect x="690" y="636.4" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
+<text x="702" y="655.7" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Settings</text>
+<rect x="984" y="158" width="300" height="54" rx="10" fill="#16244A" fill-opacity="0.05"/>
+<rect x="984" y="156" width="300" height="54" rx="10" fill="#E7F5EF" stroke="#13795B" stroke-width="1.6"/>
+<text x="1134" y="180" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="19.5" font-weight="700" fill="#13795B" text-anchor="middle">Receptionist portal</text>
+<text x="1134" y="200" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" fill="#5C6A7E" text-anchor="middle">lands on: Counter booking</text>
+<path d="M1000,210 V479.4" fill="none" stroke="#A9DCC8" stroke-width="1.6"/>
+<path d="M1000,240 H1014" fill="none" stroke="#A9DCC8" stroke-width="1.6"/>
+<rect x="1014" y="226" width="270" height="28" rx="6" fill="#E7F5EF" stroke="#A9DCC8" stroke-width="1.1"/>
+<text x="1026" y="245.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Dashboard</text>
+<path d="M1000,274.2 H1014" fill="none" stroke="#A9DCC8" stroke-width="1.6"/>
+<rect x="1014" y="260.2" width="270" height="28" rx="6" fill="#E7F5EF" stroke="#A9DCC8" stroke-width="1.1"/>
+<text x="1026" y="279.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Cashier (POS)</text>
+<path d="M1000,308.4 H1014" fill="none" stroke="#A9DCC8" stroke-width="1.6"/>
+<rect x="1014" y="294.4" width="270" height="28" rx="6" fill="#E7F5EF" stroke="#A9DCC8" stroke-width="1.1"/>
+<text x="1026" y="313.7" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Counter booking</text>
+<path d="M1000,342.6 H1014" fill="none" stroke="#A9DCC8" stroke-width="1.6"/>
+<rect x="1014" y="328.6" width="270" height="28" rx="6" fill="#E7F5EF" stroke="#A9DCC8" stroke-width="1.1"/>
+<text x="1026" y="347.9" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Bookings</text>
+<path d="M1000,376.8 H1014" fill="none" stroke="#A9DCC8" stroke-width="1.6"/>
+<rect x="1014" y="362.8" width="270" height="28" rx="6" fill="#E7F5EF" stroke="#A9DCC8" stroke-width="1.1"/>
+<text x="1026" y="382.1" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Services &amp; menu</text>
+<path d="M1000,411 H1014" fill="none" stroke="#A9DCC8" stroke-width="1.6"/>
+<rect x="1014" y="397" width="270" height="28" rx="6" fill="#E7F5EF" stroke="#A9DCC8" stroke-width="1.1"/>
+<text x="1026" y="416.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Stock (view only)</text>
+<path d="M1000,445.2 H1014" fill="none" stroke="#A9DCC8" stroke-width="1.6"/>
+<rect x="1014" y="431.2" width="270" height="28" rx="6" fill="#E7F5EF" stroke="#A9DCC8" stroke-width="1.1"/>
+<text x="1026" y="450.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Reports</text>
+<path d="M1000,479.4 H1014" fill="none" stroke="#A9DCC8" stroke-width="1.6"/>
+<rect x="1014" y="465.4" width="270" height="28" rx="6" fill="#E7F5EF" stroke="#A9DCC8" stroke-width="1.1"/>
+<text x="1026" y="484.7" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Account</text>
+<rect x="1308" y="158" width="300" height="54" rx="10" fill="#16244A" fill-opacity="0.05"/>
+<rect x="1308" y="156" width="300" height="54" rx="10" fill="#FDECEF" stroke="#C0283F" stroke-width="1.6"/>
+<text x="1458" y="180" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="19.5" font-weight="700" fill="#C0283F" text-anchor="middle">Admin portal</text>
+<text x="1458" y="200" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" fill="#5C6A7E" text-anchor="middle">lands on: Dashboard</text>
+<path d="M1324,210 V684.6" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
+<path d="M1324,240 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
+<rect x="1338" y="226" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
+<text x="1350" y="245.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Dashboard, statistics</text>
+<path d="M1324,274.2 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
+<rect x="1338" y="260.2" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
+<text x="1350" y="279.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Revenue report</text>
+<path d="M1324,308.4 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
+<rect x="1338" y="294.4" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
+<text x="1350" y="313.7" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Bookings</text>
+<path d="M1324,342.6 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
+<rect x="1338" y="328.6" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
+<text x="1350" y="347.9" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">All courts, court approval</text>
+<path d="M1324,376.8 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
+<rect x="1338" y="362.8" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
+<text x="1350" y="382.1" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Court categories</text>
+<path d="M1324,411 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
+<rect x="1338" y="397" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
+<text x="1350" y="416.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Users, partners</text>
+<path d="M1324,445.2 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
+<rect x="1338" y="431.2" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
+<text x="1350" y="450.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Vouchers, notifications</text>
+<path d="M1324,479.4 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
+<rect x="1338" y="465.4" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
+<text x="1350" y="484.7" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Reviews</text>
+<path d="M1324,513.6 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
+<rect x="1338" y="499.6" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
+<text x="1350" y="518.9" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Post and tournament approval</text>
+<path d="M1324,547.8 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
+<rect x="1338" y="533.8" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
+<text x="1350" y="553.1" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Finance, commission</text>
+<path d="M1324,582 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
+<rect x="1338" y="568" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
+<text x="1350" y="587.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Settlements, withdrawals</text>
+<path d="M1324,616.2 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
+<rect x="1338" y="602.2" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
+<text x="1350" y="621.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Violation reports</text>
+<path d="M1324,650.4 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
+<rect x="1338" y="636.4" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
+<text x="1350" y="655.7" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Audit log, blockchain log</text>
+<path d="M1324,684.6 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
+<rect x="1338" y="670.6" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
+<text x="1350" y="689.9" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Admin account</text>
+<path d="M162,44 V148" fill="none" stroke="#5C6A7E" stroke-width="1.7" stroke-dasharray="6 4"/>
+<path d="M162,156 L157.4,147 L166.6,147 Z" fill="#5C6A7E"/>
+<text x="152" y="132" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#5C6A7E" text-anchor="end">browse without</text>
+<text x="152" y="149" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#5C6A7E" text-anchor="end">an account</text>
+<path d="M162,104 H328" fill="none" stroke="#5C6A7E" stroke-width="1.7"/>
+<path d="M336,104 L327,99.4 L327,108.6 Z" fill="#5C6A7E"/>
+<circle cx="162" cy="104" r="3.6" fill="#5C6A7E"/>
+<text x="249" y="95" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#5C6A7E" text-anchor="middle">sign up, log in</text>
+<path d="M486,44 L486,72" fill="none" stroke="#1F5BC4" stroke-width="1.7"/>
+<path d="M486,80 L481.4,71 L490.6,71 Z" fill="#1F5BC4"/>
+<path d="M486,128 L486,148" fill="none" stroke="#1F5BC4" stroke-width="1.7"/>
+<path d="M486,156 L481.4,147 L490.6,147 Z" fill="#1F5BC4"/>
+<path d="M810,44 L810,72" fill="none" stroke="#6A3FC8" stroke-width="1.7"/>
+<path d="M810,80 L805.4,71 L814.6,71 Z" fill="#6A3FC8"/>
+<path d="M810,128 L810,148" fill="none" stroke="#6A3FC8" stroke-width="1.7"/>
+<path d="M810,156 L805.4,147 L814.6,147 Z" fill="#6A3FC8"/>
+<path d="M1134,44 L1134,72" fill="none" stroke="#13795B" stroke-width="1.7"/>
+<path d="M1134,80 L1129.4,71 L1138.6,71 Z" fill="#13795B"/>
+<path d="M1134,128 L1134,148" fill="none" stroke="#13795B" stroke-width="1.7"/>
+<path d="M1134,156 L1129.4,147 L1138.6,147 Z" fill="#13795B"/>
+<path d="M1458,44 L1458,72" fill="none" stroke="#C0283F" stroke-width="1.7"/>
+<path d="M1458,80 L1453.4,71 L1462.6,71 Z" fill="#C0283F"/>
+<path d="M1458,128 L1458,148" fill="none" stroke="#C0283F" stroke-width="1.7"/>
+<path d="M1458,156 L1453.4,147 L1462.6,147 Z" fill="#C0283F"/>
+<path d="M14,723 H40" fill="none" stroke="#16244A" stroke-width="1.7"/>
+<path d="M48,723 L39,718.4 L39,727.6 Z" fill="#16244A"/>
+<text x="56" y="728" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" fill="#26334A">navigation after login</text>
+<path d="M223.345,723 H249.345" fill="none" stroke="#5C6A7E" stroke-width="1.7" stroke-dasharray="6 4"/>
+<path d="M257.3,723 L248.3,718.4 L248.3,727.6 Z" fill="#5C6A7E"/>
+<text x="265.3" y="728" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" fill="#26334A">public access</text>
+<text x="1608" y="728" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" text-anchor="end"><tspan font-size="14.5" fill="#5C6A7E">Each portal sits behind a role-based route guard:</tspan><tspan dx="3.9" font-size="14.5" font-weight="600" fill="#26334A">without login → login page; wrong role → home page</tspan></text>
+</svg>
