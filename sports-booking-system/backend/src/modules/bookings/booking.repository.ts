@@ -3,6 +3,7 @@ import { prisma } from "../../config/db.js";
 import { ConflictError, ValidationError } from "../../shared/errors/AppError.js";
 import { partnerAccountActive } from "../../shared/utils/publicCourt.js";
 import { timeToDate, toDbDate } from "../../shared/utils/time.js";
+import { retrySerializable } from "../../shared/utils/transactionRetry.js";
 import { ensureServiceTables } from "../services/service.repository.js";
 import { settlementService } from "../settlements/settlement.service.js";
 import { translateReason } from "../vouchers/voucher.eligibility.js";
@@ -565,7 +566,7 @@ export const bookingRepository = {
     paymentReference: string;
     expiresAt: Date;
   }) {
-    return prisma.$transaction(
+    return retrySerializable(() => prisma.$transaction(
       async (tx) => {
         const conflicts = await this.findConflictsInTransaction(tx, input.courtId, input.bookingDate, input.slots);
         if (conflicts.some(Boolean)) return { conflict: true as const };
@@ -659,7 +660,7 @@ export const bookingRepository = {
         return { conflict: false as const, booking, payment };
       },
       { isolationLevel: "Serializable", maxWait: 10000, timeout: 20000 }
-    );
+    ), { beforeRetry: () => input.alerts?.splice(0) });
   },
 
   createPayAtCourtCheckout(input: {
@@ -678,7 +679,7 @@ export const bookingRepository = {
     voucherId?: string;
     note?: string;
   }) {
-    return prisma.$transaction(
+    return retrySerializable(() => prisma.$transaction(
       async (tx) => {
         const conflicts = await this.findConflictsInTransaction(tx, input.courtId, input.bookingDate, input.slots);
         if (conflicts.some(Boolean)) return { conflict: true as const };
@@ -754,7 +755,7 @@ export const bookingRepository = {
         return { conflict: false as const, booking };
       },
       { isolationLevel: "Serializable", maxWait: 10000, timeout: 20000 }
-    );
+    ), { beforeRetry: () => input.alerts?.splice(0) });
   },
 
   createOrderCheckout(input: {
@@ -790,7 +791,7 @@ export const bookingRepository = {
     paymentReference: string;
     expiresAt: Date;
   }) {
-    return prisma.$transaction(
+    return retrySerializable(() => prisma.$transaction(
       async (tx) => {
         const daySlots = input.days.flatMap((day) => day.slots.map((slot) => ({ ...slot, date: day.bookingDate })));
         const conflicts = await this.findConflictsInTransaction(tx, input.courtId, input.days[0].bookingDate, daySlots);
@@ -913,7 +914,7 @@ export const bookingRepository = {
         return { conflict: false as const, orderId, bookings, payment };
       },
       { isolationLevel: "Serializable", maxWait: 10000, timeout: 20000 }
-    );
+    ), { beforeRetry: () => input.alerts?.splice(0) });
   },
 
   createPayAtCourtOrderCheckout(input: {
@@ -936,7 +937,7 @@ export const bookingRepository = {
     voucherId?: string;
     note?: string;
   }) {
-    return prisma.$transaction(
+    return retrySerializable(() => prisma.$transaction(
       async (tx) => {
         const daySlots = input.days.flatMap((day) => day.slots.map((slot) => ({ ...slot, date: day.bookingDate })));
         const conflicts = await this.findConflictsInTransaction(tx, input.courtId, input.days[0].bookingDate, daySlots);
@@ -1044,7 +1045,7 @@ export const bookingRepository = {
         return { conflict: false as const, orderId, bookings };
       },
       { isolationLevel: "Serializable", maxWait: 10000, timeout: 20000 }
-    );
+    ), { beforeRetry: () => input.alerts?.splice(0) });
   },
 
   toDbDate
