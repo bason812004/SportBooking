@@ -22,6 +22,45 @@ function backoffMs(attempt: number) {
   return base + Math.floor(Math.random() * base * 3);
 }
 
+/** Each key's queue, as the promise that settles once the last task queued under it has finished. */
+const turnTails = new Map<string, Promise<void>>();
+
+/** How long a task waits for the earlier ones under its key before it runs anyway. */
+export const TURN_MAX_WAIT_MS = 10_000;
+
+/**
+ * Runs `task` once every task queued before it under the same `key` in this process has finished: one at a time, in
+ * arrival order. Tasks under other keys run alongside. A task waits at most `maxWaitMs`, then runs anyway.
+ */
+export async function runInTurn<T>(key: string, task: () => Promise<T>, maxWaitMs = TURN_MAX_WAIT_MS): Promise<T> {
+  const previous = turnTails.get(key) ?? Promise.resolve();
+  let finish!: () => void;
+  const finished = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const tail = previous.then(() => finished);
+  turnTails.set(key, tail);
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([previous, new Promise<void>((resolve) => (timer = setTimeout(resolve, maxWaitMs)))]);
+  clearTimeout(timer);
+  try {
+    return await task();
+  } finally {
+    finish();
+    if (turnTails.get(key) === tail) turnTails.delete(key);
+  }
+}
+
+/**
+ * The queue key of the transactions that create bookings of one court, online and at the counter. Two of them always
+ * read and write the same part of the schedule index, so run together one of them is aborted even for different
+ * slots; queued, neither is. Postgres still decides across server processes, so the queue only saves retries.
+ */
+export function bookingQueueKey(courtId: string) {
+  return `booking:${courtId}`;
+}
+
 /**
  * Runs a Serializable transaction again when Postgres aborts it for a concurrent one, as Postgres asks of
  * applications using that level. Each run checks everything again (an overlapping booking committed meanwhile is
@@ -30,19 +69,24 @@ function backoffMs(attempt: number) {
  * "vui lòng thử lại" for a free slot.
  *
  * `beforeRetry` resets what the aborted run left outside the database (e.g. collected stock alerts) before the next.
+ * `queueKey` runs the transaction (with its retries) after the earlier ones under that key in this process
+ * (`runInTurn`), so transactions that would abort each other wait instead.
  */
 export async function retrySerializable<T>(
   run: () => Promise<T>,
-  options: { attempts?: number; beforeRetry?: () => void } = {}
+  options: { attempts?: number; beforeRetry?: () => void; queueKey?: string } = {}
 ): Promise<T> {
   const attempts = options.attempts ?? SERIALIZABLE_MAX_ATTEMPTS;
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return await run();
-    } catch (error) {
-      if (attempt >= attempts || !isSerializationFailure(error)) throw error;
-      options.beforeRetry?.();
-      await new Promise((resolve) => setTimeout(resolve, backoffMs(attempt)));
+  const runWithRetries = async () => {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await run();
+      } catch (error) {
+        if (attempt >= attempts || !isSerializationFailure(error)) throw error;
+        options.beforeRetry?.();
+        await new Promise((resolve) => setTimeout(resolve, backoffMs(attempt)));
+      }
     }
-  }
+  };
+  return options.queueKey ? runInTurn(options.queueKey, runWithRetries) : runWithRetries();
 }

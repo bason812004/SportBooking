@@ -5,7 +5,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { paginationMeta } from "../../shared/utils/response.js";
 import { bookingBillInclude, bookingBillSelect, normalizeBookingServices } from "../../shared/utils/bookingServices.js";
 import { generateBookingCode, generatePaymentOrderCode } from "../../shared/utils/bookingCodes.js";
-import { retrySerializable } from "../../shared/utils/transactionRetry.js";
+import { bookingQueueKey, retrySerializable } from "../../shared/utils/transactionRetry.js";
 import {
   addWeeks,
   bookingStartsAt,
@@ -1350,7 +1350,7 @@ export const recipientService = {
         ? await tx.payment.create({ data: walkInPaymentData(qr, { bookingId: booking.id, userId: customer.id, amount: plan.collectNow, deposit: plan.wantsDeposit }) })
         : null;
       return { booking, payment, customer: summary };
-    }, SERIALIZABLE), { beforeRetry: () => alerts.splice(0) }).catch(walkInSerializationConflict);
+    }, SERIALIZABLE), { beforeRetry: () => alerts.splice(0), queueKey: bookingQueueKey(courtId) }).catch(walkInSerializationConflict);
     void notifyStockAlerts(alerts);
     announceCourtAvailability(courtId);
     return result;
@@ -1393,7 +1393,7 @@ export const recipientService = {
           })
         : null;
       return { bookings, payment, customer: summary };
-    }, SERIALIZABLE), { beforeRetry: () => alerts.splice(0) }).catch(walkInSerializationConflict);
+    }, SERIALIZABLE), { beforeRetry: () => alerts.splice(0), queueKey: bookingQueueKey(courtId) }).catch(walkInSerializationConflict);
     void notifyStockAlerts(alerts);
     announceCourtAvailability(courtId);
 
@@ -1486,7 +1486,8 @@ export const recipientService = {
       beforeRetry: () => {
         alerts.splice(0);
         skipped.splice(0, skipped.length, ...plan.skipped);
-      }
+      },
+      queueKey: bookingQueueKey(courtId)
     }).catch(walkInSerializationConflict);
     void notifyStockAlerts(alerts);
     announceCourtAvailability(courtId);
