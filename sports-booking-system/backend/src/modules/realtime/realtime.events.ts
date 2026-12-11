@@ -27,5 +27,6 @@ export const realtimeEvents = {
   teamPostReactionRemoved: "team-post:reaction:removed",
   teamPostMemberLeft: "team-post:member-left",
   teamPostMemberRemoved: "team-post:member-removed",
-  teamPostAdminTransferred: "team-post:admin-transferred"
+  teamPostAdminTransferred: "team-post:admin-transferred",
+  syncUpdated: "sync:updated"
 } as const;

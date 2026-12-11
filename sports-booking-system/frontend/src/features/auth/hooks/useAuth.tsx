@@ -11,6 +11,7 @@ type AuthContextValue = {
   token: string | null;
   refreshToken: string | null;
   isAuthenticated: boolean;
+  isAuthLoading: boolean;
   hasRole: (roles: Role[]) => boolean;
   setSession: (user: User, token: string, refreshToken?: string) => void;
   logout: () => void;
@@ -28,9 +29,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [user, setUser] = useState<User | null>(() => readUser());
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
   const [refreshToken, setRefreshToken] = useState<string | null>(() => localStorage.getItem(REFRESH_TOKEN_KEY));
+  const [isAuthLoading, setIsAuthLoading] = useState<boolean>(() => Boolean(localStorage.getItem(TOKEN_KEY)));
 
   useEffect(() => {
-    if (!token) return;
+    if (!token) {
+      setIsAuthLoading(false);
+      return;
+    }
     let active = true;
     authApi.me()
       .then((nextUser) => {
@@ -48,6 +53,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
           setToken(null);
           setRefreshToken(null);
         }
+      })
+      .finally(() => {
+        if (active) setIsAuthLoading(false);
       });
     return () => {
       active = false;
@@ -64,6 +72,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setUser(null);
       setToken(null);
       setRefreshToken(null);
+      setIsAuthLoading(false);
       toast.error("Phiên đăng nhập đã kết thúc. Vui lòng đăng nhập lại.", { id: "session-expired" });
       navigate(loginPath);
     };
@@ -77,6 +86,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       token,
       refreshToken,
       isAuthenticated: Boolean(user && token),
+      isAuthLoading,
       hasRole: (roles) => Boolean(user && roles.includes(user.role)),
       setSession: (nextUser, nextToken, nextRefreshToken) => {
         localStorage.setItem(USER_KEY, JSON.stringify(nextUser));
@@ -85,6 +95,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         setUser(nextUser);
         setToken(nextToken);
         if (nextRefreshToken) setRefreshToken(nextRefreshToken);
+        setIsAuthLoading(false);
       },
       logout: () => {
         const loginPath = user?.role === "PARTNER" ? "/partner/login" : "/login";
@@ -95,10 +106,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
         setUser(null);
         setToken(null);
         setRefreshToken(null);
+        setIsAuthLoading(false);
         navigate(loginPath);
       }
     }),
-    [navigate, refreshToken, token, user]
+    [isAuthLoading, navigate, refreshToken, token, user]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

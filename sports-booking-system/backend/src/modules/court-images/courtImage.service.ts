@@ -1,5 +1,7 @@
 import { NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
 import { cloudinaryService } from "../../shared/services/cloudinary.service.js";
+import { invalidateCourtsCache } from "../courts/court.service.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
 import { courtImageRepository } from "./courtImage.repository.js";
 
 export const courtImageService = {
@@ -21,7 +23,10 @@ export const courtImageService = {
     }
   },
   cancel(userId: string, id: string) { return courtImageRepository.cancel(id, userId); },
-  review(userId: string, id: string, decision: "APPROVED" | "REJECTED", reason?: string) {
-    return courtImageRepository.review(id, userId, decision, reason);
+  async review(userId: string, id: string, decision: "APPROVED" | "REJECTED", reason?: string) {
+    const result = await courtImageRepository.review(id, userId, decision, reason);
+    invalidateCourtsCache();
+    await liveSyncService.bump(["courts", "notifications"], { entityId: id, action: `COURT_IMAGE_${decision}` });
+    return result;
   }
 };

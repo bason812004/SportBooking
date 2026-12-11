@@ -90,16 +90,17 @@ function trackVoucherClick(id: string) {
 
 export function VouchersPage() {
   const vouchers = useVouchers();
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, isAuthLoading, user } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [claimingId, setClaimingId] = useState<string | null>(null);
   const [localClaimedIds, setLocalClaimedIds] = useState<Set<string>>(new Set());
+  const canClaimAsUser = isAuthenticated && !isAuthLoading && user?.role === "USER";
 
   const myVouchers = useQuery({
     queryKey: ["my-vouchers"],
     queryFn: voucherApi.myVouchers,
-    enabled: isAuthenticated && user?.role === "USER",
+    enabled: canClaimAsUser,
     staleTime: 30_000
   });
 
@@ -214,15 +215,25 @@ export function VouchersPage() {
                 <p className="text-4xl font-black">{vouchers.data?.length ?? 0}</p>
                 <p className="text-sm text-slate-300">mã khả dụng</p>
               </div>
-              <button
-                type="button"
-                onClick={() => void handleClaimAll()}
-                disabled={claimingAll || !vouchers.data?.length}
-                className="mt-2 flex items-center gap-2 rounded-2xl bg-teal-500 px-5 py-3 text-sm font-black text-slate-950 transition hover:bg-teal-400 disabled:opacity-50"
-              >
-                {claimingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <Gift className="h-4 w-4" />}
-                Nhận tất cả voucher
-              </button>
+              {canClaimAsUser ? (
+                <button
+                  type="button"
+                  onClick={() => void handleClaimAll()}
+                  disabled={claimingAll || !vouchers.data?.length}
+                  className="mt-2 flex items-center gap-2 rounded-2xl bg-teal-500 px-5 py-3 text-sm font-black text-slate-950 transition hover:bg-teal-400 disabled:opacity-50"
+                >
+                  {claimingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <Gift className="h-4 w-4" />}
+                  Nhận tất cả voucher
+                </button>
+              ) : !isAuthenticated && !isAuthLoading ? (
+                <Link
+                  to="/login"
+                  className="mt-2 flex items-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-black text-slate-950 transition hover:bg-teal-50"
+                >
+                  <LockKeyhole className="h-4 w-4 text-teal-700" />
+                  Đăng nhập để nhận voucher
+                </Link>
+              ) : null}
             </div>
           </div>
         </div>
@@ -304,22 +315,32 @@ export function VouchersPage() {
                         {remaining === null ? "Không giới hạn lượt" : `Còn ${remaining} lượt`}
                       </span>
                       <div className="flex items-center gap-2">
-                        {isClaimed ? (
-                          <span className="flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-bold text-emerald-700">
-                            <Check className="h-3 w-3" />
-                            {claimedText}
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => void handleClaim(voucher.id)}
-                            disabled={claimingId === voucher.id || isExhausted}
-                            className="flex items-center gap-1 rounded-full bg-teal-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-teal-700 disabled:opacity-60"
+                        {canClaimAsUser ? (
+                          isClaimed ? (
+                            <span className="flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-bold text-emerald-700">
+                              <Check className="h-3 w-3" />
+                              {claimedText}
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => void handleClaim(voucher.id)}
+                              disabled={claimingId === voucher.id || isExhausted}
+                              className="flex items-center gap-1 rounded-full bg-teal-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-teal-700 disabled:opacity-60"
+                            >
+                              {claimingId === voucher.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Gift className="h-3 w-3" />}
+                              {isExhausted ? "Hết lượt" : "Nhận voucher"}
+                            </button>
+                          )
+                        ) : !isAuthenticated && !isAuthLoading ? (
+                          <Link
+                            to="/login"
+                            className="flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 transition hover:bg-teal-100"
                           >
-                            {claimingId === voucher.id ? <Loader2 className="h-3 w-3 animate-spin" /> : isAuthenticated ? <Gift className="h-3 w-3" /> : <LockKeyhole className="h-3 w-3" />}
-                            {isExhausted ? "Hết lượt" : "Nhận voucher"}
-                          </button>
-                        )}
+                            <LockKeyhole className="h-3 w-3" />
+                            Đăng nhập để nhận
+                          </Link>
+                        ) : null}
                         {voucher.court?.id && (
                           <Link
                             to={`/courts/${voucher.court.id}`}

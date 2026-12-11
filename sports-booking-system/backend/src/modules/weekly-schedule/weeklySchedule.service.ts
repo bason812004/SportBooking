@@ -338,10 +338,10 @@ function buildVoucherEntry(row: VoucherRow): WeeklyVoucherEntry {
 }
 
 export const weeklyScheduleService = {
-  async build(courtId: string, weekStart?: string, surfaceId?: string) {
+  async build(courtId: string, weekStart?: string, surfaceId?: string, versionTag?: string) {
     const baseDate = weekStart ?? new Date().toISOString().slice(0, 10);
     const monday = startOfWeek(baseDate);
-    const key = cacheKey(courtId, monday, surfaceId);
+    const key = versionTag ? `${cacheKey(courtId, monday, surfaceId)}__v=${versionTag}` : cacheKey(courtId, monday, surfaceId);
 
     return scheduleCache.getOrSet(key, RESPONSE_TTL_MS, async () => {
       const court = await weeklyScheduleRepository.court(courtId);
@@ -363,7 +363,7 @@ export const weeklyScheduleService = {
         weeklyScheduleRepository.bookingSlots(courtId, monday, sunday, surfaceId),
         loadPricingBundle(courtId, court, monday, sunday, slotShape.openMins, slotShape.closeMins),
         loadDemandBundle(courtId, monday, sunday, slotShape.slots),
-        voucherService.list().catch(() => voucherRepository.listActive().catch(() => [] as VoucherRow[]))
+        voucherService.list(versionTag).catch(() => voucherRepository.listActive().catch(() => [] as VoucherRow[]))
       ]);
 
       // Seed payment map from payments already loaded with bookings, then only fetch missing slot-booking payments.

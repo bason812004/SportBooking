@@ -8,6 +8,8 @@ import { forgetAccountStatus } from "../auth/accountStatus.js";
 import { checkoutBreakdown, withBookingBill } from "../checkout/checkout.calculations.js";
 import { commissionService, monthRange } from "../commission/commission.service.js";
 import { courtImageRepository } from "../court-images/courtImage.repository.js";
+import { invalidateCourtsCache } from "../courts/court.service.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
 import { describeBooking, notifyCourtChange } from "../bookings/bookingNotices.js";
 import { partnerRepository } from "../partner/partner.repository.js";
 import { notificationService } from "../notifications/notification.service.js";
@@ -745,6 +747,7 @@ export const adminService = {
       cancelReason: input.cancelReason ?? current.cancelReason,
       refundAmount: Number(result.refundAmount ?? 0)
     });
+    await liveSyncService.bump(["bookings", "courts", "notifications"], { entityId: id, action: "BOOKING_ADMIN_UPDATED" });
     return result;
   },
 
@@ -766,6 +769,8 @@ export const adminService = {
     });
     forgetAccountStatus(id);
     realtimeService.disconnectUser(id);
+    invalidateCourtsCache();
+    await liveSyncService.bump(["users", "courts"], { entityId: id, action: "USER_LOCKED" });
     return result;
   },
 
@@ -777,6 +782,8 @@ export const adminService = {
       return unlocked;
     });
     forgetAccountStatus(id);
+    invalidateCourtsCache();
+    await liveSyncService.bump(["users", "courts"], { entityId: id, action: "USER_UNLOCKED" });
     return result;
   },
 
@@ -840,6 +847,8 @@ export const adminService = {
     if (!decided) throw await partnerDecisionError(id, "APPROVED");
     const partner = await adminRepository.partnerApprovalState(id);
     if (partner) await notifyPartnerDecision(partner.userId, id, "APPROVED", reason);
+    invalidateCourtsCache();
+    await liveSyncService.bump(["partners", "courts", "notifications"], { entityId: id, action: "PARTNER_APPROVED" });
     return { id, approvalStatus: "APPROVED" as const };
   },
 
@@ -853,6 +862,7 @@ export const adminService = {
     if (!decided) throw await partnerDecisionError(id, "REJECTED");
     const partner = await adminRepository.partnerApprovalState(id);
     if (partner) await notifyPartnerDecision(partner.userId, id, "REJECTED", reason);
+    await liveSyncService.bump(["partners", "notifications"], { entityId: id, action: "PARTNER_REJECTED" });
     return { id, approvalStatus: "REJECTED" as const };
   },
 
@@ -860,24 +870,28 @@ export const adminService = {
   /** The audit keeps the rate before and after, so the history shows what each change replaced. */
   async updateCommissionDefault(actorId: string, rate: number) {
     const previous = await commissionService.defaultRate();
-    return adminRepository.transaction(async (tx) => {
-      const result = await commissionService.updateDefaultRate(rate, tx);
+    const result = await adminRepository.transaction(async (tx) => {
+      const updated = await commissionService.updateDefaultRate(rate, tx);
       await recordAdminAction(actorId, "COMMISSION_DEFAULT_UPDATED", "SYSTEM_SETTING", "commission.default_rate", {
         previousRate: previous.rate,
-        rate: result.rate,
+        rate: updated.rate,
         partnersUsingDefault: previous.partnersUsingDefault
       }, tx);
-      return result;
+      return updated;
     });
+    await liveSyncService.bump(["finance"], { entityId: "commission.default_rate", action: "COMMISSION_DEFAULT_UPDATED" });
+    return result;
   },
   partnerCommission(id: string) { return commissionService.partnerRate(id); },
   async updatePartnerCommission(actorId: string, id: string, rate: number | null) {
     const previous = await commissionService.partnerRate(id);
-    return adminRepository.transaction(async (tx) => {
-      const result = await commissionService.updatePartnerRate(id, rate, tx);
+    const result = await adminRepository.transaction(async (tx) => {
+      const updated = await commissionService.updatePartnerRate(id, rate, tx);
       await recordAdminAction(actorId, "PARTNER_COMMISSION_UPDATED", "PARTNER", id, { previousRate: previous.overrideRate, rate }, tx);
-      return result;
+      return updated;
     });
+    await liveSyncService.bump(["finance"], { entityId: id, action: "PARTNER_COMMISSION_UPDATED" });
+    return result;
   },
   commissionHistory() { return commissionService.rateHistory(); },
   /** Every partner's rate with the day it took effect, and the whole change history, as Excel or PDF. */
@@ -1064,6 +1078,7 @@ export const adminService = {
       content: campaign.content,
       type: campaign.type
     });
+    await liveSyncService.bump(["notifications"], { entityId: campaign.id, action: "CAMPAIGN_SENT" });
     return campaign;
   },
 
@@ -1084,6 +1099,7 @@ export const adminService = {
     if (!recipientIds) throw new ConflictError("Thông báo vừa được thu hồi, hãy tải lại trang");
     // Their inboxes refetch on this event and the recalled notice disappears.
     realtimeService.toUsers(recipientIds, realtimeEvents.notificationNew, { campaignId: id, recalled: true });
+    await liveSyncService.bump(["notifications"], { entityId: id, action: "CAMPAIGN_RECALLED" });
     return { id, removed: recipientIds.length };
   },
 
@@ -1130,6 +1146,8 @@ export const adminService = {
     if (input.activeStatus && input.activeStatus !== current.activeStatus) {
       await notifyCourtLock(result.partnerId, result, input.activeStatus === "INACTIVE" ? input.lockReason : undefined);
     }
+    invalidateCourtsCache(id);
+    await liveSyncService.bump(["courts", "notifications"], { entityId: id, action: "COURT_ADMIN_UPDATED" });
     return result;
   },
 
@@ -1140,6 +1158,7 @@ export const adminService = {
       return requested;
     });
     if (!result) throw new NotFoundError("Không tìm thấy sân");
+    await liveSyncService.bump(["courts", "notifications"], { entityId: id, action: "COURT_UPDATE_REQUESTED" });
     return result;
   },
 
@@ -1195,7 +1214,9 @@ export const adminService = {
       return images;
     });
     if (approvedImages === null) throw await courtDecisionError(id);
+    invalidateCourtsCache(id);
     await notifyCourtDecision(id, "APPROVED");
+    await liveSyncService.bump(["courts", "notifications"], { entityId: id, action: "COURT_APPROVED" });
     return { id, approvalStatus: "APPROVED" as const, approvedImages };
   },
   /** For the confirmation dialog: until when the approval can be taken back, and the upcoming bookings it leaves standing. */
@@ -1224,8 +1245,10 @@ export const adminService = {
       return current;
     });
     const upcoming = await partnerRepository.upcomingBookings(id);
+    invalidateCourtsCache(id);
     await notifyCourtChange(upcoming, court, "đang được quản trị viên xem xét lại nên tạm ngừng nhận đặt mới");
     await notifyApprovalRevoked(court, reason);
+    await liveSyncService.bump(["courts", "notifications"], { entityId: id, action: "COURT_APPROVAL_REVOKED" });
     return { id, approvalStatus: "PENDING" as const, notifiedBookings: upcoming.length };
   },
   async rejectCourt(actorId: string, id: string, reason: string) {
@@ -1236,7 +1259,9 @@ export const adminService = {
       return true;
     });
     if (!decided) throw await courtDecisionError(id);
+    invalidateCourtsCache(id);
     await notifyCourtDecision(id, "REJECTED", reason);
+    await liveSyncService.bump(["courts", "notifications"], { entityId: id, action: "COURT_REJECTED" });
     return { id, approvalStatus: "REJECTED" as const, rejectionReason: reason };
   },
 
@@ -1244,11 +1269,14 @@ export const adminService = {
   async createCategory(actorId: string, input: any) {
     const slug = input.slug ?? categorySlug(input.name);
     await assertCategoryAvailable(input.name, slug);
-    return adminRepository.transaction(async (tx) => {
-      const result = await adminRepository.createCategory({ ...input, slug }, tx);
-      await recordAdminAction(actorId, "CATEGORY_CREATED", "CATEGORY", result.id, { name: result.name }, tx);
-      return result;
+    const result = await adminRepository.transaction(async (tx) => {
+      const created = await adminRepository.createCategory({ ...input, slug }, tx);
+      await recordAdminAction(actorId, "CATEGORY_CREATED", "CATEGORY", created.id, { name: created.name }, tx);
+      return created;
     });
+    invalidateCourtsCache();
+    await liveSyncService.bump(["categories", "courts"], { entityId: result.id, action: "CATEGORY_CREATED" });
+    return result;
   },
   async updateCategory(actorId: string, id: string, input: any) {
     const current = await adminRepository.categoryById(id);
@@ -1257,19 +1285,25 @@ export const adminService = {
     const renamed = input.name !== undefined && input.name !== current.name;
     const slug = input.slug ?? (renamed ? categorySlug(input.name) : undefined);
     if (renamed || slug) await assertCategoryAvailable(input.name ?? current.name, slug ?? current.slug, id);
-    return adminRepository.transaction(async (tx) => {
-      const result = await adminRepository.updateCategory(id, { ...input, slug }, tx);
+    const result = await adminRepository.transaction(async (tx) => {
+      const updated = await adminRepository.updateCategory(id, { ...input, slug }, tx);
       await recordAdminAction(actorId, "CATEGORY_UPDATED", "CATEGORY", id, input, tx);
-      return result;
+      return updated;
     });
+    invalidateCourtsCache();
+    await liveSyncService.bump(["categories", "courts"], { entityId: id, action: "CATEGORY_UPDATED" });
+    return result;
   },
   async deleteCategory(actorId: string, id: string) {
     if (!(await adminRepository.categoryById(id))) throw new NotFoundError("Không tìm thấy danh mục");
-    return adminRepository.transaction(async (tx) => {
-      const result = await adminRepository.deleteCategory(id, tx);
+    const result = await adminRepository.transaction(async (tx) => {
+      const disabled = await adminRepository.deleteCategory(id, tx);
       await recordAdminAction(actorId, "CATEGORY_DISABLED", "CATEGORY", id, undefined, tx);
-      return result;
+      return disabled;
     });
+    invalidateCourtsCache();
+    await liveSyncService.bump(["categories", "courts"], { entityId: id, action: "CATEGORY_DISABLED" });
+    return result;
   },
 
   async reviews(query: any) {
@@ -1337,7 +1371,9 @@ export const adminService = {
       return true;
     });
     if (!changed) throw new ConflictError("Đánh giá vừa được thay đổi, hãy tải lại trang");
+    invalidateCourtsCache(review.courtId);
     await notifyReviewAuthor(review, status === "HIDDEN" ? "HIDDEN" : "RESTORED", reason);
+    await liveSyncService.bump(["reviews", "courts", "notifications"], { entityId: id, action: status === "HIDDEN" ? "REVIEW_HIDDEN" : "REVIEW_SHOWN" });
     return { id, displayStatus: status };
   },
   /** Removes a review for good; its content stays in the audit log so the decision can still be checked later. */
@@ -1357,7 +1393,9 @@ export const adminService = {
       return true;
     });
     if (!deleted) throw new NotFoundError("Không tìm thấy đánh giá");
+    invalidateCourtsCache(review.courtId);
     await notifyReviewAuthor(review, "DELETED", reason);
+    await liveSyncService.bump(["reviews", "courts", "notifications"], { entityId: id, action: "REVIEW_DELETED" });
     return { id, deleted: true };
   },
   /** Takes down the court owner's reply (the review stays); the partner is told why, the reply kept in the audit log. */
@@ -1386,6 +1424,8 @@ export const adminService = {
         console.error("[ReviewModeration] Partner notification failed:", error);
       }
     }
+    invalidateCourtsCache(review.courtId);
+    await liveSyncService.bump(["reviews", "courts", "notifications"], { entityId: id, action: "REVIEW_REPLY_REMOVED" });
     return { id, reply: null };
   },
 
@@ -1445,6 +1485,7 @@ export const adminService = {
       return created;
     });
     await notifyReporter(report, REPORT_NOTICES.MESSAGE, messageNoticeText(report.court.name, content));
+    await liveSyncService.bump(["reports", "notifications"], { entityId: id, action: "REPORT_MESSAGE_SENT" });
     return {
       id: message.id,
       kind: "MESSAGE" as const,
@@ -1507,6 +1548,7 @@ export const adminService = {
     for (const target of closed) {
       await notifyReporter({ id: target.id, userId: target.userId, courtId: report.courtId }, REPORT_NOTICES[status], content);
     }
+    await liveSyncService.bump(["reports", "notifications"], { entityId: id, action: `REPORT_${status}` });
     return { id, status, adminNote, measures, closed: closed.map((target) => target.id) };
   },
 
@@ -1553,6 +1595,10 @@ export const adminService = {
     } else {
       realtimeService.toPublic(realtimeEvents.voucherNew, { id, status: "DISABLED" });
     }
+    await liveSyncService.bump(["vouchers", "notifications"], {
+      entityId: id,
+      action: status === "ACTIVE" ? "VOUCHER_ACTIVATED" : "VOUCHER_DISABLED"
+    });
     await notifyVoucherPartner(voucher, status, reason);
     return { id, status };
   },
@@ -1571,6 +1617,7 @@ export const adminService = {
         return row;
       })
     );
+    await liveSyncService.bump(["vouchers"], { entityId: created.id, action: "VOUCHER_CREATED" });
     return this.voucherDetail(created.id);
   },
   /** A platform draft can change entirely; once launched only its wording, end date and usage limit (see voucher.terms). */
@@ -1591,7 +1638,10 @@ export const adminService = {
         await recordAdminAction(actorId, "VOUCHER_UPDATED", "VOUCHER", id, { code: current.code }, tx);
       })
     );
-    if (!draftTerms) voucherService.invalidateListCache();
+    if (!draftTerms) {
+      voucherService.invalidateListCache();
+      await liveSyncService.bump(["vouchers"], { entityId: id, action: "VOUCHER_UPDATED" });
+    }
     return this.voucherDetail(id);
   },
 
@@ -1620,6 +1670,7 @@ export const adminService = {
     if (!moderated) throw new ConflictError("Bài viết vừa được xử lý ở nơi khác, hãy tải lại trang");
     realtimeService.toPublic(realtimeEvents.blogUpdated, {});
     await notifyBlogAuthor(blog, status === "REJECTED" ? "REJECTED" : blog.status === "HIDDEN" ? "RESTORED" : "PUBLISHED", reason);
+    await liveSyncService.bump(["blogs", "notifications"], { entityId: id, action: `BLOG_${status}` });
     return { id, status };
   },
   async hideBlog(actorId: string, id: string, reason: string) {
@@ -1634,6 +1685,7 @@ export const adminService = {
     if (!hidden) throw new ConflictError("Bài viết vừa được xử lý ở nơi khác, hãy tải lại trang");
     realtimeService.toPublic(realtimeEvents.blogUpdated, {});
     await notifyBlogAuthor(blog, "HIDDEN", reason);
+    await liveSyncService.bump(["blogs", "notifications"], { entityId: id, action: "BLOG_HIDDEN" });
     return { id, status: "HIDDEN" };
   },
   /** Every moderation decision on the post, newest first, so a resubmitted post shows what was said before. */
@@ -1673,6 +1725,7 @@ export const adminService = {
     } catch (error) {
       console.error("[BlogModeration] Commenter notification failed:", error);
     }
+    await liveSyncService.bump(["blogs", "notifications"], { entityId: postId, action: "BLOG_COMMENT_REMOVED" });
     return { id: commentId, deleted: true };
   },
 
@@ -1706,6 +1759,7 @@ export const adminService = {
     } catch (error) {
       console.error("[TournamentModeration] Partner notification failed:", error);
     }
+    await liveSyncService.bump(["tournaments", "notifications"], { entityId: id, action: `TOURNAMENT_${status}` });
     return { id, status };
   },
 

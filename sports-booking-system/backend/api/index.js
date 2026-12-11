@@ -32,7 +32,12 @@ export default async function handler(req, res) {
     const app = await loadApp();
     if (req.url !== "/health" && req.url !== "/") {
       await initPromise;
-      if (requestJobs && req.method !== "OPTIONS" && !req.url.startsWith("/api/internal/jobs")) {
+      if (
+        requestJobs &&
+        req.method !== "OPTIONS" &&
+        !req.url.startsWith("/api/internal/jobs") &&
+        !req.url.startsWith("/api/realtime/sync")
+      ) {
         await requestJobs.runDueRequestJobs();
       }
     }

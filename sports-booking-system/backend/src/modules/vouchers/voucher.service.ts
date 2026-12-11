@@ -6,6 +6,7 @@ import { courtRepository } from "../courts/court.repository.js";
 import { dynamicPricingService } from "../dynamic-pricing/dynamicPricing.service.js";
 import { realtimeService } from "../realtime/realtime.service.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
 import { voucherRepository, type VoucherRow } from "./voucher.repository.js";
 import { activationProblem, normalizeVoucherTerms, runningVoucherChanges, type VoucherTermsInput } from "./voucher.terms.js";
 import {
@@ -18,21 +19,25 @@ import {
 
 let activeVouchersCache: VoucherRow[] | null = null;
 let activeVouchersCacheTime = 0;
+let activeVouchersCacheVersion: string | undefined = undefined;
 
 export const voucherService = {
-  async list() {
+  async list(versionTag?: string) {
     const now = Date.now();
-    if (activeVouchersCache && now - activeVouchersCacheTime < 30000) {
+    const versionMatches = !versionTag || activeVouchersCacheVersion === versionTag;
+    if (activeVouchersCache && versionMatches && now - activeVouchersCacheTime < 30000) {
       return activeVouchersCache;
     }
     const data = await voucherRepository.listActive();
     activeVouchersCache = data;
     activeVouchersCacheTime = now;
+    activeVouchersCacheVersion = versionTag;
     return data;
   },
 
   invalidateListCache() {
     activeVouchersCache = null;
+    activeVouchersCacheVersion = undefined;
   },
 
   async detail(id: string) {
@@ -572,6 +577,7 @@ export const voucherService = {
         throw new ConflictError("Voucher không còn sửa được, hãy tải lại trang");
       }
       this.invalidateListCache();
+      await liveSyncService.bump(["vouchers"], { entityId: id, action: "VOUCHER_UPDATED" });
     }
     return this.detailForPartner(partnerId, id);
   },
@@ -591,6 +597,7 @@ export const voucherService = {
     const activated = await this.detailForPartner(partnerId, id);
     const [publicVoucher] = await voucherRepository.findActiveById(id);
     realtimeService.toPublic(realtimeEvents.voucherNew, publicVoucher ?? activated);
+    await liveSyncService.bump(["vouchers"], { entityId: id, action: "VOUCHER_ACTIVATED" });
     return activated;
   },
 
@@ -602,6 +609,7 @@ export const voucherService = {
     }
     this.invalidateListCache();
     realtimeService.toPublic(realtimeEvents.voucherNew, { id, status: "DISABLED" });
+    await liveSyncService.bump(["vouchers"], { entityId: id, action: "VOUCHER_DISABLED" });
     return this.detailForPartner(partnerId, id);
   },
 

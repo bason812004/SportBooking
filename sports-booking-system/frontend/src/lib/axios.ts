@@ -1,5 +1,6 @@
 import axios from "axios";
 import { REFRESH_TOKEN_KEY, TOKEN_KEY, USER_KEY } from "./constants";
+import { getPublicGetVersionTag, notifyLiveSyncMutation } from "./liveSync";
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080/api"
@@ -10,6 +11,13 @@ api.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  const method = (config.method ?? "get").toLowerCase();
+  if (method === "get") {
+    const versionTag = getPublicGetVersionTag(config.url);
+    if (versionTag !== undefined) {
+      config.params = { ...(config.params ?? {}), _v: versionTag };
+    }
+  }
   return config;
 });
 
@@ -19,7 +27,14 @@ export const SESSION_EXPIRED_EVENT = "auth:session-expired";
 let refreshPromise: Promise<string | null> | null = null;
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const method = (response.config.method ?? "get").toLowerCase();
+    const url = response.config.url ?? "";
+    if (method !== "get" && (url.includes("/admin/") || url.includes("/partner/"))) {
+      notifyLiveSyncMutation(url);
+    }
+    return response;
+  },
   async (error) => {
     const original = error.config;
     // The refresh call itself must not try to refresh: it would wait on its own refreshPromise forever.

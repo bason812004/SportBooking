@@ -158,8 +158,9 @@ export const courtService = {
     });
   },
 
-  async detail(id: string) {
-    return courtDetailCache.getOrSet(id, COURT_CACHE_TTL_MS, async () => {
+  async detail(id: string, versionTag?: string) {
+    const cacheKey = versionTag ? `${id}:v=${versionTag}` : id;
+    return courtDetailCache.getOrSet(cacheKey, COURT_CACHE_TTL_MS, async () => {
       const court = await courtRepository.findPublicById(id);
       if (!court) throw new NotFoundError("Không tìm thấy sân hoặc sân chưa được duyệt");
       const [courtWithReviews, nearbyRaw] = await Promise.all([

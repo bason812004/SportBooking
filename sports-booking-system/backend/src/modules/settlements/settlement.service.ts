@@ -9,6 +9,7 @@ import { notificationService } from "../notifications/notification.service.js";
 import { recordAdminAction } from "../admin/admin.audit.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
 import { realtimeService } from "../realtime/realtime.service.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
 import { walletRepository } from "../wallets/wallet.repository.js";
 import { getPartnerProfileByUser } from "../wallets/wallet.service.js";
 import { settlementRepository } from "./settlement.repository.js";
@@ -78,6 +79,7 @@ function emitSettlementUpdated(settlement: { partnerId: string } & Record<string
   realtimeService.toAdmin(realtimeEvents.settlementUpdated, settlement);
   realtimeService.toPartner(settlement.partnerId, realtimeEvents.walletUpdated, { partnerId: settlement.partnerId });
   realtimeService.toAdmin(realtimeEvents.walletUpdated, { partnerId: settlement.partnerId });
+  void liveSyncService.bump(["finance", "notifications"], { action: "SETTLEMENT_UPDATED" });
 }
 
 /** Tells the partner a settlement of theirs was cancelled or taken back, and why; a failed notice only logs. */

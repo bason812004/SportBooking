@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { getSocket } from "../lib/socket";
+import { subscribeDomainUpdated } from "../lib/liveSync";
 import { useAuth } from "../features/auth/hooks/useAuth";
 import { voucherApi } from "../features/bookings/api/bookingApi";
 import { contentApi } from "../features/content/api/contentApi";
 import type { Voucher } from "../types/api";
 
 const DISMISSED_KEY = "sportbooking:dismissed-voucher-popups";
+const AUTH_ROUTE_PREFIXES = ["/login", "/register", "/partner/login", "/register-partner", "/forgot-password", "/reset-password"];
 
 function readDismissed() {
   try {
@@ -18,7 +21,11 @@ function readDismissed() {
 }
 
 function writeDismissed(ids: Set<string>) {
-  sessionStorage.setItem(DISMISSED_KEY, JSON.stringify(Array.from(ids)));
+  try {
+    sessionStorage.setItem(DISMISSED_KEY, JSON.stringify(Array.from(ids)));
+  } catch {
+    // Ignore storage quota issues
+  }
 }
 
 function isVoucherAvailable(voucher: Voucher) {
@@ -28,13 +35,20 @@ function isVoucherAvailable(voucher: Voucher) {
 }
 
 export function useVoucherPopup() {
-  const { token, isAuthenticated, user } = useAuth();
+  const { token, isAuthenticated, isAuthLoading, user } = useAuth();
+  const { pathname } = useLocation();
   const queryClient = useQueryClient();
   const [pendingVoucher, setPendingVoucher] = useState<Voucher | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => readDismissed());
   const [initialPopupChecked, setInitialPopupChecked] = useState(false);
-  const canShowPopup = isAuthenticated && user?.role === "USER";
+  const [popupReady, setPopupReady] = useState(false);
+  const seenVoucherIdsRef = useRef<Set<string>>(new Set());
+  const pendingActivatedIdRef = useRef<string | null>(null);
+
+  const isAuthRoute = AUTH_ROUTE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+  // Never show claimable voucher popups until auth verification finishes and user has left login/register routes.
+  const canShowPopup = isAuthenticated && !isAuthLoading && user?.role === "USER" && !isAuthRoute;
 
   const activeVouchers = useQuery({
     queryKey: ["public-vouchers"],
@@ -68,11 +82,18 @@ export function useVoucherPopup() {
 
   useEffect(() => {
     if (!canShowPopup) {
+      setPopupReady(false);
       setInitialPopupChecked(false);
       setPendingVoucher(null);
       setModalOpen(false);
+      seenVoucherIdsRef.current.clear();
+      pendingActivatedIdRef.current = null;
+      return;
     }
-  }, [canShowPopup]);
+    // Let post-login route transition complete before allowing any voucher popup to appear.
+    const timer = window.setTimeout(() => setPopupReady(true), 450);
+    return () => window.clearTimeout(timer);
+  }, [canShowPopup, user?.id]);
 
   const rememberDismissed = useCallback((voucherId: string) => {
     setDismissedIds((current) => {
@@ -85,14 +106,14 @@ export function useVoucherPopup() {
 
   const showVoucher = useCallback(
     (voucher: Voucher) => {
-      if (!canShowPopup) return;
+      if (!canShowPopup || !popupReady) return;
       if (!isVoucherAvailable(voucher)) return;
       if (claimedIds.has(voucher.id)) return;
       if (dismissedIds.has(voucher.id)) return;
       setPendingVoucher(voucher);
       setModalOpen(true);
     },
-    [canShowPopup, claimedIds, dismissedIds]
+    [canShowPopup, claimedIds, dismissedIds, popupReady]
   );
 
   async function handleClaim(voucherId: string) {
@@ -105,29 +126,78 @@ export function useVoucherPopup() {
     setPendingVoucher(null);
   }
 
+  // Initial check once user is fully authenticated, off auth screens, and both voucher lists have succeeded.
   useEffect(() => {
-    if (!canShowPopup || modalOpen || pendingVoucher || initialPopupChecked) return;
-    if (activeVouchers.isLoading || myVouchers.isLoading) return;
-    const firstUnclaimed = (activeVouchers.data ?? []).find(
+    if (!canShowPopup || !popupReady || modalOpen || pendingVoucher || initialPopupChecked) return;
+    if (!activeVouchers.isSuccess || !myVouchers.isSuccess || myVouchers.isFetching) return;
+
+    const list = activeVouchers.data ?? [];
+    for (const v of list) seenVoucherIdsRef.current.add(v.id);
+
+    const firstUnclaimed = list.find(
       (voucher) => isVoucherAvailable(voucher) && !claimedIds.has(voucher.id) && !dismissedIds.has(voucher.id)
     );
     setInitialPopupChecked(true);
     if (firstUnclaimed) showVoucher(firstUnclaimed);
   }, [
     activeVouchers.data,
-    activeVouchers.isLoading,
+    activeVouchers.isSuccess,
     canShowPopup,
     claimedIds,
     dismissedIds,
     initialPopupChecked,
     modalOpen,
-    myVouchers.isLoading,
+    myVouchers.isFetching,
+    myVouchers.isSuccess,
     pendingVoucher,
+    popupReady,
     showVoucher
   ]);
 
+  // Live popup when Admin/Partner activates a new voucher while the user is already logged in (works on Vercel too).
   useEffect(() => {
-    if (!canShowPopup || !token) return;
+    if (!canShowPopup) return;
+    return subscribeDomainUpdated("vouchers", (meta) => {
+      if (meta?.lastAction === "VOUCHER_ACTIVATED" && meta.lastEntityId) {
+        pendingActivatedIdRef.current = meta.lastEntityId;
+      }
+    });
+  }, [canShowPopup]);
+
+  useEffect(() => {
+    if (!canShowPopup || !popupReady || !initialPopupChecked || !activeVouchers.isSuccess || !myVouchers.isSuccess) return;
+    const list = activeVouchers.data ?? [];
+    const targetId = pendingActivatedIdRef.current;
+
+    const newlyArrived =
+      (targetId ? list.find((v) => v.id === targetId && isVoucherAvailable(v)) : undefined) ??
+      list.find((v) => !seenVoucherIdsRef.current.has(v.id) && isVoucherAvailable(v));
+
+    for (const v of list) seenVoucherIdsRef.current.add(v.id);
+
+    if (newlyArrived) {
+      pendingActivatedIdRef.current = null;
+      if (!modalOpen && !pendingVoucher && !claimedIds.has(newlyArrived.id) && !dismissedIds.has(newlyArrived.id)) {
+        showVoucher(newlyArrived);
+      }
+    }
+  }, [
+    activeVouchers.data,
+    activeVouchers.isSuccess,
+    canShowPopup,
+    claimedIds,
+    dismissedIds,
+    initialPopupChecked,
+    modalOpen,
+    myVouchers.isSuccess,
+    pendingVoucher,
+    popupReady,
+    showVoucher
+  ]);
+
+  // Socket.IO instant voucher push for local / long-running Node server.
+  useEffect(() => {
+    if (!canShowPopup || !popupReady || !token) return;
 
     const socket = getSocket(token);
 
@@ -142,11 +212,11 @@ export function useVoucherPopup() {
     return () => {
       socket.off("voucher:new", handleVoucherNew);
     };
-  }, [canShowPopup, claimedIds, queryClient, showVoucher, token]);
+  }, [canShowPopup, claimedIds, popupReady, queryClient, showVoucher, token]);
 
   return {
-    pendingVoucher,
-    modalOpen,
+    pendingVoucher: canShowPopup ? pendingVoucher : null,
+    modalOpen: canShowPopup && modalOpen,
     onClose: handleClose,
     onClaim: handleClaim
   };

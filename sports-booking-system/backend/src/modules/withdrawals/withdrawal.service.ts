@@ -9,6 +9,7 @@ import { notificationService } from "../notifications/notification.service.js";
 import { activePayoutProvider } from "../payouts/providers/index.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
 import { realtimeService } from "../realtime/realtime.service.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
 import { walletRepository } from "../wallets/wallet.repository.js";
 import { getPartnerProfileByUser } from "../wallets/wallet.service.js";
 import { withdrawalRepository } from "./withdrawal.repository.js";
@@ -32,6 +33,7 @@ function emitWithdrawalUpdated(withdrawal: { partnerId: string } & Record<string
   realtimeService.toAdmin(event, withdrawal);
   realtimeService.toPartner(withdrawal.partnerId, realtimeEvents.walletUpdated, { partnerId: withdrawal.partnerId });
   realtimeService.toAdmin(realtimeEvents.walletUpdated, { partnerId: withdrawal.partnerId });
+  void liveSyncService.bump(["finance", "notifications"], { action: created ? "WITHDRAWAL_CREATED" : "WITHDRAWAL_UPDATED" });
 }
 
 function money(amount: unknown) {

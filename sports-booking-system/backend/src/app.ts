@@ -45,6 +45,7 @@ import { cashierRoutes } from "./modules/cashier/cashier.routes.js";
 import { checkoutRoutes } from "./modules/checkout/checkout.routes.js";
 import { chatbotRoutes } from "./modules/chatbot/chatbot.routes.js";
 import { scheduledJobRoutes } from "./modules/scheduled-jobs/scheduledJobs.routes.js";
+import { liveSyncRoutes } from "./modules/live-sync/liveSync.routes.js";
 
 export const app = express();
 app.set("trust proxy", 1);
@@ -149,6 +150,7 @@ app.use("/api/admin/withdrawals", adminWithdrawalRoutes);
 app.use("/api/admin/booking-reminders", adminBookingReminderRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/uploads", uploadRoutes);
+app.use("/api/realtime", liveSyncRoutes);
 app.use("/api/internal/jobs", scheduledJobRoutes);
 
 app.use(errorMiddleware);

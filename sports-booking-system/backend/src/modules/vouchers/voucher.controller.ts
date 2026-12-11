@@ -3,7 +3,9 @@ import { sendSuccess } from "../../shared/utils/response.js";
 import { voucherService } from "./voucher.service.js";
 
 export const voucherController = {
-  list: asyncHandler(async (_req, res) => sendSuccess(res, await voucherService.list())),
+  list: asyncHandler(async (req, res) =>
+    sendSuccess(res, await voucherService.list(req.query._v ? String(req.query._v) : undefined))
+  ),
   detail: asyncHandler(async (req, res) => sendSuccess(res, await voucherService.detail(req.params.id))),
   click: asyncHandler(async (req, res) => sendSuccess(res, await voucherService.trackClick(req.params.id))),
   claim: asyncHandler(async (req, res) => sendSuccess(res, await voucherService.claim(req.user!.id, req.params.id), 201)),

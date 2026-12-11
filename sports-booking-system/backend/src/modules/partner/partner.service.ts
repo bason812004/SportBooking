@@ -35,6 +35,7 @@ import { sortGroupKeysByBillTotal } from "../checkout/checkout.calculations.js";
 import { enqueueAdminEvent } from "../notifications/notificationOutbox.repository.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { invalidateCourtsCache } from "../courts/court.service.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
 import { blogService } from "../blogs/blog.service.js";
 import { replyRemovals, reviewRepository } from "../reviews/review.repository.js";
 import { bookingOverdueService } from "../booking-overdue/bookingOverdue.service.js";
@@ -365,6 +366,7 @@ export const partnerService = {
       await notifyCourtChange(outsideHours, { id: courtId, name: updated?.name ?? existing.name }, `đổi giờ hoạt động thành ${openingTime}-${closingTime}, đơn của bạn nằm ngoài giờ mới`);
     }
     invalidateCourtsCache(courtId);
+    await liveSyncService.bump(["courts"], { entityId: courtId, action: "COURT_UPDATED" });
     return { ...updated, reviewRequired: reviewNeeded, notifiedBookings: outsideHours.length };
   },
 
@@ -376,6 +378,7 @@ export const partnerService = {
     const normalized = depositPercent && depositPercent > 0 ? Number(depositPercent) : null;
     await partnerRepository.updateCourtDeposit(courtId, normalized);
     invalidateCourtsCache(courtId);
+    await liveSyncService.bump(["courts"], { entityId: courtId, action: "COURT_DEPOSIT_UPDATED" });
     return { courtId, depositPercent: normalized ?? 0 };
   },
 
