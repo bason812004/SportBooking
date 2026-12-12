@@ -16,6 +16,17 @@ async function loadApp() {
       return null;
     });
 
+  return cachedApp;
+}
+
+/**
+ * The modules' startup schema checks, started only by a request that waits for them. Started from /health or / as
+ * well (which do not wait), they kept running after the response; Vercel froze the instance in the middle of
+ * `alter table reviews`, the session kept the table's lock, and every request of every new instance hung until the
+ * 30s cut (12/12). The statements themselves go through shared/utils/startupDdl.ts (lock_timeout, no lock when the
+ * schema is already up to date).
+ */
+function ensureTables() {
   if (!initPromise) {
     initPromise = Promise.all([
       import("../dist/modules/team-posts/teamPost.repository.js").then((m) => m.ensureTeamChatTables()).catch(() => {}),
@@ -24,15 +35,14 @@ async function loadApp() {
       import("../dist/modules/services/service.repository.js").then((m) => m.ensureServiceTables()).catch(() => {})
     ]);
   }
-
-  return cachedApp;
+  return initPromise;
 }
 
 export default async function handler(req, res) {
   try {
     const app = await loadApp();
     if (req.url !== "/health" && req.url !== "/") {
-      await initPromise;
+      await ensureTables();
       if (
         requestJobs &&
         req.method !== "OPTIONS" &&

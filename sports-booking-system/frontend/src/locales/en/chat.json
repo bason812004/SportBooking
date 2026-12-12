@@ -6,6 +6,7 @@
   "sending": "Sending...",
   "guestBanner": "You are browsing as a guest. Log in to see your bookings and get automated booking help.",
   "errorGeneric": "Something went wrong, please try again.",
+  "errorQuota": "The chatbot has run out of quota, please try again later.",
   "suggestions": {
     "hours": "What are the opening hours?",
     "cancelPolicy": "What is the cancellation policy?",

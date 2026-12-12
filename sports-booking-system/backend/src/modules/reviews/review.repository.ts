@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../config/db.js";
+import { addColumnIfMissingSql, runStartupDdl } from "../../shared/utils/startupDdl.js";
 
 /** Filters of the admin moderation list and the partner's reviews page (partnerId scopes it to one partner). */
 export type ReviewListFilters = {
@@ -133,10 +134,7 @@ let reviewTablesReady = false;
 export async function ensureReviewTables() {
   if (reviewTablesReady) return;
   try {
-    await prisma.$executeRaw`
-      alter table reviews
-      add column if not exists is_edited boolean not null default false
-    `;
+    await runStartupDdl(addColumnIfMissingSql("reviews", "is_edited", "boolean not null default false"));
     reviewTablesReady = true;
   } catch (err: any) {
     console.warn("[ReviewRepository] Note on ensure review tables:", err?.message || err);

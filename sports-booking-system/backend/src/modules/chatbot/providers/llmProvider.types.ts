@@ -3,7 +3,10 @@ import type { ToolDefinition } from "../chatbot.tools.js";
 
 export type LlmToolCall = { id: string; name: string; input: unknown };
 
-export type LlmTurnResult = { type: "text"; text: string } | { type: "tool_calls"; calls: LlmToolCall[] };
+/** Tokens one model call used, as the provider reports them (Anthropic counts its thinking inside outputTokens). */
+export type LlmUsage = { inputTokens: number; outputTokens: number; thinkingTokens: number };
+
+export type LlmTurnResult = ({ type: "text"; text: string } | { type: "tool_calls"; calls: LlmToolCall[] }) & { usage?: LlmUsage };
 
 export type LlmToolResultInput = { callId: string; toolName: string; isError: boolean; content: string };
 
