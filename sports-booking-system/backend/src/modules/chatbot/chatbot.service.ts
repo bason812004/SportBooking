@@ -5,7 +5,29 @@ import { chatbotRepository } from "./chatbot.repository.js";
 import { buildSystemPrompt } from "./chatbot.knowledge.js";
 import { executeTool, toolsForAuthState } from "./chatbot.tools.js";
 import { getLlmProvider } from "./providers/llmProviderFactory.js";
-import type { ChatHistoryTurn, ChatUser, PendingBookingSummary, SendMessageInput, SendMessageResult } from "./chatbot.types.js";
+import { CHATBOT_QUOTA_EXCEEDED } from "./providers/llmProviderErrors.js";
+import type { LlmUsage } from "./providers/llmProvider.types.js";
+import type {
+  ChatbotUsageEntry,
+  ChatHistoryTurn,
+  ChatUser,
+  PendingBookingSummary,
+  SendMessageInput,
+  SendMessageResult
+} from "./chatbot.types.js";
+
+/**
+ * Adds one reply's tokens to today's usage row. Awaited (a write left running after the response can be frozen with
+ * the request on Vercel), but a failure is only logged: counting must never cost the customer the answer.
+ */
+async function recordUsage(entry: ChatbotUsageEntry) {
+  if (!entry.llmCalls && !entry.quotaErrors) return;
+  try {
+    await chatbotRepository.recordUsage(entry);
+  } catch (error) {
+    console.warn("[Chatbot] Could not record token usage:", error instanceof Error ? error.message : error);
+  }
+}
 
 export const chatbotService = {
   async sendMessage(user: ChatUser, input: SendMessageInput): Promise<SendMessageResult> {
@@ -39,54 +61,80 @@ export const chatbotService = {
 
     let pendingBooking: PendingBookingSummary | null = null;
     let loops = 0;
+    const usage: ChatbotUsageEntry = {
+      provider: env.CHATBOT_LLM_PROVIDER,
+      model: env.CHATBOT_LLM_PROVIDER === "anthropic" ? env.ANTHROPIC_MODEL : env.GEMINI_MODEL,
+      replies: 0,
+      llmCalls: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      thinkingTokens: 0,
+      quotaErrors: 0
+    };
+    const countTurn = (turnUsage: LlmUsage | undefined) => {
+      usage.llmCalls += 1;
+      usage.inputTokens += turnUsage?.inputTokens ?? 0;
+      usage.outputTokens += turnUsage?.outputTokens ?? 0;
+      usage.thinkingTokens += turnUsage?.thinkingTokens ?? 0;
+    };
 
-    while (loops < env.CHATBOT_MAX_TOOL_LOOPS) {
-      loops += 1;
+    try {
+      while (loops < env.CHATBOT_MAX_TOOL_LOOPS) {
+        loops += 1;
 
-      const turn = await provider.nextTurn(state, tools);
+        const turn = await provider.nextTurn(state, tools);
+        countTurn(turn.usage);
 
-      if (turn.type === "text") {
-        if (isAuthenticated && conversationId) {
-          await chatbotRepository.appendMessage(conversationId, "assistant", turn.text);
+        if (turn.type === "text") {
+          if (isAuthenticated && conversationId) {
+            await chatbotRepository.appendMessage(conversationId, "assistant", turn.text);
+          }
+          usage.replies = 1;
+          return { conversationId, reply: turn.text, pendingBooking };
         }
-        return { conversationId, reply: turn.text, pendingBooking };
+
+        const results = [];
+        for (const call of turn.calls) {
+          const tool = tools.find((t) => t.name === call.name);
+          if (!tool) {
+            results.push({ callId: call.id, toolName: call.name, isError: true, content: "Cong cu khong kha dung." });
+            continue;
+          }
+
+          if (tool.name === "propose_booking" && pendingBooking) {
+            results.push({
+              callId: call.id,
+              toolName: call.name,
+              isError: true,
+              content: "Da co mot de xuat dat san dang cho nguoi dung xac nhan trong luot nay. Hay doi nguoi dung xac nhan hoac huy de xuat do truoc khi de xuat san tiep theo."
+            });
+            continue;
+          }
+
+          const { isError, result } = await executeTool(tool, call.input, { userId: user?.id });
+
+          if (tool.name === "propose_booking" && !isError) {
+            pendingBooking = (result as { summary: PendingBookingSummary }).summary;
+          }
+
+          results.push({ callId: call.id, toolName: call.name, isError, content: JSON.stringify(result) });
+        }
+
+        state.appendToolResults(results);
       }
 
-      const results = [];
-      for (const call of turn.calls) {
-        const tool = tools.find((t) => t.name === call.name);
-        if (!tool) {
-          results.push({ callId: call.id, toolName: call.name, isError: true, content: "Cong cu khong kha dung." });
-          continue;
-        }
-
-        if (tool.name === "propose_booking" && pendingBooking) {
-          results.push({
-            callId: call.id,
-            toolName: call.name,
-            isError: true,
-            content: "Da co mot de xuat dat san dang cho nguoi dung xac nhan trong luot nay. Hay doi nguoi dung xac nhan hoac huy de xuat do truoc khi de xuat san tiep theo."
-          });
-          continue;
-        }
-
-        const { isError, result } = await executeTool(tool, call.input, { userId: user?.id });
-
-        if (tool.name === "propose_booking" && !isError) {
-          pendingBooking = (result as { summary: PendingBookingSummary }).summary;
-        }
-
-        results.push({ callId: call.id, toolName: call.name, isError, content: JSON.stringify(result) });
+      const fallback = "Xin lỗi, yêu cầu này hơi phức tạp. Bạn có thể nói rõ hơn được không?";
+      if (isAuthenticated && conversationId) {
+        await chatbotRepository.appendMessage(conversationId, "assistant", fallback);
       }
-
-      state.appendToolResults(results);
+      usage.replies = 1;
+      return { conversationId, reply: fallback, pendingBooking };
+    } catch (error) {
+      if (error instanceof AppError && error.code === CHATBOT_QUOTA_EXCEEDED) usage.quotaErrors = 1;
+      throw error;
+    } finally {
+      await recordUsage(usage);
     }
-
-    const fallback = "Xin lỗi, yêu cầu này hơi phức tạp. Bạn có thể nói rõ hơn được không?";
-    if (isAuthenticated && conversationId) {
-      await chatbotRepository.appendMessage(conversationId, "assistant", fallback);
-    }
-    return { conversationId, reply: fallback, pendingBooking };
   },
 
   async listConversations(userId: string) {

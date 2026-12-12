@@ -188,6 +188,7 @@ npm start
 - Realtime requires authenticated Socket.IO connection; connect frontend realtime only after login.
 - Uploads use memory storage and cloud storage; do not add local persistent image storage.
 - Demand prediction is rule-based by default and may return `INSUFFICIENT_DATA`. An optional trained ML path exists (`sports-booking-system/ml/`, served via FastAPI) and is used only when `ML_SERVICE_URL` is set and a court has >= `ML_MIN_HISTORY` bookings (default 50); it always falls back to the rule-based model on any error. See `docs/RESEARCH_DIRECTION.md` and `ml/README_ML.md`.
+- The chatbot uses Gemini by default (`CHATBOT_LLM_PROVIDER`, `GEMINI_MODEL`). Its token use per Vietnam day is added to `chatbot_usage_daily` (`database/46_chatbot_usage_daily.sql`) after every reply; counting failures are only logged. A provider quota/credit refusal becomes 429 `CHATBOT_QUOTA_EXCEEDED` (`chatbot/providers/llmProviderErrors.ts`), shown in the chat widget as "Chatbot đã hết lượt dùng".
 - Worktree may already contain unrelated changes; do not revert them.
 
 ## Human-in-the-Loop

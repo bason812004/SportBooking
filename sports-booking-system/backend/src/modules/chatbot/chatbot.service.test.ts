@@ -24,6 +24,7 @@ async function loadService(
         appendMessage: async () => {},
         findPendingBookingForUser: async () => null,
         markPendingBookingStatus: async () => {},
+        recordUsage: async () => {},
         ...deps.chatbotRepository
       }
     }
@@ -202,5 +203,74 @@ describe("chatbot.service sendMessage tool-call guard", () => {
     assert.equal(executeToolCalls, 1);
     assert.equal(result.reply, "done");
     assert.equal(result.pendingBooking?.pendingBookingId, "pb1");
+  });
+});
+
+describe("chatbot.service sendMessage token usage", () => {
+  it("adds up every model call of one reply (tool loop included) and records it once", async (t) => {
+    const recorded: any[] = [];
+    let turnIndex = 0;
+    const provider = {
+      createConversation: () => ({ appendToolResults(_results: any[]) {} }),
+      nextTurn: async () => {
+        turnIndex += 1;
+        if (turnIndex === 1) {
+          return {
+            type: "tool_calls" as const,
+            calls: [{ id: "c1", name: "search_courts", input: {} }],
+            usage: { inputTokens: 100, outputTokens: 10, thinkingTokens: 40 }
+          };
+        }
+        return { type: "text" as const, text: "done", usage: { inputTokens: 150, outputTokens: 20, thinkingTokens: 30 } };
+      }
+    };
+
+    const chatbotService = await loadService(t, {
+      provider,
+      tools: [{ name: "search_courts", description: "", inputSchema: {} }],
+      chatbotRepository: { recordUsage: async (entry: any) => { recorded.push(entry); } }
+    });
+
+    await chatbotService.sendMessage(undefined, { message: "tim san" });
+
+    assert.equal(recorded.length, 1);
+    const { replies, llmCalls, inputTokens, outputTokens, thinkingTokens, quotaErrors } = recorded[0];
+    assert.deepEqual(
+      { replies, llmCalls, inputTokens, outputTokens, thinkingTokens, quotaErrors },
+      { replies: 1, llmCalls: 2, inputTokens: 250, outputTokens: 30, thinkingTokens: 70, quotaErrors: 0 }
+    );
+  });
+
+  it("tells the customer the chatbot ran out of quota and counts the refusal", async (t) => {
+    const recorded: any[] = [];
+    const { AppError } = await import("../../shared/errors/AppError.js");
+    const { CHATBOT_QUOTA_EXCEEDED } = await import("./providers/llmProviderErrors.js");
+    const provider = {
+      createConversation: () => ({ appendToolResults(_results: any[]) {} }),
+      nextTurn: async () => {
+        throw new AppError(429, CHATBOT_QUOTA_EXCEEDED, "Chatbot đã hết lượt dùng, vui lòng thử lại sau");
+      }
+    };
+
+    const chatbotService = await loadService(t, {
+      provider,
+      chatbotRepository: { recordUsage: async (entry: any) => { recorded.push(entry); } }
+    });
+
+    await assert.rejects(() => chatbotService.sendMessage(undefined, { message: "tim san" }), { code: CHATBOT_QUOTA_EXCEEDED, statusCode: 429 });
+    assert.equal(recorded.length, 1);
+    assert.equal(recorded[0].quotaErrors, 1);
+    assert.equal(recorded[0].replies, 0);
+  });
+
+  it("still answers when the usage row cannot be written", async (t) => {
+    t.mock.method(console, "warn", () => {});
+    const chatbotService = await loadService(t, {
+      chatbotRepository: { recordUsage: async () => { throw new Error("relation chatbot_usage_daily does not exist"); } }
+    });
+
+    const result = await chatbotService.sendMessage(undefined, { message: "xin chao" });
+
+    assert.equal(result.reply, "ok");
   });
 });

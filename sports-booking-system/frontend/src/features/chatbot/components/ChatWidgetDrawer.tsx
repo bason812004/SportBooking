@@ -52,7 +52,11 @@ export function ChatWidgetDrawer({ onClose }: { onClose: () => void }) {
       {pendingBooking && (
         <PendingBookingCard pendingBooking={pendingBooking} onDismiss={clearPendingBooking} onConfirmed={handleBookingConfirmed} />
       )}
-      {error && <p className="px-4 pb-2 text-xs text-rose-600">{t("errorGeneric")}</p>}
+      {error && (
+        <p className="px-4 pb-2 text-xs text-rose-600">
+          {(error as Error & { code?: string }).code === "CHATBOT_QUOTA_EXCEEDED" ? t("errorQuota") : t("errorGeneric")}
+        </p>
+      )}
       <QuickSuggestions isAuthenticated={isAuthenticated} onPick={sendMessage} />
       <ChatInput onSend={sendMessage} disabled={isSending} />
     </div>
