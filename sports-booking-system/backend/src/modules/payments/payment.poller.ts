@@ -32,6 +32,9 @@ export function startPaymentExpirySweep() {
   setInterval(expireOverduePayments, 60_000);
 }
 
+/** One provider lookup gives up after this long, so a slow payOS/SePay cannot hold a poll (or a request tick) open. */
+const PROVIDER_REQUEST_TIMEOUT_MS = 5_000;
+
 function providerPollingEnabled() {
   const provider = env.PAYMENT_PROVIDER;
   return (provider === "PAYOS" || provider === "SEPAY") && Boolean(env.PAYMENT_API_KEY && env.PAYMENT_SECRET_KEY);
@@ -65,7 +68,8 @@ export async function syncPaymentWithProvider(payment: PendingPayment) {
           "x-client-id": env.PAYMENT_API_KEY || "",
           "x-api-key": env.PAYMENT_SECRET_KEY || "",
           "Content-Type": "application/json"
-        }
+        },
+        signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS)
       });
 
       if (!response.ok) {
@@ -113,7 +117,8 @@ export async function syncPaymentWithProvider(payment: PendingPayment) {
         method: "GET",
         headers: {
           "Authorization": `Bearer ${env.PAYMENT_API_KEY || env.PAYMENT_SECRET_KEY || ""}`
-        }
+        },
+        signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS)
       });
 
       const resData = await response.json() as any;
@@ -154,9 +159,11 @@ export async function syncPaymentWithProvider(payment: PendingPayment) {
 
 /**
  * Asks the provider about every open, unexpired payment once: the fallback for a webhook that never arrived.
- * Returns how many payments it asked about (0 without a pollable provider). Errors are logged, not thrown.
+ * With `limit`, only the most recently created ones, as many as that (a request tick on Vercel, where no timer runs
+ * and the customer still waiting on a QR is the one who needs the answer). Returns how many payments it asked about
+ * (0 without a pollable provider). Errors are logged, not thrown.
  */
-export async function pollPendingPayments() {
+export async function pollPendingPayments(limit?: number) {
   let checked = 0;
   try {
     if (!providerPollingEnabled()) {
@@ -166,8 +173,10 @@ export async function pollPendingPayments() {
     let pendingPayments;
     try {
       pendingPayments = await prisma.payment.findMany({
-        where: { status: "PENDING" },
-        include: { booking: true }
+        where: { status: "PENDING", expiresAt: { gt: new Date() } },
+        include: { booking: true },
+        orderBy: { createdAt: "desc" },
+        ...(limit ? { take: limit } : {})
       });
     } catch {
       return checked;

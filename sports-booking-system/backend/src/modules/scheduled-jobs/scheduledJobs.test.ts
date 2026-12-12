@@ -16,7 +16,9 @@ mock.module("../payments/payment.expiry.js", {
     }
   }
 });
-mock.module("../payments/payment.poller.js", { namedExports: { pollPendingPayments: async () => { calls.push("poll"); return 0; } } });
+mock.module("../payments/payment.poller.js", {
+  namedExports: { pollPendingPayments: async (limit?: number) => { calls.push(`poll:${limit ?? "all"}`); return 0; } }
+});
 mock.module("../notifications/notificationOutbox.service.js", {
   namedExports: { deliverPendingAdminNotifications: async () => { calls.push("outbox"); return 1; } }
 });
@@ -53,7 +55,7 @@ test("runAll runs every job once, expiring QR holds first", async () => {
   const { scheduledJobsService } = await loadService();
   const result = await scheduledJobsService.runAll();
 
-  assert.deepEqual(calls, ["expire:all", "poll", "outbox", "overdue"]);
+  assert.deepEqual(calls, ["expire:all", "poll:all", "outbox", "overdue"]);
   assert.deepEqual(result.expiredPayments, { ...result.expiredPayments, ok: true, result: 2 });
   assert.deepEqual(result.patternReminders, { ok: true, skipped: "BOOKING_REMINDER_ENABLED is off" });
 });
@@ -64,7 +66,7 @@ test("one failing job does not stop the others", async () => {
   const { scheduledJobsService } = await loadService();
   const result = await scheduledJobsService.runAll();
 
-  assert.deepEqual(calls, ["expire:all", "poll", "outbox", "overdue"]);
+  assert.deepEqual(calls, ["expire:all", "poll:all", "outbox", "overdue"]);
   assert.equal(result.expiredPayments.ok, false);
   assert.equal(result.overdueBookings.ok, false);
   assert.equal(result.adminNotifications.ok, true);
@@ -83,17 +85,18 @@ test("pattern reminders run when switched on, no more often than their interval"
   assert.equal((again.patternReminders as { skipped?: string }).skipped, "ran less than BOOKING_REMINDER_INTERVAL_MS ago");
 });
 
-test("a request runs the light jobs at most once a minute per instance", async () => {
-  const { scheduledJobsService, REQUEST_JOBS_EVERY_MS } = await loadService();
+test("a request runs the light jobs, provider poll included (a missed webhook), at most once a minute per instance", async () => {
+  const { scheduledJobsService, REQUEST_JOBS_EVERY_MS, REQUEST_JOBS_POLL_BATCH } = await loadService();
   const start = 1_000_000_000_000;
+  const tickCalls = ["expire:20", "outbox", `poll:${REQUEST_JOBS_POLL_BATCH}`];
 
   await scheduledJobsService.runDueRequestJobs(start);
   await scheduledJobsService.runDueRequestJobs(start + 1_000);
-  assert.deepEqual(calls.sort(), ["expire:20", "outbox"]);
+  assert.deepEqual(calls.sort(), tickCalls);
 
   calls.length = 0;
   await scheduledJobsService.runDueRequestJobs(start + REQUEST_JOBS_EVERY_MS);
-  assert.deepEqual(calls.sort(), ["expire:20", "outbox"]);
+  assert.deepEqual(calls.sort(), tickCalls);
 });
 
 test("a failing request job never fails the request", async () => {
