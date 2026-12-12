@@ -3,6 +3,7 @@ import { prisma } from "../../config/db.js";
 import { ConflictError, ValidationError } from "../../shared/errors/AppError.js";
 import { partnerAccountActive } from "../../shared/utils/publicCourt.js";
 import { timeToDate, toDbDate } from "../../shared/utils/time.js";
+import { bookingQueueKey, retrySerializable } from "../../shared/utils/transactionRetry.js";
 import { ensureServiceTables } from "../services/service.repository.js";
 import { settlementService } from "../settlements/settlement.service.js";
 import { translateReason } from "../vouchers/voucher.eligibility.js";
@@ -115,6 +116,27 @@ async function takeBookingStock(
     { referenceType: "BOOKING", referenceId: booking.id, note: `Đặt cùng đơn ${booking.bookingCode ?? booking.id}` },
     { alerts }
   );
+}
+
+/**
+ * The booking fields a checkout returns. The Serializable checkout transactions read nothing back beyond these: every
+ * extra read (court, slots, services) is another round trip and another predicate lock other bookings can collide with.
+ */
+const CREATED_BOOKING_FIELDS = { id: true, bookingCode: true, bookingDate: true, bookingStatus: true, paymentStatus: true, totalPrice: true } as const;
+
+/** The `booking_services` rows a booking is created with; their ids are made here so the stock step needs no read-back. */
+function orderedServiceRows(services: Array<{ serviceId: string; quantity: number; price: number }>) {
+  return services.map((service) => ({
+    id: generateShortId("bs"),
+    serviceId: service.serviceId,
+    quantity: service.quantity,
+    unitPrice: service.price,
+    price: service.price * service.quantity,
+    totalPrice: service.price * service.quantity,
+    status: "ACTIVE",
+    // Ordered with the booking (the counter's sales history tells these apart).
+    addedBy: "BOOKING"
+  }));
 }
 
 export type WeeklySeriesInput = {
@@ -565,7 +587,7 @@ export const bookingRepository = {
     paymentReference: string;
     expiresAt: Date;
   }) {
-    return prisma.$transaction(
+    return retrySerializable(() => prisma.$transaction(
       async (tx) => {
         const conflicts = await this.findConflictsInTransaction(tx, input.courtId, input.bookingDate, input.slots);
         if (conflicts.some(Boolean)) return { conflict: true as const };
@@ -575,6 +597,7 @@ export const bookingRepository = {
         const lastSlot = sortedSlots[sortedSlots.length - 1];
         const primarySurfaceId = (firstSlot as any).courtSurfaceId || (firstSlot as any).court_surface_id || (firstSlot as any).courtSubId || null;
         const bookingId = generateShortId("bk");
+        const serviceRows = orderedServiceRows(input.services);
         const booking = await tx.booking.create({
           data: {
             id: bookingId,
@@ -605,23 +628,11 @@ export const bookingRepository = {
                 slotPrice: (slot as any).finalPrice ?? slot.price
               }))
             },
-            bookingServices: {
-              create: input.services.map((service) => ({
-                id: generateShortId("bs"),
-                serviceId: service.serviceId,
-                quantity: service.quantity,
-                unitPrice: service.price,
-                price: service.price * service.quantity,
-                totalPrice: service.price * service.quantity,
-                status: "ACTIVE",
-                // Ordered with the booking (the counter's sales history tells these apart).
-                addedBy: "BOOKING"
-              }))
-            }
+            bookingServices: { create: serviceRows }
           },
-          include: { court: true, bookingSlots: true, bookingServices: { include: { service: true } } }
+          select: CREATED_BOOKING_FIELDS
         });
-        await takeBookingStock(tx, booking, input.alerts);
+        await takeBookingStock(tx, { ...booking, bookingServices: serviceRows }, input.alerts);
 
         if (input.voucherId && input.voucherDiscountAmount > 0) {
           await takeVoucherUse(tx, input.userId, input.voucherId);
@@ -659,7 +670,7 @@ export const bookingRepository = {
         return { conflict: false as const, booking, payment };
       },
       { isolationLevel: "Serializable", maxWait: 10000, timeout: 20000 }
-    );
+    ), { beforeRetry: () => input.alerts?.splice(0), queueKey: bookingQueueKey(input.courtId) });
   },
 
   createPayAtCourtCheckout(input: {
@@ -678,7 +689,7 @@ export const bookingRepository = {
     voucherId?: string;
     note?: string;
   }) {
-    return prisma.$transaction(
+    return retrySerializable(() => prisma.$transaction(
       async (tx) => {
         const conflicts = await this.findConflictsInTransaction(tx, input.courtId, input.bookingDate, input.slots);
         if (conflicts.some(Boolean)) return { conflict: true as const };
@@ -688,6 +699,7 @@ export const bookingRepository = {
         const lastSlot = sortedSlots[sortedSlots.length - 1];
         const primarySurfaceId = (firstSlot as any).courtSurfaceId || (firstSlot as any).court_surface_id || (firstSlot as any).courtSubId || null;
         const bookingId = generateShortId("bk");
+        const serviceRows = orderedServiceRows(input.services);
         const booking = await tx.booking.create({
           data: {
             id: bookingId,
@@ -718,23 +730,11 @@ export const bookingRepository = {
                 slotPrice: (slot as any).finalPrice ?? slot.price
               }))
             },
-            bookingServices: {
-              create: input.services.map((service) => ({
-                id: generateShortId("bs"),
-                serviceId: service.serviceId,
-                quantity: service.quantity,
-                unitPrice: service.price,
-                price: service.price * service.quantity,
-                totalPrice: service.price * service.quantity,
-                status: "ACTIVE",
-                // Ordered with the booking (the counter's sales history tells these apart).
-                addedBy: "BOOKING"
-              }))
-            }
+            bookingServices: { create: serviceRows }
           },
-          include: { court: true, bookingSlots: true, bookingServices: { include: { service: true } } }
+          select: CREATED_BOOKING_FIELDS
         });
-        await takeBookingStock(tx, booking, input.alerts);
+        await takeBookingStock(tx, { ...booking, bookingServices: serviceRows }, input.alerts);
 
         if (input.voucherId && input.voucherDiscountAmount > 0) {
           await takeVoucherUse(tx, input.userId, input.voucherId);
@@ -754,7 +754,7 @@ export const bookingRepository = {
         return { conflict: false as const, booking };
       },
       { isolationLevel: "Serializable", maxWait: 10000, timeout: 20000 }
-    );
+    ), { beforeRetry: () => input.alerts?.splice(0), queueKey: bookingQueueKey(input.courtId) });
   },
 
   createOrderCheckout(input: {
@@ -790,7 +790,7 @@ export const bookingRepository = {
     paymentReference: string;
     expiresAt: Date;
   }) {
-    return prisma.$transaction(
+    return retrySerializable(() => prisma.$transaction(
       async (tx) => {
         const daySlots = input.days.flatMap((day) => day.slots.map((slot) => ({ ...slot, date: day.bookingDate })));
         const conflicts = await this.findConflictsInTransaction(tx, input.courtId, input.days[0].bookingDate, daySlots);
@@ -825,6 +825,7 @@ export const bookingRepository = {
           const lastSlot = sortedSlots[sortedSlots.length - 1];
           const primarySurfaceId = (firstSlot as any).courtSurfaceId || (firstSlot as any).court_surface_id || (firstSlot as any).courtSubId || null;
           const bookingId = generateShortId("bk");
+          const serviceRows = orderedServiceRows(day.services);
           const booking = await tx.booking.create({
             data: {
               id: bookingId,
@@ -857,23 +858,11 @@ export const bookingRepository = {
                   slotPrice: (slot as any).finalPrice ?? slot.price
                 }))
               },
-              bookingServices: {
-                create: day.services.map((service) => ({
-                  id: generateShortId("bs"),
-                  serviceId: service.serviceId,
-                  quantity: service.quantity,
-                  unitPrice: service.price,
-                  price: service.price * service.quantity,
-                  totalPrice: service.price * service.quantity,
-                  status: "ACTIVE",
-                  // Ordered with the booking (the counter's sales history tells these apart).
-                  addedBy: "BOOKING"
-                }))
-              }
+              bookingServices: { create: serviceRows }
             },
-            include: { court: true, bookingSlots: true, bookingServices: { include: { service: true } } }
+            select: CREATED_BOOKING_FIELDS
           });
-          await takeBookingStock(tx, booking, input.alerts);
+          await takeBookingStock(tx, { ...booking, bookingServices: serviceRows }, input.alerts);
           bookings.push(booking);
 
           if (input.voucherId && day.voucherDiscountAmount > 0) {
@@ -913,7 +902,7 @@ export const bookingRepository = {
         return { conflict: false as const, orderId, bookings, payment };
       },
       { isolationLevel: "Serializable", maxWait: 10000, timeout: 20000 }
-    );
+    ), { beforeRetry: () => input.alerts?.splice(0), queueKey: bookingQueueKey(input.courtId) });
   },
 
   createPayAtCourtOrderCheckout(input: {
@@ -936,7 +925,7 @@ export const bookingRepository = {
     voucherId?: string;
     note?: string;
   }) {
-    return prisma.$transaction(
+    return retrySerializable(() => prisma.$transaction(
       async (tx) => {
         const daySlots = input.days.flatMap((day) => day.slots.map((slot) => ({ ...slot, date: day.bookingDate })));
         const conflicts = await this.findConflictsInTransaction(tx, input.courtId, input.days[0].bookingDate, daySlots);
@@ -974,6 +963,7 @@ export const bookingRepository = {
           const lastSlot = sortedSlots[sortedSlots.length - 1];
           const primarySurfaceId = (firstSlot as any).courtSurfaceId || (firstSlot as any).court_surface_id || (firstSlot as any).courtSubId || null;
           const bookingId = generateShortId("bk");
+          const serviceRows = orderedServiceRows(day.services);
 
           const booking = await tx.booking.create({
             data: {
@@ -1007,23 +997,11 @@ export const bookingRepository = {
                   slotPrice: (slot as any).finalPrice ?? slot.price
                 }))
               },
-              bookingServices: {
-                create: day.services.map((service) => ({
-                  id: generateShortId("bs"),
-                  serviceId: service.serviceId,
-                  quantity: service.quantity,
-                  unitPrice: service.price,
-                  price: service.price * service.quantity,
-                  totalPrice: service.price * service.quantity,
-                  status: "ACTIVE",
-                  // Ordered with the booking (the counter's sales history tells these apart).
-                  addedBy: "BOOKING"
-                }))
-              }
+              bookingServices: { create: serviceRows }
             },
-            include: { court: true, bookingSlots: true, bookingServices: { include: { service: true } } }
+            select: CREATED_BOOKING_FIELDS
           });
-          await takeBookingStock(tx, booking, input.alerts);
+          await takeBookingStock(tx, { ...booking, bookingServices: serviceRows }, input.alerts);
           bookings.push(booking);
 
           if (input.voucherId && day.voucherDiscountAmount > 0) {
@@ -1044,7 +1022,7 @@ export const bookingRepository = {
         return { conflict: false as const, orderId, bookings };
       },
       { isolationLevel: "Serializable", maxWait: 10000, timeout: 20000 }
-    );
+    ), { beforeRetry: () => input.alerts?.splice(0), queueKey: bookingQueueKey(input.courtId) });
   },
 
   toDbDate

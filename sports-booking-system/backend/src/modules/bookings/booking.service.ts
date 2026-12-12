@@ -2,6 +2,7 @@ import { BookingStatus, type PaymentStatus } from "@prisma/client";
 import { env } from "../../config/env.js";
 import { prisma } from "../../config/db.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
+import { generateBookingCode, generatePaymentOrderCode } from "../../shared/utils/bookingCodes.js";
 import { paginationMeta } from "../../shared/utils/response.js";
 import {
   bookingStartsAt,
@@ -36,8 +37,7 @@ import { cashierRepository } from "../cashier/cashier.repository.js";
 import { checkoutRepository } from "../checkout/checkout.repository.js";
 
 function bookingCode() {
-  const stamp = new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
-  return `BK${stamp}${Math.floor(Math.random() * 900 + 100)}`;
+  return generateBookingCode("BK");
 }
 
 function assertSlotsNotStarted(slots: Array<{ date: string; startTime: string }>) {
@@ -421,7 +421,7 @@ export const bookingService = {
       }
 
       // QR_TRANSFER / DEPOSIT / FULL_PAYMENT
-      const extOrderId = Date.now().toString();
+      const extOrderId = generatePaymentOrderCode();
       const ref = `BK${extOrderId.slice(-6)}`;
       const expiresAt = new Date(Date.now() + env.PAYMENT_QR_EXPIRES_MINUTES * 60 * 1000);
       const providerResult = await paymentProvider.createQrPayment({
@@ -531,7 +531,7 @@ export const bookingService = {
     }
 
     // Multi-day QR payment
-    const extOrderId = Date.now().toString();
+    const extOrderId = generatePaymentOrderCode();
     const ref = `BO${extOrderId.slice(-6)}`;
     const expiresAt = new Date(Date.now() + env.PAYMENT_QR_EXPIRES_MINUTES * 60 * 1000);
     const providerResult = await paymentProvider.createQrPayment({
