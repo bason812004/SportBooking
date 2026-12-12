@@ -2,6 +2,7 @@ import type { BookingStatus, PaymentMethod, PaymentType, PaymentStatus, Prisma }
 import { prisma } from "../../config/db.js";
 import { ConflictError, ValidationError } from "../../shared/errors/AppError.js";
 import { partnerAccountActive } from "../../shared/utils/publicCourt.js";
+import { addColumnIfMissingSql, runStartupDdl } from "../../shared/utils/startupDdl.js";
 import { timeToDate, toDbDate } from "../../shared/utils/time.js";
 import { bookingQueueKey, retrySerializable } from "../../shared/utils/transactionRetry.js";
 import { ensureServiceTables } from "../services/service.repository.js";
@@ -24,10 +25,7 @@ let depositColumnReady = false;
 export async function ensureBookingTables() {
   if (depositColumnReady) return;
   try {
-    await prisma.$executeRaw`
-      alter table courts
-      add column if not exists deposit_percent numeric(5, 2) null
-    `;
+    await runStartupDdl(addColumnIfMissingSql("courts", "deposit_percent", "numeric(5, 2) null"));
     depositColumnReady = true;
   } catch (err: any) {
     console.warn("[BookingRepository] Note on ensure booking tables:", err?.message || err);

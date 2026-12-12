@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../config/db.js";
+import { addColumnIfMissingSql, runStartupDdl } from "../../shared/utils/startupDdl.js";
 
 export type TeamPostRow = {
   id: string;
@@ -134,7 +135,7 @@ export async function ensureTeamChatTables() {
         unique(post_id, user_id)
       )
       `,
-      "alter table team_post_members add column if not exists updated_at timestamptz default now()",
+      addColumnIfMissingSql("team_post_members", "updated_at", "timestamptz default now()"),
       `
       create table if not exists team_post_messages (
         id varchar(20) primary key default ('tmsg' || lpad(nextval('seq_team_post_messages')::text, 4, '0')),
@@ -176,7 +177,7 @@ export async function ensureTeamChatTables() {
     ];
 
     for (const statement of statements) {
-      await prisma.$executeRawUnsafe(statement).catch(() => {});
+      await runStartupDdl(statement).catch(() => {});
     }
 
     chatTablesReady = true;
