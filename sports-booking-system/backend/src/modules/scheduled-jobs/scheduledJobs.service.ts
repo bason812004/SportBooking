@@ -9,10 +9,12 @@ import { pollPendingPayments } from "../payments/payment.poller.js";
  * The background jobs without a long-running process. server.ts runs them on timers; Vercel runs only request
  * handlers, so there they run from:
  * - runAll: every job once, called by a scheduler through /api/internal/jobs/run (docs/DEPLOYMENT.md);
- * - runDueRequestJobs: the two light jobs, at most once a minute per server instance, before a request (api/index.js),
- *   so an abandoned QR frees its slots and admins get their notices even when no scheduler is set up.
+ * - runDueRequestJobs: the light jobs, at most once a minute per server instance, before a request (api/index.js),
+ *   so an abandoned QR frees its slots, money a missed webhook never reported is still found at the provider, and
+ *   admins get their notices, even when no scheduler is set up.
  * Every job is safe to run twice at once (two instances, or a timer and a scheduler): QR expiry claims each payment
- * with a conditional update, the admin outbox locks its rows, and the overdue job re-checks each booking in a
+ * with a conditional update, the provider poll applies money through applyWebhook (idempotent, as a webhook and the
+ * poll can already meet), the admin outbox locks its rows, and the overdue job re-checks each booking in a
  * Serializable transaction.
  */
 
@@ -35,6 +37,8 @@ export const REQUEST_JOBS_EVERY_MS = 60_000;
 export const REQUEST_JOBS_WAIT_MS = 3_000;
 /** QR payments one request tick expires; the rest wait for the next tick. */
 const REQUEST_JOBS_EXPIRY_BATCH = 20;
+/** Open payments one request tick asks the provider about, newest first (one HTTP call each). */
+export const REQUEST_JOBS_POLL_BATCH = 5;
 
 let lastRequestJobsAt = 0;
 let requestJobsRunning = false;
@@ -72,8 +76,10 @@ export const scheduledJobsService = {
 
   /**
    * The light jobs a request runs itself when the last tick on this instance is a minute old: expiring overdue QR
-   * holds (the one booking write allowed on any request, see CLAUDE.md) and delivering queued admin notices. Resolves
-   * when they finish or after REQUEST_JOBS_WAIT_MS, whichever comes first; never rejects.
+   * holds, asking the provider about the newest open payments (the two booking writes allowed on any request, see
+   * CLAUDE.md) and delivering queued admin notices. The two payment jobs never touch the same payment: the poll asks
+   * only about unexpired ones, the expiry takes only expired ones. Resolves when they finish or after
+   * REQUEST_JOBS_WAIT_MS, whichever comes first; never rejects.
    */
   runDueRequestJobs(now = Date.now()): Promise<void> {
     if (requestJobsRunning || now - lastRequestJobsAt < REQUEST_JOBS_EVERY_MS) return Promise.resolve();
@@ -81,6 +87,7 @@ export const scheduledJobsService = {
     requestJobsRunning = true;
     const tick = Promise.all([
       runJob("expiredPayments", () => expireOverdueQrPayments(REQUEST_JOBS_EXPIRY_BATCH)),
+      runJob("providerPoll", () => pollPendingPayments(REQUEST_JOBS_POLL_BATCH)),
       runJob("adminNotifications", () => deliverPendingAdminNotifications())
     ]).then(
       () => undefined,

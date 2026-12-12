@@ -7,7 +7,8 @@ async function loadApp() {
   const { app } = await import("../dist/app.js");
   cachedApp = app;
   // Vercel runs no timers between requests (server.ts is never started here): requests themselves expire abandoned
-  // QR holds and deliver admin notices, at most once a minute per instance (modules/scheduled-jobs).
+  // QR holds, ask the payment provider about the newest open payments (a missed webhook) and deliver admin notices,
+  // at most once a minute per instance (modules/scheduled-jobs).
   requestJobs = await import("../dist/modules/scheduled-jobs/scheduledJobs.service.js")
     .then((m) => m.scheduledJobsService)
     .catch((error) => {
