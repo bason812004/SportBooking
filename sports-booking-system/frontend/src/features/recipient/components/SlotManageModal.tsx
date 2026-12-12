@@ -30,6 +30,11 @@ const bookingActionsForStatus = (status: string): BookingAction[] =>
         ? ["complete"]
         : [];
 
+// The statuses the server accepts (recipient.counter.ts CHECK_IN_STATUSES, recipient.service.ts checkOutBookingStatuses).
+// A booking the cashier has already been paid for is COMPLETED, so neither button is offered for it.
+const CHECK_IN_STATUSES = ["CONFIRMED", "DEPOSIT_PAID"];
+const CHECK_OUT_STATUSES = ["CONFIRMED", "DEPOSIT_PAID", "IN_PROGRESS", "CHECKOUT_PENDING"];
+
 function minutesBetween(startTime: string, endTime: string) {
   const [startHours, startMinutes] = startTime.split(":").map(Number);
   const [endHours, endMinutes] = endTime.split(":").map(Number);
@@ -110,6 +115,9 @@ export function SlotManageModal({
 
   const pending =
     statusMutation.isPending || checkInMutation.isPending || checkOutMutation.isPending || lockMutation.isPending || unlockMutation.isPending;
+  // Without a status (older payloads) both buttons stay and the server decides.
+  const canCheckIn = !slot.bookingStatus || CHECK_IN_STATUSES.includes(slot.bookingStatus);
+  const canCheckOut = !slot.bookingStatus || CHECK_OUT_STATUSES.includes(slot.bookingStatus);
 
   return (
     <Overlay onClose={onClose}>
@@ -155,19 +163,29 @@ export function SlotManageModal({
             ) : null}
           </div>
 
-          <div>
-            <p className="mb-1.5 text-[11px] font-black uppercase tracking-wide text-slate-500">Thao tác tại sân</p>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" disabled={pending} onClick={() => checkInMutation.mutate()}>
-                <LogIn className="h-4 w-4" />
-                Check-in
-              </Button>
-              <Button variant="secondary" disabled={pending} onClick={() => checkOutMutation.mutate()}>
-                <LogOut className="h-4 w-4" />
-                Check-out
-              </Button>
+          {canCheckIn || canCheckOut ? (
+            <div>
+              <p className="mb-1.5 text-[11px] font-black uppercase tracking-wide text-slate-500">Thao tác tại sân</p>
+              <div className="flex flex-wrap gap-2">
+                {canCheckIn ? (
+                  <Button variant="secondary" disabled={pending} onClick={() => checkInMutation.mutate()}>
+                    <LogIn className="h-4 w-4" />
+                    Check-in
+                  </Button>
+                ) : null}
+                {canCheckOut ? (
+                  <Button variant="secondary" disabled={pending} onClick={() => checkOutMutation.mutate()}>
+                    <LogOut className="h-4 w-4" />
+                    Check-out
+                  </Button>
+                ) : null}
+              </div>
             </div>
-          </div>
+          ) : slot.bookingStatus === "COMPLETED" ? (
+            <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800">
+              Đơn đã thanh toán và hoàn tất, không cần check-out.
+            </p>
+          ) : null}
 
           {slot.bookingStatus && bookingActionsForStatus(slot.bookingStatus).length > 0 ? (
             <div className="border-t border-slate-100 pt-3">
