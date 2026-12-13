@@ -65,7 +65,15 @@ function bookingSlotStatus(item: { bookingStatus: string; payments?: Array<{ exp
   if (item.bookingStatus === "PENDING" || item.bookingStatus === "PENDING_PAYMENT") {
     return isExpiredPaymentHold(item) ? "AVAILABLE" : "PENDING_PAYMENT";
   }
-  if (item.bookingStatus === "CONFIRMED" || item.bookingStatus === "COMPLETED") return "BOOKED";
+  if (
+    item.bookingStatus === "CONFIRMED" ||
+    item.bookingStatus === "DEPOSIT_PAID" ||
+    item.bookingStatus === "IN_PROGRESS" ||
+    item.bookingStatus === "CHECKOUT_PENDING" ||
+    item.bookingStatus === "COMPLETED"
+  ) {
+    return "BOOKED";
+  }
   return "AVAILABLE";
 }
 

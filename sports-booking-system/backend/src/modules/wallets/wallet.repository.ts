@@ -49,7 +49,7 @@ export const walletRepository = {
 
   async holdAvailable(partnerId: string, amount: number, db: DbClient) {
     const result = await db.partnerWallet.updateMany({
-      where: { partnerId, availableBalance: { gte: amount } },
+      where: { partnerId, availableBalance: { gte: amount }, commissionDebt: 0 },
       data: { availableBalance: { decrement: amount } }
     });
     return result.count;

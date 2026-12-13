@@ -14,6 +14,7 @@ import {
   useWeeklySchedule
 } from "../../features/bookings/hooks/useBookingSchedule";
 import { getSocket } from "../../lib/socket";
+import { subscribeSupabaseTopic } from "../../lib/supabaseRealtime";
 import { HeroGallery } from "./detail/HeroGallery";
 import { StickyBookingBar } from "./detail/StickyBookingBar";
 import { CourtInfo } from "./detail/CourtInfo";
@@ -123,17 +124,24 @@ export function CourtDetailPage() {
 
   // ── Realtime invalidation ──────────────────────────────────────────────────
   useEffect(() => {
-    if (!id || !token) return;
+    if (!id) return;
+    const refresh = () =>
+      void queryClient.invalidateQueries({ queryKey: ["weekly-schedule", id] });
+    const unsubSupabase = subscribeSupabaseTopic(`sportbooking:court:${id}`, refresh);
+    if (!token) {
+      return () => {
+        unsubSupabase();
+      };
+    }
     const socket = getSocket(token);
     socket.emit("court:subscribe", id);
-    const refresh = () =>
-      queryClient.invalidateQueries({ queryKey: ["weekly-schedule", id] });
     socket.on("court:availability-updated", refresh);
     socket.on("court:availability:updated", refresh);
     socket.on("booking:created", refresh);
     socket.on("booking:cancelled", refresh);
     socket.on("booking:confirmed", refresh);
     return () => {
+      unsubSupabase();
       socket.emit("court:unsubscribe", id);
       socket.off("court:availability-updated", refresh);
       socket.off("court:availability:updated", refresh);

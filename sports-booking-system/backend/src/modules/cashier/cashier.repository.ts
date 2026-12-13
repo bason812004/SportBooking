@@ -38,7 +38,7 @@ export const cashierRepository = {
   },
 
   transaction<T>(work: (tx: Prisma.TransactionClient) => Promise<T>) {
-    return prisma.$transaction(work, { timeout: 15_000 });
+    return prisma.$transaction(work, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 20_000 });
   },
 
   /** A session with its court's partner (what settling a finished booking needs). */
@@ -396,11 +396,15 @@ export const cashierRepository = {
       const booking = bRows[0];
       assertInvoiceOpen(booking);
 
-      // 2. Get service
+      // 2. Get service (strictly scoped to the booking's court or partner-global null court_id)
       const sRows: any = await tx.$queryRawUnsafe(
         `SELECT s.id, s.name, s.type, s.price, s.cost_price as "costPrice", s.unit, s.status, s.track_inventory as "trackInventory",
                 s.court_id as "courtId", s.partner_id as "partnerId"
-         FROM services s JOIN courts c ON c.partner_id = s.partner_id WHERE s.id::text = $1::text AND c.id::text = $2::text LIMIT 1;`,
+         FROM services s JOIN courts c ON c.partner_id = s.partner_id
+         WHERE s.id::text = $1::text
+           AND c.id::text = $2::text
+           AND (s.court_id IS NULL OR s.court_id::text = c.id::text)
+         LIMIT 1;`,
         input.serviceId, booking.courtId
       );
 

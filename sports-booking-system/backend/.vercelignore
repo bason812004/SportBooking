@@ -1,0 +1,10 @@
+# Exclude ad-hoc utility scripts, tests, and local env files from Vercel Serverless deployments
+scripts/
+*.cjs
+src/scripts/
+dist/scripts/
+src/**/*.test.ts
+dist/**/*.test.js
+.env
+.env.*
+!.env.example

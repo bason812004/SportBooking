@@ -35,6 +35,7 @@ import { sortGroupKeysByBillTotal } from "../checkout/checkout.calculations.js";
 import { enqueueAdminEvent } from "../notifications/notificationOutbox.repository.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { invalidateCourtsCache } from "../courts/court.service.js";
+import { invalidateWeeklyScheduleCache } from "../weekly-schedule/weeklySchedule.service.js";
 import { liveSyncService } from "../live-sync/liveSync.service.js";
 import { blogService } from "../blogs/blog.service.js";
 import { replyRemovals, reviewRepository } from "../reviews/review.repository.js";
@@ -224,6 +225,7 @@ export const partnerService = {
       ...(needsReview(profile, next) ? { approvalStatus: "PENDING" as const } : {})
     });
     if (bankChanged) await noticeBankChange(userId, profile, next);
+    await liveSyncService.bump(["partners", "users"], { entityId: profile.id, action: "PARTNER_PROFILE_UPDATED" });
     return profileWithReview(userId);
   },
 
@@ -251,7 +253,7 @@ export const partnerService = {
   async createCourt(userId: string, input: any) {
     const profile = await getProfile(userId);
     if (timeToMinutes(input.openingTime) >= timeToMinutes(input.closingTime)) throw new ValidationError("Giờ mở cửa phải trước giờ đóng cửa");
-    return partnerRepository.createCourt({
+    const created = await partnerRepository.createCourt({
       partnerId: profile.id,
       categoryId: input.categoryId,
       name: input.name,
@@ -268,6 +270,9 @@ export const partnerService = {
       approvalStatus: "PENDING",
       activeStatus: "ACTIVE"
     }, input.depositPercent ?? null);
+    invalidateCourtsCache();
+    await liveSyncService.bump(["courts", "partners"], { entityId: created.id, action: "COURT_CREATED" });
+    return created;
   },
 
   async registerCourts(userId: string, input: CourtRegistrationInput) {
@@ -313,7 +318,10 @@ export const partnerService = {
         }))
       };
     });
-    return { courts: await partnerRepository.createCourts(entries, input.depositPercent ?? null) };
+    const courts = await partnerRepository.createCourts(entries, input.depositPercent ?? null);
+    invalidateCourtsCache();
+    await liveSyncService.bump(["courts", "partners"], { action: "COURTS_REGISTERED" });
+    return { courts };
   },
 
   /**
@@ -366,7 +374,8 @@ export const partnerService = {
       await notifyCourtChange(outsideHours, { id: courtId, name: updated?.name ?? existing.name }, `đổi giờ hoạt động thành ${openingTime}-${closingTime}, đơn của bạn nằm ngoài giờ mới`);
     }
     invalidateCourtsCache(courtId);
-    await liveSyncService.bump(["courts"], { entityId: courtId, action: "COURT_UPDATED" });
+    invalidateWeeklyScheduleCache(courtId);
+    await liveSyncService.bump(["courts", "notifications"], { entityId: courtId, action: "COURT_UPDATED" });
     return { ...updated, reviewRequired: reviewNeeded, notifiedBookings: outsideHours.length };
   },
 
@@ -404,7 +413,9 @@ export const partnerService = {
   async updateTimeChargePolicy(userId: string, courtId: string, input: TimeChargePolicy) {
     const profile = await getProfile(userId);
     if (!(await partnerRepository.courtTimeChargePolicy(courtId, profile.id))) throw new NotFoundError("Không tìm thấy sân của bạn");
-    return toTimeChargePolicy(await partnerRepository.updateCourtTimeChargePolicy(courtId, input));
+    const policy = toTimeChargePolicy(await partnerRepository.updateCourtTimeChargePolicy(courtId, input));
+    await liveSyncService.bump(["courts"], { entityId: courtId, action: "TIME_CHARGE_POLICY_UPDATED" });
+    return policy;
   },
 
   async deactivateCourt(userId: string, courtId: string) {
@@ -428,6 +439,10 @@ export const partnerService = {
     const upcoming = activeStatus === "INACTIVE" ? await partnerRepository.upcomingBookings(courtId) : [];
     const updated = await partnerRepository.updateCourt(courtId, { activeStatus });
     if (upcoming.length) await notifyCourtChange(upcoming, { id: courtId, name: existing.name }, "tạm ngưng nhận đặt sân mới");
+    invalidateCourtsCache(courtId);
+    invalidateWeeklyScheduleCache(courtId);
+    announceCourtAvailability(courtId);
+    await liveSyncService.bump(upcoming.length ? ["courts", "notifications"] : ["courts"], { entityId: courtId, action: `COURT_STATUS_${activeStatus}` });
     return updated;
   },
 
@@ -441,6 +456,8 @@ export const partnerService = {
     if (!image) throw new NotFoundError("Không tìm thấy ảnh sân");
     const deleted = await partnerRepository.deleteImage(image.id);
     await cloudinaryService.deleteImage(deleted.publicId);
+    invalidateCourtsCache(image.courtId);
+    await liveSyncService.bump(["courts"], { entityId: image.courtId, action: "COURT_IMAGE_DELETED" });
     // Removing an existing image does not require re-approving the court.
     return { id: image.id };
   },
@@ -454,6 +471,8 @@ export const partnerService = {
       throw new ValidationError("Danh sách ảnh không hợp lệ");
     }
     await partnerRepository.reorderImages(courtId, imageIds);
+    invalidateCourtsCache(courtId);
+    await liveSyncService.bump(["courts"], { entityId: courtId, action: "COURT_IMAGES_REORDERED" });
     return partnerRepository.courtByPartner(courtId, profile.id);
   },
 
@@ -462,7 +481,7 @@ export const partnerService = {
     const court = await partnerRepository.courtByPartner(courtId, profile.id);
     if (!court) throw new NotFoundError("Không tìm thấy sân của bạn");
     await assertPriceRow(courtId, input);
-    return partnerRepository.addPrice({
+    const created = await partnerRepository.addPrice({
       courtId,
       dayType: input.dayType,
       startTime: timeToDate(input.startTime),
@@ -470,6 +489,11 @@ export const partnerService = {
       price: input.price,
       note: input.note
     });
+    invalidateCourtsCache(courtId);
+    invalidateWeeklyScheduleCache(courtId);
+    announceCourtAvailability(courtId);
+    await liveSyncService.bump(["courts"], { entityId: courtId, action: "COURT_PRICE_ADDED" });
+    return created;
   },
 
   async updatePrice(userId: string, priceId: string, input: any) {
@@ -481,19 +505,30 @@ export const partnerService = {
       startTime: input.startTime ?? dbTime(current.startTime),
       endTime: input.endTime ?? dbTime(current.endTime)
     }, priceId);
-    return partnerRepository.updatePrice(priceId, {
+    const updated = await partnerRepository.updatePrice(priceId, {
       dayType: input.dayType,
       startTime: input.startTime ? timeToDate(input.startTime) : undefined,
       endTime: input.endTime ? timeToDate(input.endTime) : undefined,
       price: input.price,
       note: input.note
     });
+    invalidateCourtsCache(current.courtId);
+    invalidateWeeklyScheduleCache(current.courtId);
+    announceCourtAvailability(current.courtId);
+    await liveSyncService.bump(["courts"], { entityId: current.courtId, action: "COURT_PRICE_UPDATED" });
+    return updated;
   },
 
   async deletePrice(userId: string, priceId: string) {
     const profile = await getProfile(userId);
-    if (!(await partnerRepository.priceByPartner(priceId, profile.id))) throw new NotFoundError("Không tìm thấy bảng giá");
-    return partnerRepository.deletePrice(priceId);
+    const current = await partnerRepository.priceByPartner(priceId, profile.id);
+    if (!current) throw new NotFoundError("Không tìm thấy bảng giá");
+    const removed = await partnerRepository.deletePrice(priceId);
+    invalidateCourtsCache(current.courtId);
+    invalidateWeeklyScheduleCache(current.courtId);
+    announceCourtAvailability(current.courtId);
+    await liveSyncService.bump(["courts"], { entityId: current.courtId, action: "COURT_PRICE_DELETED" });
+    return removed;
   },
 
   async bookings(
@@ -663,7 +698,7 @@ export const partnerService = {
         );
       }
       return { updated: updatedBooking, settlement: updatedSettlement };
-    });
+    }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 20_000 });
 
     if (settlement) {
       realtimeService.toPartner(settlement.partnerId, realtimeEvents.settlementUpdated, settlement);
@@ -673,10 +708,18 @@ export const partnerService = {
     }
     // A cancelled or finished booking changes what the court's schedules show.
     announceCourtAvailability(updated.courtId);
+    realtimeService.toBooking(updated.id, "booking:status-changed", { bookingId: updated.id, status });
+    realtimeService.toCourtOps?.(updated.courtId, "court:booking-updated", { bookingId: updated.id, status });
     await notifyBookingDecision(updated, updated.court.name, status as "CONFIRMED" | "CANCELLED" | "NO_SHOW" | "COMPLETED", {
       reason: cancelReason,
       refundAmount: Number(updated.refundAmount ?? 0)
     });
+    await liveSyncService.bump(
+      status === BookingStatus.CANCELLED || status === BookingStatus.NO_SHOW
+        ? ["bookings", "courts", "finance", "vouchers", "inventory", "notifications"]
+        : ["bookings", "courts", "finance", "notifications"],
+      { entityId: updated.id, action: `PARTNER_BOOKING_${status}` }
+    );
     return updated;
   },
 
@@ -712,11 +755,13 @@ export const partnerService = {
     if (!surface) throw new NotFoundError("Không tìm thấy sân con thuộc cụm sân của bạn");
     const upcoming = status === "INACTIVE" && surface.status !== "INACTIVE" ? await partnerRepository.upcomingBookings(courtId, { surfaceId }) : [];
     const result = await partnerRepository.updateCourtSurfaceStatus(surfaceId, status, "PARTNER");
+    invalidateCourtsCache(courtId);
     announceCourtAvailability(courtId);
     if (upcoming.length) {
       const court = await partnerRepository.courtByPartner(courtId, profile.id);
       await notifyCourtChange(upcoming, { id: courtId, name: court?.name ?? "Sân" }, `tạm ngưng sân con ${surface.name}`);
     }
+    await liveSyncService.bump(upcoming.length ? ["courts", "notifications"] : ["courts"], { entityId: courtId, action: `SURFACE_STATUS_${status}` });
     return result;
   },
 
@@ -730,7 +775,9 @@ export const partnerService = {
       throw new ValidationError("Giờ mở cửa phải trước giờ đóng cửa");
     }
     const result = await partnerRepository.saveCourtSurface(courtId, null, { ...input, openingTime, closingTime });
+    invalidateCourtsCache(courtId);
     announceCourtAvailability(courtId);
+    await liveSyncService.bump(["courts"], { entityId: courtId, action: "SURFACE_CREATED" });
     return result;
   },
 
@@ -739,7 +786,9 @@ export const partnerService = {
     const surface = await partnerRepository.courtSurfaceByPartner(surfaceId, courtId, profile.id);
     if (!surface) throw new NotFoundError("Không tìm thấy sân con thuộc cụm sân của bạn");
     const result = await partnerRepository.deleteCourtSurface(courtId, surfaceId);
+    invalidateCourtsCache(courtId);
     announceCourtAvailability(courtId);
+    await liveSyncService.bump(["courts"], { entityId: courtId, action: "SURFACE_DELETED" });
     return result;
   },
 
@@ -759,7 +808,9 @@ export const partnerService = {
       capacity: input.capacity, surface: input.surface, size: input.size,
       openingTime, closingTime
     });
+    invalidateCourtsCache(courtId);
     announceCourtAvailability(courtId);
+    await liveSyncService.bump(["courts"], { entityId: courtId, action: "SURFACE_UPDATED" });
     return result;
   },
 
@@ -783,21 +834,37 @@ export const partnerService = {
       const surfaces = await partnerRepository.courtSurfaces(courtId);
       if (!surfaces.some((surface) => surface.id === input.courtSurfaceId)) throw new NotFoundError("Sân con không thuộc cụm sân này");
     }
-    const conflicts = await partnerRepository.blockConflicts(courtId, input.courtSurfaceId ?? null, [input.blockDate], input.startTime, input.endTime);
-    if (conflicts.length) {
-      throw new ConflictError(`Không thể tạo lịch nghỉ: trùng với đơn đã đặt ${listBookings(conflicts)}. Hãy xử lý các đơn này trước.`);
-    }
-    const block = await partnerRepository.createCourtBlock({
-      courtId,
-      courtSurfaceId: input.courtSurfaceId ?? null,
-      blockDate: toDbDate(input.blockDate),
-      startTime: timeToDate(input.startTime),
-      endTime: timeToDate(input.endTime),
-      reason: input.reason,
-      createdByRole: "PARTNER"
-    });
+    const block = await prisma.$transaction(
+      async (tx) => {
+        const conflicts = await partnerRepository.blockConflicts(
+          courtId,
+          input.courtSurfaceId ?? null,
+          [input.blockDate],
+          input.startTime,
+          input.endTime,
+          tx
+        );
+        if (conflicts.length) {
+          throw new ConflictError(`Không thể tạo lịch nghỉ: trùng với đơn đã đặt ${listBookings(conflicts)}. Hãy xử lý các đơn này trước.`);
+        }
+        return partnerRepository.createCourtBlock(
+          {
+            courtId,
+            courtSurfaceId: input.courtSurfaceId ?? null,
+            blockDate: toDbDate(input.blockDate),
+            startTime: timeToDate(input.startTime),
+            endTime: timeToDate(input.endTime),
+            reason: input.reason,
+            createdByRole: "PARTNER"
+          },
+          tx
+        );
+      },
+      { isolationLevel: "Serializable", maxWait: 10000, timeout: 20000 }
+    );
     // Customers looking at the court's free hours see the block at once.
     announceCourtAvailability(courtId);
+    await liveSyncService.bump(["courts", "bookings"], { entityId: courtId, action: "COURT_BLOCK_CREATED" });
     return block;
   },
 
@@ -807,6 +874,7 @@ export const partnerService = {
     if (!block) throw new NotFoundError("Không tìm thấy lịch nghỉ này");
     const cancelled = await partnerRepository.cancelCourtBlock(blockId);
     announceCourtAvailability(courtId);
+    await liveSyncService.bump(["courts", "bookings"], { entityId: courtId, action: "COURT_BLOCK_CANCELLED" });
     return cancelled;
   },
 
@@ -872,23 +940,36 @@ export const partnerService = {
       if (dates.length > MAX_BULK_BLOCK_DAYS) throw new ValidationError(`Chỉ được chặn tối đa ${MAX_BULK_BLOCK_DAYS} ngày mỗi lần`);
     }
     if (!dates.length) throw new ValidationError("Không có ngày nào phù hợp trong khoảng đã chọn");
-    const conflicts = await partnerRepository.blockConflicts(courtId, input.courtSurfaceId ?? null, dates, input.startTime, input.endTime);
-    if (conflicts.length) {
-      throw new ConflictError(`Không thể tạo lịch nghỉ: trùng với đơn đã đặt ${listBookings(conflicts)}. Hãy xử lý các đơn này trước.`);
-    }
-
-    const result = await partnerRepository.createCourtBlocks(
-      dates.map((blockDate) => ({
-        courtId,
-        courtSurfaceId: input.courtSurfaceId ?? null,
-        blockDate: toDbDate(blockDate),
-        startTime: timeToDate(input.startTime),
-        endTime: timeToDate(input.endTime),
-        reason: input.reason,
-        createdByRole: "PARTNER"
-      }))
+    const result = await prisma.$transaction(
+      async (tx) => {
+        const conflicts = await partnerRepository.blockConflicts(
+          courtId,
+          input.courtSurfaceId ?? null,
+          dates,
+          input.startTime,
+          input.endTime,
+          tx
+        );
+        if (conflicts.length) {
+          throw new ConflictError(`Không thể tạo lịch nghỉ: trùng với đơn đã đặt ${listBookings(conflicts)}. Hãy xử lý các đơn này trước.`);
+        }
+        return partnerRepository.createCourtBlocks(
+          dates.map((blockDate) => ({
+            courtId,
+            courtSurfaceId: input.courtSurfaceId ?? null,
+            blockDate: toDbDate(blockDate),
+            startTime: timeToDate(input.startTime),
+            endTime: timeToDate(input.endTime),
+            reason: input.reason,
+            createdByRole: "PARTNER"
+          })),
+          tx
+        );
+      },
+      { isolationLevel: "Serializable", maxWait: 10000, timeout: 20000 }
     );
     announceCourtAvailability(courtId);
+    await liveSyncService.bump(["courts", "bookings"], { entityId: courtId, action: "COURT_BLOCK_BULK_CREATED" });
     return { created: result.count };
   },
 
@@ -947,6 +1028,7 @@ export const partnerService = {
         console.error("[ReviewReply] Customer notification failed:", error);
       }
     }
+    await liveSyncService.bump(["reviews", "notifications"], { entityId: reviewId, action: "REVIEW_REPLIED" });
     return { id: reviewId, reply: reply.trim() };
   },
 
@@ -956,6 +1038,7 @@ export const partnerService = {
     if (!review) throw new NotFoundError("Không tìm thấy đánh giá về sân của bạn");
     if (!review.reply) throw new NotFoundError("Đánh giá này chưa có phản hồi");
     await reviewRepository.deleteReply(reviewId);
+    await liveSyncService.bump(["reviews"], { entityId: reviewId, action: "REVIEW_REPLY_DELETED" });
     return { id: reviewId, reply: null };
   },
 
@@ -1021,6 +1104,7 @@ export const partnerService = {
       managedCourtId: input.managedCourtId
     });
 
+    await liveSyncService.bump(["partners", "users"], { entityId: created.id, action: "RECIPIENT_CREATED" });
     return created;
   },
 
@@ -1042,8 +1126,10 @@ export const partnerService = {
     }
 
     const updated = await partnerRepository.updateRecipient(id, profile.id, updateData);
-    // Whoever knew the old password is signed out everywhere.
+    // Whoever knew the old password is signed out everywhere; a court reassignment drops old court-ops rooms.
     if (updateData.passwordHash) await endSessions(id);
+    else if (updateData.managedCourtId) realtimeService.disconnectUser(id);
+    await liveSyncService.bump(["partners", "users"], { entityId: id, action: "RECIPIENT_UPDATED" });
     return updated;
   },
 
@@ -1055,6 +1141,7 @@ export const partnerService = {
     const updated = await partnerRepository.setRecipientStatus(id, profile.id, status);
     if (status === "LOCKED") await endSessions(id);
     else forgetAccountStatus(id);
+    await liveSyncService.bump(["partners", "users"], { entityId: id, action: `RECIPIENT_${status}` });
     return updated;
   },
 
@@ -1070,6 +1157,7 @@ export const partnerService = {
     const lock = async () => {
       await partnerRepository.setRecipientStatus(id, profile.id, "LOCKED");
       await endSessions(id);
+      await liveSyncService.bump(["partners", "users"], { entityId: id, action: "RECIPIENT_LOCKED" });
       return { id, deleted: false, locked: true };
     };
     if (await partnerRepository.recipientUsed(id)) return lock();
@@ -1082,6 +1170,7 @@ export const partnerService = {
     }
     forgetAccountStatus(id);
     realtimeService.disconnectUser(id);
+    await liveSyncService.bump(["partners", "users"], { entityId: id, action: "RECIPIENT_DELETED" });
     return { id, deleted: true, locked: false };
   }
 };

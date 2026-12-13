@@ -37,7 +37,7 @@ export const authApi = {
     return data.data;
   },
   async googleLogin(idToken: string) {
-    const { data } = await api.post<ApiResponse<AuthSession>>("/auth/google", { idToken });
+    const { data } = await api.post<ApiResponse<AuthSession>>("/auth/google", { credential: idToken, accountType: "USER" });
     return data.data;
   }
 };

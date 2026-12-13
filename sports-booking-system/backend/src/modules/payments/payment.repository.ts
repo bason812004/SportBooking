@@ -3,6 +3,7 @@ import { prisma } from "../../config/db.js";
 import { settlementService } from "../settlements/settlement.service.js";
 import { cancelledBeforePaymentRefundAdminEvent, latePaymentRefundAdminEvent, wrongAmountRefundAdminEvent } from "../bookings/booking.calculations.js";
 import { enqueueAdminEvent } from "../notifications/notificationOutbox.repository.js";
+import { releaseBookingStock } from "../inventory/inventory.stock.js";
 import { voucherRepository } from "../vouchers/voucher.repository.js";
 
 const webhookBookingInclude = {
@@ -98,10 +99,7 @@ export const paymentRepository = {
       if (!payment && input.externalOrderId) {
         payment = await tx.payment.findFirst({
           where: {
-            OR: [
-              { paymentReference: input.externalOrderId },
-              { externalOrderId: { startsWith: input.externalOrderId } }
-            ]
+            paymentReference: input.externalOrderId
           },
           include: webhookBookingInclude
         });
@@ -109,6 +107,15 @@ export const paymentRepository = {
       if (!payment) {
         console.log(`[applyWebhook] Payment not found for externalOrderId: "${input.externalOrderId}", reference: "${input.paymentReference}"`);
         return null;
+      }
+
+      if (typeof (tx as { $queryRaw?: unknown }).$queryRaw === "function") {
+        const lockedRows = await tx.$queryRaw<Array<{ status: string }>>`
+          SELECT status FROM payments WHERE id = ${payment.id} FOR UPDATE
+        `;
+        if (lockedRows?.[0]?.status) {
+          payment.status = lockedRows[0].status as typeof payment.status;
+        }
       }
 
       const existingTransaction = await this.findTransaction(input.provider, input.externalTransactionId, tx);
@@ -194,6 +201,7 @@ export const paymentRepository = {
           failed.push(booking.id);
           const settlement = await settlementService.cancelForBooking(booking.id, tx);
           if (settlement) settlements.push(settlement);
+          await releaseBookingStock(tx, booking.id, `Hoàn kho do thanh toán thất bại (${booking.bookingCode ?? booking.id})`, "PAYMENT_FAILED");
           continue;
         }
         booking.depositAmount = new Prisma.Decimal(received);
@@ -231,36 +239,59 @@ export const paymentRepository = {
   findExpiredPending(limit = 50, now = new Date()) {
     return prisma.payment.findMany({
       where: { status: { in: ["PENDING", "UNPAID"] }, expiresAt: { lte: now } },
-      select: { id: true, booking: { select: { courtId: true } } },
+      select: {
+        id: true,
+        externalOrderId: true,
+        paymentReference: true,
+        amount: true,
+        booking: { select: { courtId: true } }
+      },
       orderBy: { expiresAt: "asc" },
       take: limit
     });
   },
 
-  /** The provider cancelled the payment: cancel it and every booking it covers, including all days of an order. */
+  /** The provider cancelled the payment: cancel it and every unpaid booking it covers, releasing vouchers & stock. */
   cancelPendingPayment(paymentId: string) {
     return prisma.$transaction(async (tx) => {
+      const claimed = await tx.payment.updateMany({
+        where: { id: paymentId, status: { in: ["PENDING", "UNPAID"] } },
+        data: { status: "CANCELLED" }
+      });
       const payment = await tx.payment.findUnique({
         where: { id: paymentId },
         include: { bookingOrder: { include: { bookings: true } } }
       });
-      if (!payment || (payment.status !== "PENDING" && payment.status !== "UNPAID")) return payment;
-      const bookingIds = payment.bookingOrder?.bookings.length
+      if (!claimed.count || !payment) return payment;
+      const candidateIds = payment.bookingOrder?.bookings.length
         ? payment.bookingOrder.bookings.map((b) => b.id)
         : [payment.bookingId];
-      await tx.booking.updateMany({
-        where: { id: { in: bookingIds } },
-        data: { bookingStatus: "CANCELLED", paymentStatus: "CANCELLED" }
+      const cancellable = await tx.booking.findMany({
+        where: {
+          id: { in: candidateIds },
+          bookingStatus: { in: ["PENDING_PAYMENT", "CONFIRMED"] },
+          paymentStatus: { in: ["UNPAID", "PENDING"] }
+        },
+        select: { id: true, bookingCode: true }
       });
-      await voucherRepository.releaseVoucherUses(bookingIds, tx);
-      return tx.payment.update({ where: { id: paymentId }, data: { status: "CANCELLED" } });
+      const cancelledIds = cancellable.map((b) => b.id);
+      if (cancelledIds.length) {
+        await tx.booking.updateMany({
+          where: { id: { in: cancelledIds } },
+          data: { bookingStatus: "CANCELLED", paymentStatus: "CANCELLED", cancelledAt: new Date() }
+        });
+        await voucherRepository.releaseVoucherUses(cancelledIds, tx);
+        for (const item of cancellable) {
+          await releaseBookingStock(tx, item.id, `Hoàn kho do huỷ thanh toán QR (${item.bookingCode ?? item.id})`, "PAYMENT_CANCELLED");
+        }
+      }
+      return payment;
     });
   },
 
   /**
-   * Expires a QR payment whose time is up and cancels the bookings it holds. The payment is claimed by a conditional
-   * update, so two servers expiring it at once (a sweep on each, or a sweep and a status read) do it once: the second
-   * waits on the row lock, then matches nothing and changes nothing.
+   * Expires a QR payment whose time is up and cancels only still-unpaid bookings it holds.
+   * The payment is claimed by a conditional update so concurrent sweeps never act twice.
    */
   expirePendingPayment(paymentId: string) {
     return prisma.$transaction(async (tx) => {
@@ -273,14 +304,28 @@ export const paymentRepository = {
         include: { bookingOrder: { include: { bookings: true } } }
       });
       if (!claimed.count || !payment) return payment;
-      const bookingIds = payment.bookingOrder?.bookings.length
+      const candidateIds = payment.bookingOrder?.bookings.length
         ? payment.bookingOrder.bookings.map((b) => b.id)
         : [payment.bookingId];
-      await tx.booking.updateMany({
-        where: { id: { in: bookingIds } },
-        data: { bookingStatus: "CANCELLED", paymentStatus: "EXPIRED" }
+      const cancellable = await tx.booking.findMany({
+        where: {
+          id: { in: candidateIds },
+          bookingStatus: { in: ["PENDING_PAYMENT", "CONFIRMED"] },
+          paymentStatus: { in: ["UNPAID", "PENDING"] }
+        },
+        select: { id: true, bookingCode: true }
       });
-      await voucherRepository.releaseVoucherUses(bookingIds, tx);
+      const cancelledIds = cancellable.map((b) => b.id);
+      if (cancelledIds.length) {
+        await tx.booking.updateMany({
+          where: { id: { in: cancelledIds } },
+          data: { bookingStatus: "CANCELLED", paymentStatus: "EXPIRED", cancelledAt: new Date() }
+        });
+        await voucherRepository.releaseVoucherUses(cancelledIds, tx);
+        for (const item of cancellable) {
+          await releaseBookingStock(tx, item.id, `Hoàn kho do hết hạn thanh toán QR (${item.bookingCode ?? item.id})`, "PAYMENT_EXPIRED");
+        }
+      }
       return payment;
     });
   }

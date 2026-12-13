@@ -3,7 +3,7 @@ import { authMiddleware } from "../../middlewares/auth.middleware.js";
 import { publicCache } from "../../middlewares/cache.middleware.js";
 import { validate } from "../../middlewares/validate.middleware.js";
 import { teamPostController } from "./teamPost.controller.js";
-import { teamPostIdSchema, teamPostMessageSchema, reactionSchema, transferAdminSchema, messageIdParamsSchema, teamPostSchema } from "./teamPost.validation.js";
+import { teamPostIdSchema, teamPostMessageSchema, reactionSchema, transferAdminSchema, messageIdParamsSchema, memberParamsSchema, teamPostSchema } from "./teamPost.validation.js";
 
 export const teamPostRoutes = Router();
 
@@ -19,7 +19,7 @@ teamPostRoutes.post("/:id/messages", authMiddleware, validate(teamPostMessageSch
 teamPostRoutes.post("/:id/reactions", authMiddleware, validate(reactionSchema), teamPostController.reactMessage);
 teamPostRoutes.delete("/:id/reactions/:messageId", authMiddleware, validate(messageIdParamsSchema), teamPostController.removeReaction);
 teamPostRoutes.post("/:id/leave", authMiddleware, validate(teamPostIdSchema), teamPostController.leaveGroup);
-teamPostRoutes.delete("/:id/members/:memberId", authMiddleware, validate(teamPostIdSchema), teamPostController.removeMember);
+teamPostRoutes.delete("/:id/members/:memberId", authMiddleware, validate(memberParamsSchema), teamPostController.removeMember);
 teamPostRoutes.post("/:id/transfer-admin", authMiddleware, validate(transferAdminSchema), teamPostController.transferAdmin);
 teamPostRoutes.put("/:id", authMiddleware, validate(teamPostIdSchema.merge(teamPostSchema)), teamPostController.update);
 teamPostRoutes.delete("/:id", authMiddleware, validate(teamPostIdSchema), teamPostController.delete);

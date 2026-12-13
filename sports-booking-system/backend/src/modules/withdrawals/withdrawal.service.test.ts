@@ -273,10 +273,34 @@ describe("withdrawal.service create", () => {
 
     const result = await withdrawalService.create("u1", { amount: 1_000_000 } as any);
 
-    assert.deepEqual(transitionCalls, ["APPROVED", "PROCESSING"]);
+    // Moves atomically to PROCESSING before dispatching to provider (preventing reject/markPaid race),
+    // then persists provider metadata while keeping status PROCESSING.
+    assert.deepEqual(transitionCalls, ["PROCESSING", "PROCESSING"]);
     assert.equal(payoutCalled, true);
     assert.equal(result.status, "PROCESSING");
     assert.equal(adminActionCalls.length, 1);
+  });
+
+  it("reverts PROCESSING back to APPROVED for manual handling if createPayout throws", async () => {
+    resetSpies();
+    payoutEnabled = true;
+    const transitionCalls: string[] = [];
+    currentPayout.createPayout = async () => {
+      throw new Error("provider down");
+    };
+    fakePrisma.setModels({
+      withdrawalRequest: {
+        findUnique: async () => ({ id: "wd1", status: "APPROVED", partnerId: "partner1", amount: 500000, partner: { user: { id: "user1" } } }),
+        updateMany: async (args: any) => {
+          transitionCalls.push(args.data.status);
+          return { count: 1 };
+        }
+      }
+    });
+
+    const result = await withdrawalService.approve("admin1", "wd1");
+    assert.deepEqual(transitionCalls, ["PROCESSING", "APPROVED"]);
+    assert.equal(result.status, "APPROVED");
   });
 });
 

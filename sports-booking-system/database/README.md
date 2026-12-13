@@ -135,3 +135,15 @@ Prisma if its engine DLL is locked, then restart it.
 # Đồng bộ mã sân con
 
 Chạy `normalize_court_surface_codes.sql` để chuyển mã số cũ sang `S01`, `S02`… và tên `<Tên cụm sân> - Sân 01`. Script giữ nguyên ID, không xóa/gộp sân và không thay đổi liên kết booking. Nếu `01` và `S01` cùng tồn tại, bản ghi mã số được cấp mã S còn trống. Có thể chạy lại an toàn; mã tùy chỉnh không có dạng số được giữ nguyên.
+
+## Migrations 40–46 (bảo toàn tồn kho, slot hold, live-sync & chống đặt trùng)
+
+Áp dụng theo đúng thứ tự dưới đây trên database hiện có (tất cả đều idempotent, không phá hủy dữ liệu), sau đó chạy `npx prisma generate` trong `backend/`:
+
+1. `40_inventory_non_negative.sql` — ràng buộc tồn kho không âm (`service_inventories`).
+2. `41_cancellation_fee_commission.sql` — tính hoa hồng trên phí hủy đơn.
+3. `42_availability_block_creator.sql` — lưu người tạo lịch khóa/bảo trì sân.
+4. `43_court_relation_indexes.sql` — tối ưu index các quan hệ sân.
+5. `44_slot_selection_holds.sql` — bảng giữ chỗ tạm (`slot_selection_holds`) đồng bộ khách ↔ lễ tân.
+6. `45_live_sync_versions.sql` — bảng phiên bản domain (`live_sync_versions`) hỗ trợ đồng bộ realtime + catch-up trên Vercel Serverless.
+7. `46_booking_concurrency_and_constraints.sql` — bổ sung sequence `seq_payos_order_code` (tránh trùng mã đơn PayOS), partial unique index chống giữ chỗ trùng, kiểm tra giá/tồn kho không âm và index tăng tốc truy vấn trùng lịch (`booking_slots`, `payments`).

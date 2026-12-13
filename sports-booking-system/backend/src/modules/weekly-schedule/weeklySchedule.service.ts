@@ -177,7 +177,8 @@ function dynamicPriceForHour(
         .filter((rule) => {
           if (rule.dayType && !dayTypes.includes(rule.dayType)) return false;
           if (rule.startTime && rule.endTime) {
-            return timeToMinutes(rule.startTime) <= piece.start && timeToMinutes(rule.endTime) >= piece.end;
+            const ruleEndMins = timeToMinutes(rule.endTime) || 24 * 60;
+            return timeToMinutes(rule.startTime) <= piece.start && ruleEndMins >= piece.end;
           }
           return true;
         })
@@ -339,7 +340,7 @@ function buildVoucherEntry(row: VoucherRow): WeeklyVoucherEntry {
 
 export const weeklyScheduleService = {
   async build(courtId: string, weekStart?: string, surfaceId?: string, versionTag?: string) {
-    const baseDate = weekStart ?? new Date().toISOString().slice(0, 10);
+    const baseDate = weekStart ?? vietnamNow().date;
     const monday = startOfWeek(baseDate);
     const key = versionTag ? `${cacheKey(courtId, monday, surfaceId)}__v=${versionTag}` : cacheKey(courtId, monday, surfaceId);
 
@@ -357,10 +358,11 @@ export const weeklyScheduleService = {
         (slot as any).courtSurfaceName = currentSurfaceName;
       }
 
+      const querySurfaceId = currentSurfaceId ?? undefined;
       const [blocks, bookings, bookingSlots, pricingBundle, demandBundle, activeVouchers] = await Promise.all([
-        weeklyScheduleRepository.availabilityBlocks(courtId, monday, sunday, surfaceId),
-        weeklyScheduleRepository.bookings(courtId, monday, sunday, surfaceId),
-        weeklyScheduleRepository.bookingSlots(courtId, monday, sunday, surfaceId),
+        weeklyScheduleRepository.availabilityBlocks(courtId, monday, sunday, querySurfaceId),
+        weeklyScheduleRepository.bookings(courtId, monday, sunday, querySurfaceId),
+        weeklyScheduleRepository.bookingSlots(courtId, monday, sunday, querySurfaceId),
         loadPricingBundle(courtId, court, monday, sunday, slotShape.openMins, slotShape.closeMins),
         loadDemandBundle(courtId, monday, sunday, slotShape.slots),
         voucherService.list(versionTag).catch(() => voucherRepository.listActive().catch(() => [] as VoucherRow[]))
@@ -405,22 +407,22 @@ export const weeklyScheduleService = {
       }
     }
 
-    // 1. Legacy whole-period bookings (only mark as BOOKED when still blocking).
+    const bookingIdsWithSlots = new Set(bookingSlots.map((bs) => bs?.bookingId).filter(Boolean));
+
+    // 1. Legacy whole-period bookings (only those without granular booking_slots; never clobber an already BOOKED slot).
     for (const booking of bookings) {
+      if (bookingIdsWithSlots.has(booking.id)) continue;
       const dateKey = toIsoDate(booking.bookingDate);
       const startKey = toIsoTime(booking.startTime);
       const endKey = toIsoTime(booking.endTime);
       if (!startKey || !endKey) continue;
       const blocksSlot = hasActivePayment(booking.id, booking.bookingStatus, paymentMap);
+      if (!blocksSlot) continue;
       applyToMatchingSlots(dateKey, startKey, endKey, (slot) => {
-        if (blocksSlot) {
-          slot.status = "BOOKED";
-          slot.bookingId = booking.id;
-          slot.bookingCode = booking.bookingCode ?? null;
-          slot.bookingStatus = booking.bookingStatus;
-        } else {
-          slot.status = "AVAILABLE";
-        }
+        slot.status = "BOOKED";
+        slot.bookingId = booking.id;
+        slot.bookingCode = booking.bookingCode ?? null;
+        slot.bookingStatus = booking.bookingStatus;
       });
     }
 

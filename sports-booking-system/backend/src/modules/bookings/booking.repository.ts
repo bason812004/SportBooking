@@ -80,16 +80,22 @@ async function assertVoucherUnusedByCustomer(tx: Prisma.TransactionClient, userI
 async function takeVoucherUse(tx: Prisma.TransactionClient, userId: string, voucherId: string) {
   await tx.$queryRaw`select id from vouchers where id = ${voucherId} for update`;
   await assertVoucherUnusedByCustomer(tx, userId, voucherId);
+  const now = new Date();
   const taken = await tx.voucher.updateMany({
     where: {
       id: voucherId,
       status: "ACTIVE",
+      startDate: { lte: now },
+      endDate: { gte: now },
       OR: [{ usageLimit: null }, { usedCount: { lt: tx.voucher.fields.usageLimit } }]
     },
     data: { usedCount: { increment: 1 } }
   });
   if (taken.count !== 1) {
-    const voucher = await tx.voucher.findUnique({ where: { id: voucherId }, select: { status: true } });
+    const voucher = await tx.voucher.findUnique({ where: { id: voucherId }, select: { status: true, startDate: true, endDate: true } });
+    if (voucher?.status === "ACTIVE" && (voucher.startDate > now || voucher.endDate < now)) {
+      throw new ValidationError("Voucher đã hết hạn hoặc chưa tới thời gian áp dụng");
+    }
     throw new ValidationError(voucher?.status === "ACTIVE" ? "Voucher đã hết lượt sử dụng" : "Voucher không hợp lệ");
   }
   await tx.userVoucher.updateMany({
@@ -303,6 +309,12 @@ export const bookingRepository = {
         user: { select: { fullName: true, phone: true } }
       }
     });
+    if (tx.payment?.updateMany) {
+      await tx.payment.updateMany({
+        where: { bookingId: id, bookingOrderId: null, status: { in: ["PENDING", "UNPAID"] } },
+        data: { status: "CANCELLED" }
+      });
+    }
     await voucherRepository.releaseVoucherUses([id], tx);
     const settlement = data.keepPaidAsFee
       ? await settlementService.keepAsCancellationFee(updated, tx)
@@ -405,9 +417,13 @@ export const bookingRepository = {
     bookingCode: string;
     userId: string;
     courtId: string;
+    courtSurfaceId?: string | null;
     bookingDate: Date;
+    bookingDateStr?: string;
     startTime: Date;
     endTime: Date;
+    startTimeStr?: string;
+    endTimeStr?: string;
     basePrice: number;
     dynamicAdjustmentAmount: number;
     subtotal: number;
@@ -420,67 +436,98 @@ export const bookingRepository = {
     demandPredictionSnapshot?: Prisma.InputJsonValue | null;
     services: Array<{ serviceId: string; quantity: number; price: number }>;
   }) {
-    return prisma.$transaction(async (tx) => {
-      const bookingId = generateShortId("bk");
-      const booking = await tx.booking.create({
-        data: {
-          id: bookingId,
-          bookingCode: input.bookingCode,
-          userId: input.userId,
-          courtId: input.courtId,
-          bookingDate: input.bookingDate,
-          startTime: input.startTime,
-          endTime: input.endTime,
-          basePrice: input.basePrice,
-          dynamicAdjustmentAmount: input.dynamicAdjustmentAmount,
-          subtotal: input.subtotal,
-          voucherDiscountAmount: input.voucherDiscountAmount,
-          demandPredictionSnapshot: input.demandPredictionSnapshot ?? undefined,
-          totalPrice: input.totalPrice,
-          depositAmount: input.depositAmount,
-          paymentMethod: input.paymentMethod,
-          note: input.note,
-          bookingServices: {
-            create: input.services.map((service) => ({
-              id: generateShortId("bs"),
-              serviceId: service.serviceId,
-              quantity: service.quantity,
-              unitPrice: service.price,
-              price: service.price * service.quantity,
-              totalPrice: service.price * service.quantity,
-              status: "ACTIVE",
-              // Ordered with the booking (the counter's sales history tells these apart).
-              addedBy: "BOOKING"
-            }))
-          }
-        },
-        include: { court: true, bookingServices: { include: { service: true } } }
-      });
-      await takeBookingStock(tx, booking, input.alerts);
+    return prisma.$transaction(
+      async (tx) => {
+        const dateStr = input.bookingDateStr ?? input.bookingDate.toISOString().slice(0, 10);
+        const startStr = input.startTimeStr ?? input.startTime.toISOString().slice(11, 16);
+        const endStr = input.endTimeStr ?? input.endTime.toISOString().slice(11, 16);
+        const surfaceId = input.courtSurfaceId ?? null;
+        const [problem] = await this.slotProblems(tx, input.courtId, [
+          { date: dateStr, startTime: startStr, endTime: endStr, courtSurfaceId: surfaceId }
+        ]);
+        if (problem === "BLOCKED") {
+          throw new ConflictError("Khung giờ này đang trong lịch nghỉ/bảo trì.", "BOOKING_BLOCKED");
+        }
+        if (problem) {
+          throw new ConflictError("Khung giờ này đã có người đặt.", "BOOKING_CONFLICT");
+        }
 
-      if (input.voucherId && input.voucherDiscountAmount > 0) {
-        await takeVoucherUse(tx, input.userId, input.voucherId);
-        const split = await voucherDiscountSplit(tx, input.voucherId, input.voucherDiscountAmount);
-        await tx.bookingVoucher.create({
+        const bookingId = generateShortId("bk");
+        const booking = await tx.booking.create({
           data: {
-            id: generateShortId("bv"),
-            bookingId: booking.id,
-            voucherId: input.voucherId,
-            discountAmount: input.voucherDiscountAmount,
-            platformShare: split.platformShare,
-            partnerShare: split.partnerShare
-          }
+            id: bookingId,
+            bookingCode: input.bookingCode,
+            userId: input.userId,
+            courtId: input.courtId,
+            courtSurfaceId: surfaceId,
+            bookingDate: input.bookingDate,
+            startTime: input.startTime,
+            endTime: input.endTime,
+            basePrice: input.basePrice,
+            dynamicAdjustmentAmount: input.dynamicAdjustmentAmount,
+            subtotal: input.subtotal,
+            voucherDiscountAmount: input.voucherDiscountAmount,
+            demandPredictionSnapshot: input.demandPredictionSnapshot ?? undefined,
+            totalPrice: input.totalPrice,
+            depositAmount: input.depositAmount,
+            paymentMethod: input.paymentMethod,
+            note: input.note,
+            bookingSlots: {
+              create: [
+                {
+                  id: generateShortId("bsl"),
+                  courtId: input.courtId,
+                  court_surface_id: surfaceId,
+                  bookingDate: input.bookingDate,
+                  startTime: input.startTime,
+                  endTime: input.endTime,
+                  slotPrice: input.basePrice + input.dynamicAdjustmentAmount
+                }
+              ]
+            },
+            bookingServices: {
+              create: input.services.map((service) => ({
+                id: generateShortId("bs"),
+                serviceId: service.serviceId,
+                quantity: service.quantity,
+                unitPrice: service.price,
+                price: service.price * service.quantity,
+                totalPrice: service.price * service.quantity,
+                status: "ACTIVE",
+                // Ordered with the booking (the counter's sales history tells these apart).
+                addedBy: "BOOKING"
+              }))
+            }
+          },
+          include: { court: true, bookingSlots: true, bookingServices: { include: { service: true } } }
         });
-      }
+        await takeBookingStock(tx, booking, input.alerts);
 
-      return booking;
-    });
+        if (input.voucherId && input.voucherDiscountAmount > 0) {
+          await takeVoucherUse(tx, input.userId, input.voucherId);
+          const split = await voucherDiscountSplit(tx, input.voucherId, input.voucherDiscountAmount);
+          await tx.bookingVoucher.create({
+            data: {
+              id: generateShortId("bv"),
+              bookingId: booking.id,
+              voucherId: input.voucherId,
+              discountAmount: input.voucherDiscountAmount,
+              platformShare: split.platformShare,
+              partnerShare: split.partnerShare
+            }
+          });
+        }
+
+        return booking;
+      },
+      { isolationLevel: "Serializable", maxWait: 10000, timeout: 20000 }
+    );
   },
 
   /**
-   * For each slot, in order: "BOOKED" when it overlaps an active booking's slot, "BLOCKED" when it overlaps an active
-   * availability block (rest/maintenance), otherwise null. A slot on a sub-court is taken by that sub-court or by the
-   * whole court; a slot without one is taken by anything at the court. Two queries, however many slots and dates.
+   * For each slot, in order: "BOOKED" when it overlaps an active booking's slot (or legacy slotless booking,
+   * or an earlier slot in the same request), "BLOCKED" when it overlaps an active availability block,
+   * otherwise null. Overdue PENDING_PAYMENT QR holds whose expiresAt already passed are ignored to prevent ghost locks.
    */
   async slotProblems(
     client: Prisma.TransactionClient,
@@ -488,6 +535,7 @@ export const bookingRepository = {
     slots: Array<{ date: string; startTime: string; endTime: string; courtSurfaceId?: string | null }>
   ): Promise<Array<"BOOKED" | "BLOCKED" | null>> {
     if (!slots.length) return [];
+    const now = new Date();
     const wanted = slots.map((slot) => ({
       date: slot.date.slice(0, 10),
       surfaceId: slot.courtSurfaceId || null,
@@ -495,21 +543,78 @@ export const bookingRepository = {
       end: timeToDate(slot.endTime.slice(0, 5)).getTime()
     }));
     const dates = [...new Set(wanted.map((slot) => slot.date))].map((date) => toDbDate(date));
-    const [bookedSlots, blocks] = await Promise.all([
+    const [bookedSlots, legacyBookings, blocks] = await Promise.all([
       client.bookingSlot.findMany({
         where: { courtId, bookingDate: { in: dates }, booking: { bookingStatus: { in: ONLINE_BLOCKING_STATUSES } } },
-        select: { bookingDate: true, startTime: true, endTime: true, court_surface_id: true }
+        select: {
+          bookingDate: true,
+          startTime: true,
+          endTime: true,
+          court_surface_id: true,
+          booking: { select: { bookingStatus: true, payments: { select: { status: true, expiresAt: true } } } }
+        }
       }),
+      client.booking?.findMany
+        ? client.booking.findMany({
+            where: {
+              courtId,
+              bookingDate: { in: dates },
+              bookingStatus: { in: ONLINE_BLOCKING_STATUSES },
+              bookingSlots: { none: {} }
+            },
+            select: {
+              bookingDate: true,
+              startTime: true,
+              endTime: true,
+              courtSurfaceId: true,
+              bookingStatus: true,
+              payments: { select: { status: true, expiresAt: true } }
+            }
+          })
+        : Promise.resolve([]),
       client.courtAvailabilityBlock.findMany({
         where: { courtId, status: "ACTIVE", blockDate: { in: dates } },
         select: { blockDate: true, startTime: true, endTime: true, courtSurfaceId: true }
       })
     ]);
+
+    const isStillBlocking = (status?: BookingStatus, payments?: Array<{ status: string; expiresAt: Date }>) => {
+      if (!status || status !== "PENDING_PAYMENT") return true;
+      if (!payments || payments.length === 0) return true;
+      const open = payments.filter((p) => p.status === "PENDING" || p.status === "UNPAID");
+      if (!open.length) return false;
+      return open.some((p) => p.expiresAt.getTime() > now.getTime());
+    };
+
     const taken = [
-      ...bookedSlots.map((row) => ({ date: row.bookingDate.toISOString().slice(0, 10), surfaceId: row.court_surface_id, start: row.startTime.getTime(), end: row.endTime.getTime(), problem: "BOOKED" as const })),
-      ...blocks.map((row) => ({ date: row.blockDate.toISOString().slice(0, 10), surfaceId: row.courtSurfaceId, start: row.startTime.getTime(), end: row.endTime.getTime(), problem: "BLOCKED" as const }))
+      ...bookedSlots
+        .filter((row) => isStillBlocking(row.booking?.bookingStatus, row.booking?.payments))
+        .map((row) => ({
+          date: row.bookingDate.toISOString().slice(0, 10),
+          surfaceId: row.court_surface_id,
+          start: row.startTime.getTime(),
+          end: row.endTime.getTime(),
+          problem: "BOOKED" as const
+        })),
+      ...legacyBookings
+        .filter((row) => isStillBlocking(row.bookingStatus, row.payments))
+        .map((row) => ({
+          date: row.bookingDate.toISOString().slice(0, 10),
+          surfaceId: row.courtSurfaceId,
+          start: row.startTime.getTime(),
+          end: row.endTime.getTime(),
+          problem: "BOOKED" as const
+        })),
+      ...blocks.map((row) => ({
+        date: row.blockDate.toISOString().slice(0, 10),
+        surfaceId: row.courtSurfaceId,
+        start: row.startTime.getTime(),
+        end: row.endTime.getTime(),
+        problem: "BLOCKED" as const
+      }))
     ];
-    return wanted.map((slot) => {
+
+    return wanted.map((slot, idx) => {
       const hit = taken.find(
         (other) =>
           other.date === slot.date &&
@@ -517,7 +622,16 @@ export const bookingRepository = {
           slot.start < other.end &&
           slot.end > other.start
       );
-      return hit?.problem ?? null;
+      if (hit) return hit.problem;
+      // Intra-request duplicate/overlapping slot detection
+      const selfHit = wanted.slice(0, idx).some(
+        (earlier) =>
+          earlier.date === slot.date &&
+          (!slot.surfaceId || !earlier.surfaceId || earlier.surfaceId === slot.surfaceId) &&
+          slot.start < earlier.end &&
+          slot.end > earlier.start
+      );
+      return selfHit ? "BOOKED" : null;
     });
   },
 

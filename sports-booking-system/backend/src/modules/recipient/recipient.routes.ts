@@ -4,6 +4,7 @@ import { requireRole } from "../../middlewares/role.middleware.js";
 import { validate } from "../../middlewares/validate.middleware.js";
 import { recipientController } from "./recipient.controller.js";
 import { bookingQuerySchema, bookingRejectSchema, calendarQuerySchema } from "../partner/partner.validation.js";
+import { bookingIdParamsSchema } from "../bookings/booking.validation.js";
 import {
   blockIdParamSchema,
   bookingExtendSchema,
@@ -61,8 +62,8 @@ recipientRoutes.post(
   validate(recurringWalkInBookingSchema),
   recipientController.createRecurringWalkInBooking
 );
-recipientRoutes.post("/bookings/:id/check-in", recipientController.checkInBooking);
-recipientRoutes.post("/bookings/:id/early-check-out", recipientController.earlyCheckOutBooking);
+recipientRoutes.post("/bookings/:id/check-in", validate(bookingIdParamsSchema), recipientController.checkInBooking);
+recipientRoutes.post("/bookings/:id/early-check-out", validate(bookingIdParamsSchema), recipientController.earlyCheckOutBooking);
 recipientRoutes.get("/payments/:id/status", validate(paymentIdParamSchema), recipientController.paymentStatus);
 recipientRoutes.post("/payments/:id/confirm", validate(paymentIdParamSchema), recipientController.confirmWalkInPayment);
 recipientRoutes.post("/payments/:id/sync", validate(paymentIdParamSchema), recipientController.syncWalkInPayment);

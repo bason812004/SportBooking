@@ -89,6 +89,17 @@ export const addBookingServiceSchema = z.object({
   })
 });
 
+export const bookingIdParamsSchema = z.object({
+  params: z.object({ id: z.string().trim().min(1).max(64) })
+});
+
+export const bookingServiceParamsSchema = z.object({
+  params: z.object({
+    id: z.string().trim().min(1).max(64),
+    serviceId: z.string().trim().min(1).max(64)
+  })
+});
+
 export const updateBookingServiceSchema = z.object({
   params: z.object({ id: z.string().min(1), serviceId: z.string().min(1) }),
   body: z.object({

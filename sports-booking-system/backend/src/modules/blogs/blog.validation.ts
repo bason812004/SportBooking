@@ -1,12 +1,18 @@
 import { z } from "zod";
 
+const httpUrl = z
+  .string()
+  .trim()
+  .url("Đường dẫn không hợp lệ")
+  .refine((value) => /^https?:\/\//i.test(value), "Chỉ chấp nhận đường dẫn http(s)");
+
 // Shared by /blogs/me (users) and /partner/blogs (partners): every author follows the same rules.
 export const blogWriteSchema = z.object({
   body: z.object({
     title: z.string().trim().min(3).max(220),
     excerpt: z.string().trim().max(1000).nullable().optional(),
     content: z.string().trim().min(20).max(50000),
-    coverImageUrl: z.union([z.string().url(), z.literal(""), z.null()]).optional(),
+    coverImageUrl: z.union([httpUrl, z.literal(""), z.null()]).optional(),
     visibility: z.enum(["PUBLIC", "PRIVATE"]).default("PUBLIC"),
     allowComments: z.boolean().default(true),
     // Send for review when saving. Omitted: users submit right away, partners keep a draft first.

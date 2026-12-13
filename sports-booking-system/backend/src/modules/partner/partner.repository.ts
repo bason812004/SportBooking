@@ -316,8 +316,15 @@ export const partnerRepository = {
   },
 
   /** Bookings a block over these days and hours would cover (a court-wide block covers every sub-court). */
-  blockConflicts(courtId: string, surfaceId: string | null, dates: string[], startTime: string, endTime: string) {
-    return prisma.$queryRaw<Array<{ bookingCode: string; bookingDate: Date; startTime: string; endTime: string }>>`
+  blockConflicts(
+    courtId: string,
+    surfaceId: string | null,
+    dates: string[],
+    startTime: string,
+    endTime: string,
+    client: Prisma.TransactionClient = prisma
+  ) {
+    return client.$queryRaw<Array<{ bookingCode: string; bookingDate: Date; startTime: string; endTime: string }>>`
       select distinct b.booking_code as "bookingCode", b.booking_date as "bookingDate",
         to_char(b.start_time, 'HH24:MI') as "startTime", to_char(b.end_time, 'HH24:MI') as "endTime"
       from bookings b
@@ -617,7 +624,7 @@ export const partnerRepository = {
       where: {
         courtId,
         bookingDate: date,
-        bookingStatus: { notIn: ["CANCELLED", "NO_SHOW"] }
+        bookingStatus: { notIn: ["CANCELLED", "NO_SHOW", "EXPIRED", "REJECTED"] }
       },
       select: { id: true, startTime: true, endTime: true, bookingStatus: true, courtSurfaceId: true, payments: { select: { expiresAt: true, status: true } } },
       orderBy: { startTime: "asc" }
@@ -629,7 +636,7 @@ export const partnerRepository = {
       where: {
         courtId,
         bookingDate: date,
-        booking: { bookingStatus: { notIn: ["CANCELLED", "NO_SHOW"] } }
+        booking: { bookingStatus: { notIn: ["CANCELLED", "NO_SHOW", "EXPIRED", "REJECTED"] } }
       },
       select: {
         id: true,
@@ -651,12 +658,12 @@ export const partnerRepository = {
     });
   },
 
-  createCourtBlock(data: Prisma.CourtAvailabilityBlockUncheckedCreateInput) {
-    return prisma.courtAvailabilityBlock.create({ data });
+  createCourtBlock(data: Prisma.CourtAvailabilityBlockUncheckedCreateInput, client: Prisma.TransactionClient = prisma) {
+    return client.courtAvailabilityBlock.create({ data });
   },
 
-  createCourtBlocks(data: Prisma.CourtAvailabilityBlockCreateManyInput[]) {
-    return prisma.courtAvailabilityBlock.createMany({ data });
+  createCourtBlocks(data: Prisma.CourtAvailabilityBlockCreateManyInput[], client: Prisma.TransactionClient = prisma) {
+    return client.courtAvailabilityBlock.createMany({ data });
   },
 
   blockByCourtAndPartner(blockId: string, courtId: string, partnerId: string) {

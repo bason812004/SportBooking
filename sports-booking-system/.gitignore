@@ -5,6 +5,8 @@
 **/.env.*
 !backend/.env.gmail-payos.example
 !backend/.env.example
+!frontend/.env.example
+!mobile/.env.example
 
 # Dependencies
 node_modules/
@@ -13,9 +15,16 @@ node_modules/
 # Build output
 dist/
 **/dist/
+frontend/vite.config.js
+frontend/vite.config.d.ts
 
 # TypeScript cache
 *.tsbuildinfo
+
+# Expo & archive files
+.expo/
+**/.expo/
+*.zip
 
 # ML training artifacts (generated locally, may contain real booking data)
 ml/.venv/

@@ -3,6 +3,8 @@ import { prisma } from "../../config/db.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
 import { timeToDate, timeToMinutes, vietnamNow } from "../../shared/utils/time.js";
 import { dynamicPricingService } from "../dynamic-pricing/dynamicPricing.service.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
+import { announceCourtAvailability } from "../realtime/courtAvailability.js";
 import { realtimeService } from "../realtime/realtime.service.js";
 import { earlyCheckInWindow, scaleCourtPrice, toTimeChargePolicy } from "./recipient.calculations.js";
 
@@ -106,19 +108,34 @@ export async function slotTakenBy(
   slot: { courtId: string; courtSurfaceId: string | null; date: Date; startTime: Date; endTime: Date; excludeBookingId?: string }
 ) {
   const surfaceFilter = slot.courtSurfaceId ? [{ courtSurfaceId: slot.courtSurfaceId }, { courtSurfaceId: null }] : undefined;
+  const slotSurfaceFilter = slot.courtSurfaceId ? [{ court_surface_id: slot.courtSurfaceId }, { court_surface_id: null }] : undefined;
   const overlap = { startTime: { lt: slot.endTime }, endTime: { gt: slot.startTime } };
-  const booking = await client.booking.findFirst({
-    where: {
-      ...(slot.excludeBookingId ? { id: { not: slot.excludeBookingId } } : {}),
-      courtId: slot.courtId,
-      OR: surfaceFilter,
-      bookingDate: slot.date,
-      bookingStatus: { in: activeOperationStatuses },
-      ...overlap
-    },
-    select: { id: true }
-  });
-  if (booking) return "BOOKED" as const;
+  const [bookingSlotHit, bookingHit] = await Promise.all([
+    client.bookingSlot.findFirst({
+      where: {
+        ...(slot.excludeBookingId ? { bookingId: { not: slot.excludeBookingId } } : {}),
+        courtId: slot.courtId,
+        OR: slotSurfaceFilter,
+        bookingDate: slot.date,
+        booking: { bookingStatus: { in: activeOperationStatuses } },
+        ...overlap
+      },
+      select: { id: true }
+    }),
+    client.booking.findFirst({
+      where: {
+        ...(slot.excludeBookingId ? { id: { not: slot.excludeBookingId } } : {}),
+        courtId: slot.courtId,
+        OR: surfaceFilter,
+        bookingDate: slot.date,
+        bookingStatus: { in: activeOperationStatuses },
+        bookingSlots: { none: {} },
+        ...overlap
+      },
+      select: { id: true }
+    })
+  ]);
+  if (bookingSlotHit || bookingHit) return "BOOKED" as const;
   const block = await client.courtAvailabilityBlock.findFirst({
     where: { courtId: slot.courtId, status: "ACTIVE", OR: surfaceFilter, blockDate: slot.date, ...overlap },
     select: { id: true }
@@ -217,6 +234,8 @@ export async function checkInBooking(booking: Booking) {
   );
 
   realtimeService.toBooking(booking.id, "booking:status-changed", { bookingId: booking.id, status: BookingStatus.IN_PROGRESS });
-  realtimeService.toCourt(booking.courtId, "court:booking-updated", { bookingId: booking.id, status: BookingStatus.IN_PROGRESS });
+  realtimeService.toCourtOps?.(booking.courtId, "court:booking-updated", { bookingId: booking.id, status: BookingStatus.IN_PROGRESS });
+  if (earlyCheckIn) announceCourtAvailability(booking.courtId);
+  await liveSyncService.bump(["bookings", "courts"], { entityId: booking.id, action: "BOOKING_CHECKED_IN" });
   return { ...updated, extraChargeAmount, earlyCheckIn };
 }

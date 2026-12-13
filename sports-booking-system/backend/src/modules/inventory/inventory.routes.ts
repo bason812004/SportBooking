@@ -2,6 +2,7 @@ import { Router } from "express";
 import { UserRole } from "@prisma/client";
 import { asyncHandler } from "../../shared/utils/asyncHandler.js";
 import { authMiddleware } from "../../middlewares/auth.middleware.js";
+import { requireApprovedPartner } from "../../middlewares/partnerApproval.middleware.js";
 import { requireRole } from "../../middlewares/role.middleware.js";
 import { validate } from "../../middlewares/validate.middleware.js";
 import { inventoryController } from "./inventory.controller.js";
@@ -26,7 +27,7 @@ inventoryRoutes.use(authMiddleware);
 // Staff only look at their court's stock (what the counter sold is taken off automatically); buying stock in —
 // suppliers, reorder suggestions, purchase orders from draft to receipt — and correcting counts are the partner's.
 const canView = requireRole(UserRole.PARTNER, UserRole.RECIPIENT);
-const canManage = requireRole(UserRole.PARTNER);
+const canManage = [requireRole(UserRole.PARTNER), requireApprovedPartner];
 // What the counter sold and rented out at the staff member's own court (the partner reads the stock ledger instead).
 const staffOnly = requireRole(UserRole.RECIPIENT);
 

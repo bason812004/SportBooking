@@ -43,7 +43,14 @@ export const chatbotService = {
     while (loops < env.CHATBOT_MAX_TOOL_LOOPS) {
       loops += 1;
 
-      const turn = await provider.nextTurn(state, tools);
+      let turn;
+      try {
+        turn = await provider.nextTurn(state, tools);
+      } catch (error) {
+        if (error instanceof AppError) throw error;
+        console.error("[Chatbot] LLM provider failed:", error instanceof Error ? error.message : error);
+        throw new AppError(503, "CHATBOT_UNAVAILABLE", "Trợ lý AI tạm thời bận, vui lòng thử lại sau ít phút.");
+      }
 
       if (turn.type === "text") {
         if (isAuthenticated && conversationId) {
@@ -109,18 +116,27 @@ export const chatbotService = {
       throw new ValidationError("Đề xuất đặt sân đã hết hạn, vui lòng yêu cầu lại");
     }
 
+    const claimed =
+      typeof chatbotRepository.claimPendingBookingForConfirm === "function"
+        ? await chatbotRepository.claimPendingBookingForConfirm(pending.id, userId)
+        : true;
+    if (!claimed) {
+      throw new ValidationError("Đề xuất đặt sân đang được xử lý hoặc không còn hiệu lực");
+    }
+
     const quotePayload = pending.quotePayload as any;
 
-    // Re-quote to guard against price/availability drift between propose and confirm.
-    await bookingService.quote(userId, quotePayload);
-
     try {
+      // Re-quote to guard against price/availability drift between propose and confirm.
+      await bookingService.quote(userId, quotePayload);
       const result = await bookingService.checkout(userId, quotePayload);
       await chatbotRepository.markPendingBookingStatus(pending.id, "CONFIRMED");
       return result;
     } catch (error) {
       if (error instanceof AppError) {
         await chatbotRepository.markPendingBookingStatus(pending.id, "CANCELLED");
+      } else if (typeof chatbotRepository.releasePendingBookingClaim === "function") {
+        await chatbotRepository.releasePendingBookingClaim(pending.id).catch(() => {});
       }
       throw error;
     }

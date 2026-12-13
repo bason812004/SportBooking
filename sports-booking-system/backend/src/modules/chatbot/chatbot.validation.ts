@@ -8,10 +8,10 @@ export const sendMessageSchema = z.object({
       .array(
         z.object({
           role: z.enum(["user", "assistant"]),
-          content: z.string().max(4000)
+          content: z.string().max(1000)
         })
       )
-      .max(20)
+      .max(12)
       .optional()
   })
 });

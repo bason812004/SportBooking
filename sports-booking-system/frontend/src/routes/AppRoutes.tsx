@@ -142,7 +142,7 @@ export function AppRoutes() {
           <Route path="courts/:id" element={<CourtDetailPage />} />
           <Route path="policies" element={<PoliciesPage />} />
           <Route path="support" element={<SupportPage />} />
-          <Route element={<ProtectedRoute roles={["USER", "PARTNER", "RECIPIENT"]} />}>
+          <Route element={<ProtectedRoute roles={["USER", "PARTNER", "RECIPIENT", "ADMIN"]} />}>
             <Route path="booking/:bookingId/checkout" element={<BookingCheckoutPage />} />
           </Route>
           <Route element={<ProtectedRoute roles={["USER"]} />}>

@@ -1,13 +1,14 @@
 import { Router } from "express";
 import { UserRole } from "@prisma/client";
 import { authMiddleware } from "../../middlewares/auth.middleware.js";
+import { requireApprovedPartner } from "../../middlewares/partnerApproval.middleware.js";
 import { requireRole } from "../../middlewares/role.middleware.js";
 import { validate } from "../../middlewares/validate.middleware.js";
 import { tournamentController } from "./tournament.controller.js";
 import { tournamentIdParamsSchema, tournamentUpdateSchema, tournamentWriteSchema } from "./tournament.validation.js";
 
 export const partnerTournamentRoutes = Router();
-partnerTournamentRoutes.use(authMiddleware, requireRole(UserRole.PARTNER));
+partnerTournamentRoutes.use(authMiddleware, requireRole(UserRole.PARTNER), requireApprovedPartner);
 partnerTournamentRoutes.get("/", tournamentController.partnerList);
 partnerTournamentRoutes.post("/", validate(tournamentWriteSchema), tournamentController.partnerCreate);
 partnerTournamentRoutes.get("/:id", validate(tournamentIdParamsSchema), tournamentController.partnerDetail);

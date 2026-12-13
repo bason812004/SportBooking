@@ -126,7 +126,7 @@ export const weeklyScheduleRepository = {
       where: {
         courtId,
         bookingDate: { gte: toDbDate(fromDate), lte: toDbDate(toDate) },
-        bookingStatus: { notIn: [BookingStatus.CANCELLED, BookingStatus.NO_SHOW] },
+        bookingStatus: { notIn: [BookingStatus.CANCELLED, BookingStatus.NO_SHOW, BookingStatus.EXPIRED, BookingStatus.REJECTED] },
         ...(surfaceId ? { OR: [{ courtSurfaceId: surfaceId }, { courtSurfaceId: null }] } : {})
       },
       select: {
@@ -147,7 +147,7 @@ export const weeklyScheduleRepository = {
       where: {
         courtId,
         bookingDate: { gte: toDbDate(fromDate), lte: toDbDate(toDate) },
-        booking: { bookingStatus: { notIn: [BookingStatus.CANCELLED, BookingStatus.NO_SHOW] } },
+        booking: { bookingStatus: { notIn: [BookingStatus.CANCELLED, BookingStatus.NO_SHOW, BookingStatus.EXPIRED, BookingStatus.REJECTED] } },
         ...(surfaceId ? { OR: [{ court_surface_id: surfaceId }, { court_surface_id: null }] } : {})
       },
       select: {

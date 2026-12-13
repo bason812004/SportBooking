@@ -280,17 +280,27 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
       }
     }, 45_000);
 
+    // Re-sync immediately when returning to a backgrounded tab whose 120s hold may have expired.
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible" && state.selectedSlots.length > 0) {
+        void syncSlotHolds(activeCourtId, state.selectedSlots);
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+
     return () => {
       window.clearInterval(heartbeat);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [state.courtId, state.selectedSlots]);
 
-  // Immediately release any live slot holds when the customer closes or refreshes the browser tab.
+  // Immediately release any live slot holds when the customer closes or refreshes the browser tab (deduped).
   useEffect(() => {
+    let released = false;
     const handleUnload = () => {
-      if (heldCourtRef.current) {
-        clearSlotHoldsOnUnload(heldCourtRef.current);
-      }
+      if (released || !heldCourtRef.current) return;
+      released = true;
+      clearSlotHoldsOnUnload(heldCourtRef.current);
     };
     window.addEventListener("pagehide", handleUnload);
     window.addEventListener("beforeunload", handleUnload);

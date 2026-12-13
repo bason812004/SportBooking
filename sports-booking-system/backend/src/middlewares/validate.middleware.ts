@@ -25,7 +25,12 @@ export function validate(schema: ZodObject<any>) {
 
         if ("body" in parsed && parsed.body !== undefined) req.body = parsed.body;
         if ("query" in parsed && parsed.query !== undefined) {
+          // Preserve live-sync cache-busting query tag `_v` across Zod query schemas.
+          const rawVersionTag = typeof req.query._v === "string" ? req.query._v : undefined;
           req.query = parsed.query as typeof req.query;
+          if (rawVersionTag !== undefined && req.query._v === undefined) {
+            req.query._v = rawVersionTag;
+          }
         }
         if ("params" in parsed && parsed.params !== undefined) {
           req.params = parsed.params as typeof req.params;
@@ -33,16 +38,14 @@ export function validate(schema: ZodObject<any>) {
       } else {
         // Flat schema — determine which request field(s) the schema keys belong to.
         const keys = Object.keys(schema.shape);
-        // Params-like keys: these should come from req.params
-        const paramsKeys = new Set(["slug", "id", "commentId", "postId", "courtId", "userId", "voucherId", "bookingId", "page", "limit"]);
-        const hasParamsKeys = keys.some((k) => paramsKeys.has(k));
+        // Only treat as params when EVERY key is a route param identifier (avoid hijacking body/query schemas).
+        const paramsKeys = new Set(["slug", "id", "commentId", "postId", "courtId", "userId", "voucherId", "bookingId"]);
+        const allParamsKeys = keys.length > 0 && keys.every((k) => paramsKeys.has(k));
 
-        if (hasParamsKeys) {
-          // Merge validated params back into req.params
+        if (allParamsKeys) {
           const parsed = schema.parse(req.params);
           Object.assign(req.params, parsed as Record<string, string>);
         } else {
-          // Assume body data
           const parsed = schema.parse(req.body);
           req.body = parsed;
         }

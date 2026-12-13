@@ -1,8 +1,14 @@
 import { z } from "zod";
 import { vietnamNow } from "../../shared/utils/time.js";
 
-const ALLOWED_MESSAGE_TYPES = ["TEXT", "IMAGE", "VIDEO", "SYSTEM"] as const;
+const ALLOWED_MESSAGE_TYPES = ["TEXT", "IMAGE", "VIDEO"] as const;
 export type MessageType = (typeof ALLOWED_MESSAGE_TYPES)[number];
+
+const httpUrlSchema = z
+  .string()
+  .trim()
+  .url("Duong dan khong hop le")
+  .refine((value) => /^https?:\/\//i.test(value), "Chi chap nhan duong dan http(s)");
 
 const ALLOWED_REACTIONS = ["like", "love", "laugh", "wow", "sad", "clap", "fire"] as const;
 export type ReactionType = (typeof ALLOWED_REACTIONS)[number];
@@ -26,8 +32,8 @@ export const teamPostSchema = z
         pricePerPerson: z.coerce.number().min(0),
         extraServices: z.string().trim().nullable().optional(),
         note: z.string().trim().nullable().optional(),
-        zaloGroupLink: z.string().trim().url().nullable().optional().or(z.literal("")),
-        zaloQrImage: z.string().trim().nullable().optional()
+        zaloGroupLink: httpUrlSchema.nullable().optional().or(z.literal("")),
+        zaloQrImage: httpUrlSchema.nullable().optional().or(z.literal(""))
       })
       .refine((data) => data.maxPlayers > data.currentPlayers, {
         message: "So nguoi toi da phai lon hon so nguoi hien co",
@@ -52,10 +58,10 @@ export const teamPostMessageSchema = teamPostIdSchema.extend({
   body: z.object({
     content: z.string().trim().min(1).max(1000).optional(),
     messageType: z.enum(ALLOWED_MESSAGE_TYPES).default("TEXT"),
-    attachmentUrl: z.string().url().optional(),
+    attachmentUrl: httpUrlSchema.optional(),
     attachmentName: z.string().trim().max(255).optional(),
     attachmentSize: z.coerce.number().int().min(0).max(50 * 1024 * 1024).optional(),
-    thumbnailUrl: z.string().url().optional(),
+    thumbnailUrl: httpUrlSchema.optional(),
     mimeType: z.string().trim().max(80).optional()
   }).refine((data) => data.messageType !== "TEXT" || (data.content && data.content.length > 0), {
     message: "Tin nhan van ban can co noi dung",
@@ -75,6 +81,13 @@ export const reactionSchema = teamPostIdSchema.extend({
 
 export const transferAdminSchema = teamPostIdSchema.extend({
   body: z.object({ newAdminUserId: z.string().min(1) })
+});
+
+export const memberParamsSchema = z.object({
+  params: z.object({
+    id: z.string().min(1),
+    memberId: z.string().min(1)
+  })
 });
 
 export const messageIdParamsSchema = z.object({

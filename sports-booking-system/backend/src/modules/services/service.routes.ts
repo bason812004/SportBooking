@@ -3,6 +3,7 @@ import multer from "multer";
 import { UserRole } from "@prisma/client";
 import { asyncHandler } from "../../shared/utils/asyncHandler.js";
 import { authMiddleware, optionalAuthMiddleware } from "../../middlewares/auth.middleware.js";
+import { requireApprovedPartner } from "../../middlewares/partnerApproval.middleware.js";
 import { requireRole } from "../../middlewares/role.middleware.js";
 import { validate } from "../../middlewares/validate.middleware.js";
 import { serviceController } from "./service.controller.js";
@@ -21,9 +22,9 @@ serviceRoutes.get("/", optionalAuthMiddleware, asyncHandler(serviceController.li
 
 // Partner / Recipient routes
 serviceRoutes.get("/partner", authMiddleware, requireRole(UserRole.PARTNER, UserRole.RECIPIENT), asyncHandler(serviceController.listPartnerServices));
-serviceRoutes.post("/partner", authMiddleware, requireRole(UserRole.PARTNER), validate(createServiceSchema), asyncHandler(serviceController.createService));
-serviceRoutes.patch("/partner/:id", authMiddleware, requireRole(UserRole.PARTNER), validate(updateServiceSchema), asyncHandler(serviceController.updateService));
-serviceRoutes.delete("/partner/:id", authMiddleware, requireRole(UserRole.PARTNER), validate(serviceIdParamsSchema), asyncHandler(serviceController.deleteService));
+serviceRoutes.post("/partner", authMiddleware, requireRole(UserRole.PARTNER), requireApprovedPartner, validate(createServiceSchema), asyncHandler(serviceController.createService));
+serviceRoutes.patch("/partner/:id", authMiddleware, requireRole(UserRole.PARTNER), requireApprovedPartner, validate(updateServiceSchema), asyncHandler(serviceController.updateService));
+serviceRoutes.delete("/partner/:id", authMiddleware, requireRole(UserRole.PARTNER), requireApprovedPartner, validate(serviceIdParamsSchema), asyncHandler(serviceController.deleteService));
 // When the sale and cost prices were set (read only; the partner and their staff).
 serviceRoutes.get(
   "/partner/:id/price-history",
@@ -36,6 +37,7 @@ serviceRoutes.post(
   "/partner/image",
   authMiddleware,
   requireRole(UserRole.PARTNER),
+  requireApprovedPartner,
   imageUpload.single("image"),
   asyncHandler(serviceController.uploadServiceImage)
 );

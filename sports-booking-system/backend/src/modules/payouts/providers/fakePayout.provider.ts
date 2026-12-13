@@ -65,7 +65,10 @@ export class FakePayoutProvider implements PayoutProvider {
   async verifyWebhook(payload: unknown, headers: Record<string, string | string[] | undefined>): Promise<VerifiedPayoutWebhook> {
     const secret = env.PAYOUT_WEBHOOK_SECRET || "dev-payout-secret";
     const signature = headers["x-payout-signature"];
-    if (typeof signature !== "string" || signature !== sign(payload, secret)) {
+    const expected = sign(payload, secret);
+    const sigDigest = typeof signature === "string" ? crypto.createHash("sha256").update(signature).digest() : null;
+    const expDigest = crypto.createHash("sha256").update(expected).digest();
+    if (!sigDigest || !crypto.timingSafeEqual(sigDigest, expDigest)) {
       throw new ForbiddenError("Chu ky webhook payout khong hop le");
     }
 

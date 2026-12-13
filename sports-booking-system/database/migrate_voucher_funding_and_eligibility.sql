@@ -6,7 +6,7 @@
 -- 1) Voucher Funded-By enum + columns (from migrate_settlement_wallet.sql)
 DO $$
 BEGIN
-  CREATE TYPE IF NOT EXISTS voucher_funded_by AS ENUM ('PARTNER', 'PLATFORM', 'SHARED');
+  CREATE TYPE voucher_funded_by AS ENUM ('PARTNER', 'PLATFORM', 'SHARED');
 EXCEPTION WHEN duplicate_object THEN null;
 END $$;
 
@@ -90,25 +90,28 @@ ALTER TABLE booking_vouchers
   ADD COLUMN IF NOT EXISTS partner_share numeric(12, 2) DEFAULT 0.00,
   ADD COLUMN IF NOT EXISTS platform_share numeric(12, 2) DEFAULT 0.00;
 
--- Verify all columns exist
+-- Verify all required columns exist
 DO $$
 DECLARE
   missing_col text;
 BEGIN
   FOR missing_col IN
-    SELECT col.column_name
-    FROM information_schema.columns col
-    JOIN information_schema.columns ref ON ref.table_name = 'vouchers' AND ref.column_name = 'id' AND ref.table_schema = col.table_schema
-    WHERE col.table_schema = 'public'
-      AND col.table_name = 'vouchers'
-      AND col.column_name IN (
-        'funded_by', 'partner_funding_percent', 'platform_funding_percent',
-        'applicable_days', 'start_time', 'end_time', 'holiday_only',
-        'holiday_dates', 'applicable_start_date', 'applicable_end_date', 'click_count'
-      )
+    SELECT req.col_name
+    FROM unnest(ARRAY[
+      'funded_by', 'partner_funding_percent', 'platform_funding_percent',
+      'applicable_days', 'start_time', 'end_time', 'holiday_only',
+      'holiday_dates', 'applicable_start_date', 'applicable_end_date', 'click_count'
+    ]) AS req(col_name)
+    WHERE NOT EXISTS (
+      SELECT 1
+      FROM information_schema.columns c
+      WHERE c.table_schema = 'public'
+        AND c.table_name = 'vouchers'
+        AND c.column_name = req.col_name
+    )
   LOOP
     RAISE WARNING 'Voucher column missing: %', missing_col;
   END LOOP;
-END $$;
 
-RAISE NOTICE 'Migration complete: voucher funding + eligibility columns + system_holidays table added.';
+  RAISE NOTICE 'Migration complete: voucher funding + eligibility columns + system_holidays table added.';
+END $$;

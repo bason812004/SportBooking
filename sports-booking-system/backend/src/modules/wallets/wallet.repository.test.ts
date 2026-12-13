@@ -94,6 +94,7 @@ describe("wallet.repository money mutators", () => {
 
     assert.equal(count, 1);
     assert.deepEqual(call.where.availableBalance, { gte: 20000 });
+    assert.equal(call.where.commissionDebt, 0);
     assert.deepEqual(call.data.availableBalance, { decrement: 20000 });
   });
 

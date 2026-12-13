@@ -10,6 +10,46 @@ const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 5MB
 const MAX_VIDEO_SIZE = 25 * 1024 * 1024; // 25MB
 const MAX_DOCUMENT_SIZE = 10 * 1024 * 1024; // 10MB
 
+export function verifyMagicBytes(buffer: Buffer | undefined, mimetype: string): boolean {
+  if (!buffer || buffer.length < 4) return false;
+  switch (mimetype) {
+    case "image/jpeg":
+      return buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+    case "image/png":
+      return (
+        buffer.length >= 8 &&
+        buffer[0] === 0x89 &&
+        buffer[1] === 0x50 &&
+        buffer[2] === 0x4e &&
+        buffer[3] === 0x47 &&
+        buffer[4] === 0x0d &&
+        buffer[5] === 0x0a &&
+        buffer[6] === 0x1a &&
+        buffer[7] === 0x0a
+      );
+    case "image/webp":
+      return buffer.length >= 12 && buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP";
+    case "application/pdf":
+      return buffer.length >= 5 && buffer.toString("ascii", 0, 5) === "%PDF-";
+    case "video/mp4":
+    case "video/quicktime": {
+      if (buffer.length < 12) return false;
+      const box = buffer.toString("ascii", 4, 8);
+      return box === "ftyp" || box === "moov" || box === "wide" || box === "mdat";
+    }
+    case "video/webm":
+      return buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3;
+    default:
+      return false;
+  }
+}
+
+function assertMagicBytes(file: Express.Multer.File) {
+  if (!verifyMagicBytes(file.buffer, file.mimetype)) {
+    throw new ValidationError("Nội dung tệp không hợp lệ hoặc không khớp định dạng khai báo");
+  }
+}
+
 export type UploadedImage = {
   imageUrl: string;
   publicId: string;
@@ -92,6 +132,7 @@ export const cloudinaryService = {
     if (!ALLOWED_IMAGE_TYPES.has(file.mimetype)) {
       throw new ValidationError("Chi chap nhan anh JPEG, PNG hoac WebP");
     }
+    assertMagicBytes(file);
     if (file.size > MAX_IMAGE_SIZE) {
       throw new ValidationError("Ảnh tối đa 5MB");
     }
@@ -126,6 +167,7 @@ export const cloudinaryService = {
     if (!ALLOWED_IMAGE_TYPES.has(file.mimetype)) {
       throw new ValidationError("Chi chap nhan anh JPEG, PNG hoac WebP");
     }
+    assertMagicBytes(file);
     if (file.size > MAX_IMAGE_SIZE) {
       throw new ValidationError("Ảnh tối đa 5MB");
     }
@@ -160,6 +202,7 @@ export const cloudinaryService = {
     if (!ALLOWED_IMAGE_TYPES.has(file.mimetype)) {
       throw new ValidationError("Chi chap nhan anh JPEG, PNG hoac WebP");
     }
+    assertMagicBytes(file);
     if (file.size > MAX_IMAGE_SIZE) {
       throw new ValidationError("Ảnh tối đa 5MB");
     }
@@ -200,12 +243,13 @@ export const cloudinaryService = {
     if (!isPdf && !ALLOWED_IMAGE_TYPES.has(file.mimetype)) {
       throw new ValidationError("Chỉ chấp nhận ảnh JPEG, PNG, WebP hoặc file PDF");
     }
+    assertMagicBytes(file);
     if (file.size > MAX_DOCUMENT_SIZE) throw new ValidationError("Giấy tờ tối đa 10MB");
     let result: UploadApiResponse;
     try {
       result = await uploadStream(
         isPdf
-          ? { folder: `${env.CLOUDINARY_FOLDER}/partner-documents/${partnerId}`, resource_type: "raw", use_filename: true, unique_filename: true }
+          ? { folder: `${env.CLOUDINARY_FOLDER}/partner-documents/${partnerId}`, resource_type: "raw", unique_filename: true }
           : {
               folder: `${env.CLOUDINARY_FOLDER}/partner-documents/${partnerId}`,
               resource_type: "image",
@@ -226,6 +270,7 @@ export const cloudinaryService = {
     if (!ALLOWED_IMAGE_TYPES.has(file.mimetype)) {
       throw new ValidationError("Chi chap nhan anh JPEG, PNG hoac WebP");
     }
+    assertMagicBytes(file);
     if (file.size > MAX_IMAGE_SIZE) {
       throw new ValidationError("Ảnh tối đa 5MB");
     }
@@ -260,6 +305,7 @@ export const cloudinaryService = {
     if (!ALLOWED_IMAGE_TYPES.has(file.mimetype)) {
       throw new ValidationError("Chi chap nhan anh JPEG, PNG hoac WebP");
     }
+    assertMagicBytes(file);
     if (file.size > MAX_IMAGE_SIZE) {
       throw new ValidationError("Ảnh tối đa 5MB");
     }
@@ -293,6 +339,7 @@ export const cloudinaryService = {
     if (!ALLOWED_VIDEO_TYPES.has(file.mimetype)) {
       throw new ValidationError("Chi chap nhan video MP4, WebM hoac MOV");
     }
+    assertMagicBytes(file);
     if (file.size > MAX_VIDEO_SIZE) {
       throw new ValidationError("Video tối đa 25MB");
     }

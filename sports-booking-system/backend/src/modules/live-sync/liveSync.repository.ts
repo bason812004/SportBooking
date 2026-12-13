@@ -105,12 +105,30 @@ export const liveSyncRepository = {
     }));
   },
 
-  async getUserRealtimeState(userId: string): Promise<LiveSyncUserState | null> {
+  async getUserRealtimeState(userId: string, tokenIat?: number): Promise<LiveSyncUserState | null> {
     if (!hasRawQuerySupport()) return null;
-    const [userRows, unreadRows, latestRows] = await Promise.all([
-      prisma.$queryRaw<Array<{ status: string }>>`
-        SELECT status::text AS status FROM users WHERE id = ${userId} LIMIT 1
-      `,
+    const userRows = await prisma.$queryRaw<Array<{ status: string; sessions_revoked_at: Date | null }>>`
+      SELECT status::text AS status, sessions_revoked_at FROM users WHERE id = ${userId} LIMIT 1
+    `;
+    const userRow = userRows[0];
+    if (!userRow) return null;
+
+    const locked = userRow.status !== "ACTIVE";
+    const revokedAtMs = userRow.sessions_revoked_at ? new Date(userRow.sessions_revoked_at).getTime() : null;
+    const tokenIssuedMs = typeof tokenIat === "number" ? tokenIat * 1000 : null;
+    const revoked = Boolean(revokedAtMs && (tokenIssuedMs === null || tokenIssuedMs < revokedAtMs));
+
+    // Never expose unread counts or notification contents to locked or revoked tokens.
+    if (locked || revoked) {
+      return {
+        locked,
+        revoked,
+        unreadCount: 0,
+        latestNotification: null
+      };
+    }
+
+    const [unreadRows, latestRows] = await Promise.all([
       prisma.$queryRaw<Array<{ count: number | bigint | string }>>`
         SELECT count(*)::int AS count FROM notifications WHERE user_id = ${userId} AND is_read = false
       `,
@@ -133,12 +151,10 @@ export const liveSyncRepository = {
       `
     ]);
 
-    const userRow = userRows[0];
-    if (!userRow) return null;
-
     const latest = latestRows[0];
     return {
-      locked: userRow.status !== "ACTIVE",
+      locked: false,
+      revoked: false,
       unreadCount: Number(unreadRows[0]?.count ?? 0),
       latestNotification: latest
         ? {

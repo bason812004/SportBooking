@@ -1,6 +1,6 @@
 import { prisma } from "../../config/db.js";
-import { realtimeEvents } from "../realtime/realtime.events.js";
-import { realtimeService } from "../realtime/realtime.service.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
+import { announceCourtAvailability } from "../realtime/courtAvailability.js";
 import { slotHoldRepository, type SlotHoldInput } from "./slotHold.repository.js";
 
 const HOLD_TTL_MS = 120_000;
@@ -33,7 +33,8 @@ export const slotHoldService = {
       expiresAt
     });
 
-    realtimeService.toCourt(courtId, realtimeEvents.courtAvailabilityUpdated, { courtId });
+    announceCourtAvailability(courtId, "slot-hold");
+    await liveSyncService.bump(["slot-holds"], { entityId: courtId, action: "SLOT_HOLD_SYNCED" });
 
     return {
       courtId,

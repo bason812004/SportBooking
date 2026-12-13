@@ -24,7 +24,8 @@ function setup(overrides: any = {}) {
       create: async ({ data }: any) => (checkout = { id: "co1", ...data, payments: [] }),
       update: async ({ data }: any) => Object.assign(checkout, data)
     },
-    checkoutPayment: { create: async ({ data }: any) => { const p = { id: `p${checkout.payments.length}`, ...data }; checkout.payments.push(p); return p; } }
+    checkoutPayment: { create: async ({ data }: any) => { const p = { id: `p${checkout.payments.length}`, ...data }; checkout.payments.push(p); return p; } },
+    payment: { updateMany: async () => ({ count: 0 }) }
   });
   return { booking, checkout: () => checkout };
 }

@@ -8,6 +8,8 @@ let caseId = 0;
 const adminEvents: any[] = [];
 // Bookings whose voucher use was given back, per call.
 const voucherReleases: string[][] = [];
+// Bookings whose service stock was returned, per call.
+const stockReleases: string[] = [];
 
 async function loadRepository(
   t: TestContext,
@@ -17,9 +19,13 @@ async function loadRepository(
   const fakePrisma = createFakePrisma(models);
   adminEvents.length = 0;
   voucherReleases.length = 0;
+  stockReleases.length = 0;
   t.mock.module("../../config/db.js", { namedExports: { prisma: fakePrisma } });
   t.mock.module("../vouchers/voucher.repository.js", {
     namedExports: { voucherRepository: { releaseVoucherUses: async (ids: string[]) => { voucherReleases.push(ids); return 0; } } }
+  });
+  t.mock.module("../inventory/inventory.stock.js", {
+    namedExports: { releaseBookingStock: async (_tx: any, bookingId: string) => { stockReleases.push(bookingId); } }
   });
   t.mock.module("../notifications/notificationOutbox.repository.js", {
     namedExports: { enqueueAdminEvent: async (tx: any, event: any) => adminEvents.push({ sameTransaction: tx === fakePrisma, ...event }) }
@@ -418,6 +424,7 @@ describe("payment.repository expirePendingPayment", () => {
     const paymentRepository = await loadRepository(t, {
       payment: payment.model,
       booking: {
+        findMany: async () => [{ id: "bk1", bookingCode: "BK1" }],
         updateMany: async (args: any) => {
           if (args.data.bookingStatus) bookingUpdateArgs = args;
           return { count: 1 };
@@ -433,6 +440,7 @@ describe("payment.repository expirePendingPayment", () => {
     assert.equal(bookingUpdateArgs.data.bookingStatus, "CANCELLED");
     assert.equal(bookingUpdateArgs.data.paymentStatus, "EXPIRED");
     assert.deepEqual(voucherReleases, [["bk1"]]);
+    assert.deepEqual(stockReleases, ["bk1"]);
   });
 
   it("expires a payment once when two servers sweep it at the same time", async (t) => {
@@ -440,7 +448,10 @@ describe("payment.repository expirePendingPayment", () => {
     const payment = paymentRow({ status: "PENDING", expiresAt: new Date(Date.now() - 60_000) });
     const paymentRepository = await loadRepository(t, {
       payment: payment.model,
-      booking: { updateMany: async () => { bookingUpdates += 1; return { count: 1 }; } }
+      booking: {
+        findMany: async () => [{ id: "bk1", bookingCode: "BK1" }],
+        updateMany: async () => { bookingUpdates += 1; return { count: 1 }; }
+      }
     });
 
     await paymentRepository.expirePendingPayment("pay1");
@@ -449,6 +460,7 @@ describe("payment.repository expirePendingPayment", () => {
     assert.equal((second as any).status, "EXPIRED");
     assert.equal(bookingUpdates, 1);
     assert.deepEqual(voucherReleases, [["bk1"]]);
+    assert.deepEqual(stockReleases, ["bk1"]);
   });
 });
 
@@ -477,21 +489,25 @@ describe("payment.repository findExpiredPending", () => {
 describe("payment.repository cancelPendingPayment", () => {
   it("cancels every booking of a multi-day order, not just the one holding the payment", async (t) => {
     let bookingUpdateArgs: any = null;
-    let paymentUpdateArgs: any = null;
+    let paymentClaimArgs: any = null;
+    let status = "PENDING";
     const paymentRepository = await loadRepository(t, {
       payment: {
+        updateMany: async (args: any) => {
+          paymentClaimArgs = args;
+          if (!args.where.status.in.includes(status)) return { count: 0 };
+          status = args.data.status;
+          return { count: 1 };
+        },
         findUnique: async () => ({
           id: "pay1",
-          status: "PENDING",
+          status,
           bookingId: "bk1",
           bookingOrder: { bookings: [{ id: "bk1" }, { id: "bk2" }, { id: "bk3" }] }
-        }),
-        update: async (args: any) => {
-          paymentUpdateArgs = args;
-          return { id: "pay1", ...args.data };
-        }
+        })
       },
       booking: {
+        findMany: async () => [{ id: "bk1", bookingCode: "BK1" }, { id: "bk2", bookingCode: "BK2" }, { id: "bk3", bookingCode: "BK3" }],
         updateMany: async (args: any) => {
           bookingUpdateArgs = args;
           return { count: 3 };
@@ -503,22 +519,25 @@ describe("payment.repository cancelPendingPayment", () => {
 
     assert.equal((result as any).status, "CANCELLED");
     assert.deepEqual(bookingUpdateArgs.where.id.in, ["bk1", "bk2", "bk3"]);
-    assert.deepEqual(bookingUpdateArgs.data, { bookingStatus: "CANCELLED", paymentStatus: "CANCELLED" });
-    assert.equal(paymentUpdateArgs.data.status, "CANCELLED");
+    assert.equal(bookingUpdateArgs.data.bookingStatus, "CANCELLED");
+    assert.equal(bookingUpdateArgs.data.paymentStatus, "CANCELLED");
+    assert.equal(paymentClaimArgs.data.status, "CANCELLED");
     assert.deepEqual(voucherReleases, [["bk1", "bk2", "bk3"]], "the whole order's voucher use is offered back");
+    assert.deepEqual(stockReleases, ["bk1", "bk2", "bk3"], "service stock is returned for every cancelled day");
   });
 
   it("leaves a payment that was already paid alone", async (t) => {
     let touched = false;
     const paymentRepository = await loadRepository(t, {
       payment: {
-        findUnique: async () => ({ id: "pay1", status: "PAID", bookingId: "bk1", bookingOrder: null }),
-        update: async () => {
-          touched = true;
-          return {};
-        }
+        updateMany: async () => ({ count: 0 }),
+        findUnique: async () => ({ id: "pay1", status: "PAID", bookingId: "bk1", bookingOrder: null })
       },
       booking: {
+        findMany: async () => {
+          touched = true;
+          return [];
+        },
         updateMany: async () => {
           touched = true;
           return { count: 0 };

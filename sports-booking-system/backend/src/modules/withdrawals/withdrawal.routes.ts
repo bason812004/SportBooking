@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { UserRole } from "@prisma/client";
 import { authMiddleware } from "../../middlewares/auth.middleware.js";
+import { requireApprovedPartner } from "../../middlewares/partnerApproval.middleware.js";
 import { requireRole } from "../../middlewares/role.middleware.js";
 import { validate } from "../../middlewares/validate.middleware.js";
 import { withdrawalController } from "./withdrawal.controller.js";
@@ -14,7 +15,7 @@ import {
 } from "./withdrawal.validation.js";
 
 export const partnerWithdrawalRoutes = Router();
-partnerWithdrawalRoutes.use(authMiddleware, requireRole(UserRole.PARTNER));
+partnerWithdrawalRoutes.use(authMiddleware, requireRole(UserRole.PARTNER), requireApprovedPartner);
 partnerWithdrawalRoutes.post("/", validate(createWithdrawalSchema), withdrawalController.create);
 partnerWithdrawalRoutes.get("/", validate(withdrawalQuerySchema), withdrawalController.listMine);
 partnerWithdrawalRoutes.put("/:id/cancel", validate(withdrawalIdParamsSchema), withdrawalController.cancelMine);

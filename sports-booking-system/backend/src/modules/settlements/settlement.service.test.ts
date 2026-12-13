@@ -354,7 +354,10 @@ describe("settlement.service partner-collected commission", () => {
         }
       },
       // chargeCommission's single UPDATE binds the commission first and the partner id last (offsetDebt binds only the id).
-      { executeRaw: async (_sql: TemplateStringsArray, ...values: any[]) => { if (typeof values[0] === "number") charges.push(values[0]); return 1; } }
+      {
+        queryRaw: async () => [],
+        executeRaw: async (_sql: TemplateStringsArray, ...values: any[]) => { if (typeof values[0] === "number") charges.push(values[0]); return 1; }
+      }
     );
     // What the commission ledger records for the booking: the earning plus its adjustments.
     const ledger = () => [earning, ...adjustments].filter(Boolean).reduce(
@@ -392,12 +395,39 @@ describe("settlement.service partner-collected commission", () => {
     assert.deepEqual(state.ledger(), { grossAmount: 350000, commissionAmount: 35000 });
   });
 
-  it("raises an earning written before the platform's voucher share with an adjustment, not an update", async () => {
-    const state = setup({ booking: { totalPrice: 250000, voucherDiscountAmount: 50000, bookingVoucher: { platformShare: 50000, releasedAt: null } } });
-    // The partner and staff flows write the earning from the booking total (after the voucher) first.
+  it("records exact court-only commission including platform voucher share (excluding counter services) on finishBooking", async () => {
+    const state = setup({
+      booking: {
+        basePrice: 300000,
+        totalPrice: 450000, // 300k court - 50k voucher + 200k counter services
+        voucherDiscountAmount: 50000,
+        bookingServices: [{ quantity: 2, price: 100000 }],
+        bookingVoucher: { platformShare: 50000, releasedAt: null }
+      }
+    });
     state.adjustments.length = 0;
     await settlementService.finishBooking({ ...state.booking, court: { partner: { id: "partner1", commissionRate: 10 } } }, "COMPLETED", fakePrisma.client);
-    assert.equal(state.earning().grossAmount, 250000);
+    // Counter services (200k) are excluded; platform voucher share (50k) is included -> 300k exact.
+    assert.equal(state.earning().grossAmount, 300000);
+    assert.deepEqual(state.ledger(), { grossAmount: 300000, commissionAmount: 30000 });
+  });
+
+  it("raises a prior NO_SHOW earning with an adjustment (never an update) when later corrected to COMPLETED", async () => {
+    const state = setup({
+      booking: {
+        basePrice: 300000,
+        totalPrice: 250000,
+        depositAmount: 100000,
+        paymentStatus: "PAID",
+        voucherDiscountAmount: 50000,
+        bookingVoucher: { platformShare: 50000, releasedAt: null }
+      }
+    });
+    await settlementService.finishBooking({ ...state.booking, court: { partner: { id: "partner1", commissionRate: 10 } } }, "NO_SHOW", fakePrisma.client);
+    assert.equal(state.earning().grossAmount, 100000);
+    await settlementService.finishBooking({ ...state.booking, court: { partner: { id: "partner1", commissionRate: 10 } } }, "COMPLETED", fakePrisma.client);
+    assert.equal(state.earning().grossAmount, 100000);
+    assert.deepEqual(state.adjustments.map((row) => [row.grossAmount, row.originalTransactionId]), [[200000, "earning"]]);
     assert.deepEqual(state.ledger(), { grossAmount: 300000, commissionAmount: 30000 });
   });
 

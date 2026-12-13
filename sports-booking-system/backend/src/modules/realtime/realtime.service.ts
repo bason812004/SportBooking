@@ -42,6 +42,11 @@ export const realtimeService = {
       weeklyScheduleInvalidator?.(courtId);
     }
   },
+  /** Authorized court operations room (partner owner, assigned recipient, admin only — never public pages). */
+  toCourtOps(courtId: string, event: string, payload: unknown) {
+    emit(`court-ops:${courtId}`, event, payload);
+    emit("admin", event, payload);
+  },
   toBooking(bookingId: string, event: string, payload: unknown) {
     emit(`booking:${bookingId}`, event, payload);
   },
@@ -54,5 +59,13 @@ export const realtimeService = {
   /** Drops a user's live connections, e.g. once an admin locks the account; reconnecting is refused then. */
   disconnectUser(userId: string) {
     io?.in(`user:${userId}`).disconnectSockets(true);
+  },
+  /** Removes a user's sockets from a specific team-post room immediately on kick/leave. */
+  leaveTeamPost(userId: string, postId: string) {
+    io?.in(`user:${userId}`).socketsLeave(`team-post:${postId}`);
+  },
+  /** Clears every socket from a deleted/disbanded team-post room. */
+  closeTeamPostRoom(postId: string) {
+    io?.in(`team-post:${postId}`).socketsLeave(`team-post:${postId}`);
   }
 };

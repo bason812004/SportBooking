@@ -1,7 +1,8 @@
+import hmac
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 try:
     from typing import Literal
@@ -10,13 +11,14 @@ except ImportError:  # Python < 3.8
 
 import joblib
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 # Resolve relative to this file so the service works no matter which directory uvicorn is started from.
 DEFAULT_MODEL_PATH = Path(__file__).resolve().parent / "models" / "demand_model.joblib"
 MODEL_PATH = Path(os.environ.get("MODEL_PATH", str(DEFAULT_MODEL_PATH)))
 MODEL_CONFIDENCE = float(os.environ.get("MODEL_CONFIDENCE", "0.85"))
+ML_API_KEY = os.environ.get("ML_API_KEY", "").strip()
 MAX_BATCH_SIZE = 500
 
 _artifact = None
@@ -49,12 +51,12 @@ class PredictRequest(BaseModel):
     hour_of_day: int = Field(ge=0, le=23)
     day_of_week: int = Field(ge=0, le=6)
     is_weekend: bool
-    sport_type: str
-    prior_total_bookings: float = Field(ge=0)
-    prior_avg_comparable_bookings: float = Field(ge=0)
-    prior_cancellation_count: float = Field(ge=0)
-    prior_voucher_usage_count: float = Field(ge=0)
-    prior_average_price: float = Field(ge=0)
+    sport_type: str = Field(min_length=1, max_length=80)
+    prior_total_bookings: float = Field(ge=0, allow_inf_nan=False)
+    prior_avg_comparable_bookings: float = Field(ge=0, allow_inf_nan=False)
+    prior_cancellation_count: float = Field(ge=0, allow_inf_nan=False)
+    prior_voucher_usage_count: float = Field(ge=0, allow_inf_nan=False)
+    prior_average_price: float = Field(ge=0, allow_inf_nan=False)
 
 
 class PredictResponse(BaseModel):
@@ -100,19 +102,26 @@ def to_response(raw_score: float) -> PredictResponse:
     )
 
 
+def require_api_key(x_ml_api_key: Optional[str] = Header(default=None, alias="X-ML-API-Key")) -> None:
+    if not ML_API_KEY:
+        return
+    if not x_ml_api_key or not hmac.compare_digest(x_ml_api_key, ML_API_KEY):
+        raise HTTPException(status_code=401, detail="Invalid or missing ML API key.")
+
+
 @app.get("/health")
 def health():
-    return {"status": "ok", "model_loaded": _artifact is not None, "model_path": str(MODEL_PATH)}
+    return {"status": "ok", "model_loaded": _artifact is not None}
 
 
-@app.post("/predict", response_model=PredictResponse)
+@app.post("/predict", response_model=PredictResponse, dependencies=[Depends(require_api_key)])
 def predict(body: PredictRequest):
     artifact = require_model()
     row = pd.DataFrame([as_dict(body)])[artifact["features"]]
     return to_response(artifact["model"].predict(row)[0])
 
 
-@app.post("/predict/batch", response_model=BatchPredictResponse)
+@app.post("/predict/batch", response_model=BatchPredictResponse, dependencies=[Depends(require_api_key)])
 def predict_batch(body: BatchPredictRequest):
     artifact = require_model()
     if not body.items:

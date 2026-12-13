@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../config/db.js";
+import { ForbiddenError } from "../../shared/errors/AppError.js";
 
 export type TeamPostRow = {
   id: string;
@@ -268,9 +269,10 @@ export const teamPostRepository = {
 
     await ensureTeamChatTables();
     await prisma.$executeRaw`
-      insert into team_post_members (post_id, user_id, role)
-      values (${inserted.id}, ${input.userId}, 'OWNER')
-      on conflict (post_id, user_id) do nothing
+      insert into team_post_members (post_id, user_id, role, status)
+      values (${inserted.id}, ${input.userId}, 'OWNER', 'ACTIVE')
+      on conflict (post_id, user_id)
+        do update set role = 'OWNER', status = 'ACTIVE', left_at = null, updated_at = now()
     `;
     return this.findById(inserted.id);
   },
@@ -346,46 +348,67 @@ export const teamPostRepository = {
   async join(id: string, userId: string) {
     await ensureTeamChatTables();
 
-    // Fast path: already an active member
-    const [existing] = await prisma.$queryRaw<Array<{ status: string | null }>>`
-      select status
-      from team_post_members
-      where post_id = ${id} and user_id = ${userId}
-      limit 1
-    `;
-    if (existing?.status === "ACTIVE") return this.findById(id);
+    const joined = await prisma.$transaction(async (tx) => {
+      const [post] = await tx.$queryRaw<Array<{ id: string; status: string; maxPlayers: number }>>`
+        select id, status::text as status, max_players as "maxPlayers"
+        from team_recruitment_posts
+        where id = ${id}
+        for update
+      `;
+      if (!post) return false;
 
-    // Attempt to insert (idempotent: ON CONFLICT do nothing for duplicate)
-    await prisma.$executeRaw`
-      insert into team_post_members (post_id, user_id, role, status)
-      values (${id}, ${userId}, 'MEMBER', 'ACTIVE')
-      on conflict (post_id, user_id)
-        do update set status = 'ACTIVE', left_at = null
-        where team_post_members.status <> 'ACTIVE'
-    `;
+      const [existing] = await tx.$queryRaw<Array<{ status: string | null }>>`
+        select status
+        from team_post_members
+        where post_id = ${id} and user_id = ${userId}
+        limit 1
+      `;
+      if (existing?.status === "ACTIVE") return true;
+      if (existing?.status === "REMOVED") {
+        throw new ForbiddenError("Bạn đã bị mời khỏi nhóm này và không thể tham gia lại");
+      }
 
-    // Update player count and status on the post
-    await prisma.$executeRaw`
-      update team_recruitment_posts
-      set
-        current_players = (
-          select count(*)::int
-          from team_post_members
-          where post_id = ${id} and status = 'ACTIVE'
-        ),
-        status = case
-          when (
+      if (post.status !== "OPEN") return false;
+
+      const [activeRow] = await tx.$queryRaw<Array<{ count: number }>>`
+        select count(*)::int as count
+        from team_post_members
+        where post_id = ${id} and status = 'ACTIVE'
+      `;
+      if ((activeRow?.count ?? 0) >= post.maxPlayers) return false;
+
+      await tx.$executeRaw`
+        insert into team_post_members (post_id, user_id, role, status)
+        values (${id}, ${userId}, 'MEMBER', 'ACTIVE')
+        on conflict (post_id, user_id)
+          do update set status = 'ACTIVE', left_at = null, updated_at = now()
+          where team_post_members.status = 'LEFT'
+      `;
+
+      await tx.$executeRaw`
+        update team_recruitment_posts
+        set
+          current_players = (
             select count(*)::int
             from team_post_members
             where post_id = ${id} and status = 'ACTIVE'
-          ) >= max_players
-          then 'FULL'::team_recruitment_status
-          else status
-        end,
-        updated_at = now()
-      where id = ${id}
-    `;
+          ),
+          status = case
+            when (
+              select count(*)::int
+              from team_post_members
+              where post_id = ${id} and status = 'ACTIVE'
+            ) >= max_players
+            then 'FULL'::team_recruitment_status
+            else status
+          end,
+          updated_at = now()
+        where id = ${id}
+      `;
+      return true;
+    });
 
+    if (!joined) return [];
     return this.findById(id);
   },
 
@@ -394,17 +417,11 @@ export const teamPostRepository = {
     const [row] = await prisma.$queryRaw<Array<{ exists: boolean }>>`
       select exists (
         select 1
-        from team_recruitment_posts p
-        where p.id = ${postId}
-          and (
-            p.user_id = ${userId}
-            or exists (
-              select 1 from team_post_members m
-              where m.post_id = p.id
-                and m.user_id = ${userId}
-                and m.status = 'ACTIVE'
-            )
-          )
+        from team_post_members m
+        join team_recruitment_posts p on p.id = m.post_id
+        where m.post_id = ${postId}
+          and m.user_id = ${userId}
+          and m.status = 'ACTIVE'
       ) as "exists"
     `;
     return Boolean(row?.exists);
@@ -474,7 +491,9 @@ export const teamPostRepository = {
     const rows = await prisma.$queryRaw<Array<{ role: string; status: string }>>`
       select role, status
       from team_post_members
-      where post_id = ${postId} and user_id = ${userId}
+      where post_id = ${postId}
+        and user_id = ${userId}
+        and (status = 'ACTIVE' or status is null)
       limit 1
     `;
     return rows[0] ?? null;
@@ -576,9 +595,25 @@ export const teamPostRepository = {
     await ensureTeamChatTables();
     return prisma.$executeRaw`
       update team_post_members
-      set role = ${role}
+      set role = ${role}, updated_at = now()
       where post_id = ${postId} and user_id = ${userId} and status = 'ACTIVE'
     `;
+  },
+
+  async transferOwnership(postId: string, newOwnerId: string) {
+    await ensureTeamChatTables();
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        update team_recruitment_posts
+        set user_id = ${newOwnerId}, updated_at = now()
+        where id = ${postId}
+      `;
+      await tx.$executeRaw`
+        update team_post_members
+        set role = 'OWNER', updated_at = now()
+        where post_id = ${postId} and user_id = ${newOwnerId} and status = 'ACTIVE'
+      `;
+    });
   },
 
   async upsertReaction(messageId: string, userId: string, reaction: string) {

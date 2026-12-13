@@ -311,6 +311,7 @@ export const voucherRepository = {
         end as "court"
       from vouchers v
       left join partner_profiles p on p.id = v.partner_id
+      left join users pu on pu.id = p.user_id
       left join courts c on c.id = v.court_id
       left join lateral (
         select image_url
@@ -321,6 +322,8 @@ export const voucherRepository = {
       ) ci on true
       where v.status = 'ACTIVE'::voucher_status
         and now() between v.start_date and v.end_date
+        and (v.partner_id is null or (p.approval_status = 'APPROVED'::approval_status and pu.status = 'ACTIVE'::account_status))
+        and (v.court_id is null or (c.approval_status = 'APPROVED'::approval_status and c.active_status = 'ACTIVE'::court_active_status))
       order by ${orderBy}
       limit 30
     `);
@@ -406,6 +409,7 @@ export const voucherRepository = {
         end as "court"
       from vouchers v
       left join partner_profiles p on p.id = v.partner_id
+      left join users pu on pu.id = p.user_id
       left join courts c on c.id = v.court_id
       left join lateral (
         select image_url from court_images
@@ -416,6 +420,8 @@ export const voucherRepository = {
       where v.id = ${id}
         and v.status = 'ACTIVE'::voucher_status
         and now() between v.start_date and v.end_date
+        and (v.partner_id is null or (p.approval_status = 'APPROVED'::approval_status and pu.status = 'ACTIVE'::account_status))
+        and (v.court_id is null or (c.approval_status = 'APPROVED'::approval_status and c.active_status = 'ACTIVE'::court_active_status))
       limit 1
     `);
   },
@@ -495,6 +501,8 @@ export const voucherRepository = {
       seen.add(key);
       const sameUse = (alias: string) =>
         use.orderId ? Prisma.sql`${Prisma.raw(alias)}.booking_order_id = ${use.orderId}` : Prisma.sql`${Prisma.raw(alias)}.id = ${use.bookingId}`;
+      // Lock the voucher row so concurrent cancellations of the final bookings of an order serialize cleanly (prevents write-skew).
+      await client.$queryRaw`select id from vouchers where id = ${use.voucherId} for update`;
       const marked = await client.$executeRaw`
         update booking_vouchers bv
         set released_at = now()

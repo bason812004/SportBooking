@@ -119,7 +119,7 @@ export function RegisterPage() {
             />
 
             <Input
-              label={`${t("fields.phone")} (${t("common.optional") ?? "Không bắt buộc"})`}
+              label={`${t("fields.phone")} (${t("Không bắt buộc")})`}
               placeholder="0912345678"
               {...form.register("phone")}
               error={form.formState.errors.phone?.message ? t(form.formState.errors.phone.message) : undefined}

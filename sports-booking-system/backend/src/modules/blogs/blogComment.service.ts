@@ -1,4 +1,7 @@
 import { ForbiddenError, NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
+import { realtimeEvents } from "../realtime/realtime.events.js";
+import { realtimeService } from "../realtime/realtime.service.js";
 import { blogCommentRepository } from "./blogComment.repository.js";
 
 async function requirePublishedPost(slug: string) {
@@ -25,6 +28,8 @@ export const blogCommentService = {
     if (!post.allowComments) throw new ValidationError("Bai viet da tat binh luan");
     const [comment] = await blogCommentRepository.create(post.id, userId, content);
     if (!comment) throw new NotFoundError("Không thể tạo bình luận");
+    realtimeService.toPublic(realtimeEvents.blogUpdated, { id: post.id, slug });
+    await liveSyncService.bump(["blogs"], { entityId: post.id, action: "BLOG_COMMENT_CREATED" });
     return comment;
   },
 
@@ -39,6 +44,8 @@ export const blogCommentService = {
 
     const [updated] = await blogCommentRepository.update(commentId, content);
     if (!updated) throw new NotFoundError("Không thể cập nhật bình luận");
+    realtimeService.toPublic(realtimeEvents.blogUpdated, { id: post.id, slug });
+    await liveSyncService.bump(["blogs"], { entityId: post.id, action: "BLOG_COMMENT_UPDATED" });
     return updated;
   },
 
@@ -55,6 +62,8 @@ export const blogCommentService = {
     }
 
     await blogCommentRepository.delete(commentId);
+    realtimeService.toPublic(realtimeEvents.blogUpdated, { id: post.id, slug });
+    await liveSyncService.bump(["blogs"], { entityId: post.id, action: "BLOG_COMMENT_DELETED" });
     return { deleted: true };
   }
 };

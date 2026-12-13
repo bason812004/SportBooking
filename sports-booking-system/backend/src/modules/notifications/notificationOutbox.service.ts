@@ -1,3 +1,4 @@
+import { liveSyncService } from "../live-sync/liveSync.service.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
 import { realtimeService } from "../realtime/realtime.service.js";
 import { notificationOutboxRepository } from "./notificationOutbox.repository.js";
@@ -18,6 +19,9 @@ export async function deliverPendingAdminNotifications() {
     for (const notification of deliveries) {
       realtimeService.toUser(notification.userId, realtimeEvents.notificationNew, notification);
     }
+  }
+  if (delivered > 0) {
+    await liveSyncService.bump(["notifications"], { action: "ADMIN_OUTBOX_DELIVERED" });
   }
   return delivered;
 }

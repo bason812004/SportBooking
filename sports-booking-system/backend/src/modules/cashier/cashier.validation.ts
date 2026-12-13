@@ -8,4 +8,10 @@ export const returnRentalSchema = z.object({
   })
 });
 export const bookingParamsSchema = z.object({ params: z.object({ bookingId: z.string().trim().min(1).max(64) }) });
+export const bookingServiceIdParamsSchema = z.object({
+  params: z.object({
+    bookingId: z.string().trim().min(1).max(64),
+    serviceId: z.string().trim().min(1).max(64)
+  })
+});
 export const updateServiceSchema = z.object({ body: z.object({ quantity: z.number().int().min(0).max(999) }) });

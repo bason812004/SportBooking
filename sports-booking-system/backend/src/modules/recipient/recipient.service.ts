@@ -36,7 +36,9 @@ import { syncPaymentWithProvider } from "../payments/payment.poller.js";
 import { expireQrPayment } from "../payments/payment.expiry.js";
 import { paymentService } from "../payments/payment.service.js";
 import { paymentProvider } from "../payments/providers/index.js";
+import { nextPayosOrderCode } from "../payments/payment.orderCode.js";
 import { announceCourtAvailability } from "../realtime/courtAvailability.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
 import { realtimeService } from "../realtime/realtime.service.js";
 import { settlementService } from "../settlements/settlement.service.js";
@@ -152,10 +154,27 @@ async function walkInSlotProblems(client: Prisma.TransactionClient, courtId: str
   const problems = new Map<number, WalkInSlotProblem>();
   if (!slots.length) return problems;
   const bookingDates = [...new Set(slots.map((slot) => slot.bookingDate))].map((date) => toDbDate(date));
-  const surfaceFilter = [{ courtSurfaceId: { in: [...new Set(slots.map((slot) => slot.courtSurfaceId))] } }, { courtSurfaceId: null }];
-  const [bookings, blocks] = await Promise.all([
+  const surfaceIds = [...new Set(slots.map((slot) => slot.courtSurfaceId))];
+  const surfaceFilter = [{ courtSurfaceId: { in: surfaceIds } }, { courtSurfaceId: null }];
+  const slotSurfaceFilter = [{ court_surface_id: { in: surfaceIds } }, { court_surface_id: null }];
+  const [bookedSlots, legacyBookings, blocks] = await Promise.all([
+    client.bookingSlot.findMany({
+      where: {
+        courtId,
+        bookingDate: { in: bookingDates },
+        booking: { bookingStatus: { in: activeOperationStatuses } },
+        OR: slotSurfaceFilter
+      },
+      select: { court_surface_id: true, bookingDate: true, startTime: true, endTime: true }
+    }),
     client.booking.findMany({
-      where: { courtId, bookingDate: { in: bookingDates }, bookingStatus: { in: activeOperationStatuses }, OR: surfaceFilter },
+      where: {
+        courtId,
+        bookingDate: { in: bookingDates },
+        bookingStatus: { in: activeOperationStatuses },
+        bookingSlots: { none: {} },
+        OR: surfaceFilter
+      },
       select: { courtSurfaceId: true, bookingDate: true, startTime: true, endTime: true }
     }),
     client.courtAvailabilityBlock.findMany({
@@ -164,7 +183,14 @@ async function walkInSlotProblems(client: Prisma.TransactionClient, courtId: str
     })
   ]);
   const taken = [
-    ...bookings.map((item) => ({ ...item, bookingDate: item.bookingDate.toISOString().slice(0, 10), problem: "BOOKED" as const })),
+    ...bookedSlots.map((item) => ({
+      courtSurfaceId: item.court_surface_id,
+      bookingDate: item.bookingDate.toISOString().slice(0, 10),
+      startTime: item.startTime,
+      endTime: item.endTime,
+      problem: "BOOKED" as const
+    })),
+    ...legacyBookings.map((item) => ({ ...item, bookingDate: item.bookingDate.toISOString().slice(0, 10), problem: "BOOKED" as const })),
     ...blocks.map((item) => ({ ...item, bookingDate: item.blockDate.toISOString().slice(0, 10), problem: "BLOCKED" as const }))
   ];
   const overlaps = (slot: WalkInSlot, other: { courtSurfaceId: string | null; bookingDate: string; startTime: Date; endTime: Date }) =>
@@ -353,7 +379,7 @@ async function createWalkInQr(amount: number, description: string) {
   const reference = paymentReference();
   const orderId =
     env.PAYMENT_PROVIDER === "PAYOS"
-      ? String(Number(String(Date.now()).slice(-9) + String(Math.floor(Math.random() * 1000)).padStart(3, "0")))
+      ? await nextPayosOrderCode()
       : `${reference}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
   const providerResult = await paymentProvider.createQrPayment({ amount, currency: "VND", orderId, paymentReference: reference, description, expiresAt });
   return { reference, expiresAt, providerResult };
@@ -801,10 +827,18 @@ export const recipientService = {
     }
     // A cancelled or finished booking changes what the court's schedules show.
     announceCourtAvailability(courtId);
+    realtimeService.toBooking(updated.id, "booking:status-changed", { bookingId: updated.id, status });
+    realtimeService.toCourtOps?.(courtId, "court:booking-updated", { bookingId: updated.id, status });
     await notifyBookingDecision(updated, updated.court.name, status as "CONFIRMED" | "CANCELLED" | "NO_SHOW" | "COMPLETED", {
       reason: cancelReason,
       refundAmount: Number(updated.refundAmount ?? 0)
     });
+    await liveSyncService.bump(
+      status === BookingStatus.CANCELLED || status === BookingStatus.NO_SHOW
+        ? ["bookings", "courts", "finance", "vouchers", "inventory", "notifications"]
+        : ["bookings", "courts", "finance", "notifications"],
+      { entityId: updated.id, action: `RECIPIENT_BOOKING_${status}` }
+    );
     return updated;
   },
 
@@ -892,6 +926,7 @@ export const recipientService = {
       const court = await prisma.court.findUnique({ where: { id: courtId }, select: { name: true } });
       await notifyCourtChange(upcoming, { id: courtId, name: court?.name ?? "Sân" }, `tạm ngưng sân con ${surface.name}`);
     }
+    await liveSyncService.bump(upcoming.length ? ["courts", "notifications"] : ["courts"], { entityId: courtId, action: `RECIPIENT_SURFACE_${status}` });
     return { ...result, notifiedBookings: upcoming.length };
   },
 
@@ -920,7 +955,10 @@ export const recipientService = {
           courtSurfaceId: true,
           startTime: true,
           endTime: true,
-          user: { select: { fullName: true, phone: true } }
+          user: { select: { fullName: true, phone: true } },
+          bookingSlots: {
+            select: { court_surface_id: true, startTime: true, endTime: true }
+          }
         }
       }),
       prisma.courtAvailabilityBlock.findMany({
@@ -951,6 +989,21 @@ export const recipientService = {
       if (!prices.has(slot.startTime)) prices.set(slot.startTime, hourPrice(slot));
       return prices.get(slot.startTime) ?? null;
     };
+    // Expand multi-surface online bookings via their granular booking_slots so every occupied sub-court is visible at the counter.
+    const bookingEntries = bookings.flatMap((booking) => {
+      if (booking.bookingSlots && booking.bookingSlots.length > 0) {
+        return booking.bookingSlots.map((slotRow) => ({
+          id: booking.id,
+          bookingCode: booking.bookingCode,
+          bookingStatus: booking.bookingStatus,
+          courtSurfaceId: slotRow.court_surface_id ?? booking.courtSurfaceId,
+          startTime: slotRow.startTime,
+          endTime: slotRow.endTime,
+          user: booking.user
+        }));
+      }
+      return [booking];
+    });
     // A sub-court is held by its own bookings and blocks and by those on the whole court (no sub-court).
     const heldOn = <T extends { courtSurfaceId: string | null }>(rows: T[], surfaceId: string) =>
       rows.filter((row) => row.courtSurfaceId === surfaceId || row.courtSurfaceId == null);
@@ -960,7 +1013,7 @@ export const recipientService = {
       surfaces: surfaces.map((surface) => {
         // The grid follows the sub-court's own hours when the partner set them, as walk-in booking and locking do.
         const hours = openingHours(court, surface);
-        const surfaceBookings = heldOn(bookings, surface.id);
+        const surfaceBookings = heldOn(bookingEntries, surface.id);
         const surfaceBlocks = heldOn(blocks, surface.id);
         const surfaceHolds = heldOn(holds, surface.id);
         const opening = ceilToFullHour(timeToMinutes(hours.opening));
@@ -1064,6 +1117,7 @@ export const recipientService = {
       });
     }, SERIALIZABLE);
     announceCourtAvailability(courtId);
+    await liveSyncService.bump(["courts", "bookings"], { entityId: courtId, action: "RECIPIENT_SLOT_LOCKED" });
     return block;
   },
 
@@ -1075,6 +1129,7 @@ export const recipientService = {
     if (block.createdByRole !== "RECIPIENT") throw new ForbiddenError("Lịch khoá này do đối tác tạo, chỉ đối tác mới gỡ được");
     const result = await prisma.courtAvailabilityBlock.update({ where: { id: blockId }, data: { status: "INACTIVE" } });
     announceCourtAvailability(courtId);
+    await liveSyncService.bump(["courts", "bookings"], { entityId: courtId, action: "RECIPIENT_SLOT_UNLOCKED" });
     return result;
   },
 
@@ -1094,15 +1149,30 @@ export const recipientService = {
             bookingDate: toDbDate(selectedDate),
             bookingStatus: { in: activeOperationStatuses }
           },
-          include: { user: { select: { id: true, fullName: true, phone: true, email: true } } },
+          include: {
+            user: { select: { id: true, fullName: true, phone: true, email: true } },
+            bookingSlots: { select: { court_surface_id: true, startTime: true, endTime: true } }
+          },
           orderBy: { startTime: "asc" }
         }
       }
     });
     if (!court) throw new NotFoundError("Không tìm thấy cơ sở được giao quản lý");
 
+    const expandedBookings = court.bookings.flatMap((booking) => {
+      if (booking.bookingSlots && booking.bookingSlots.length > 0) {
+        return booking.bookingSlots.map((slotRow) => ({
+          ...booking,
+          courtSurfaceId: slotRow.court_surface_id ?? booking.courtSurfaceId,
+          startTime: slotRow.startTime,
+          endTime: slotRow.endTime
+        }));
+      }
+      return [booking];
+    });
+
     const items = court.surfaces.map((surface) => {
-      const bookings = court.bookings
+      const bookings = expandedBookings
         .filter((booking) => booking.courtSurfaceId === surface.id || booking.courtSurfaceId == null)
         .map((booking) => ({ ...booking, start: dbTime(booking.startTime), end: dbTime(booking.endTime) }));
       // A booking paid off at the cashier still fills its time, but it is never overdue nor waiting for anything.
@@ -1313,6 +1383,9 @@ export const recipientService = {
       return tx.booking.findUniqueOrThrow({ where: { id: booking.id } });
     }, SERIALIZABLE);
     announceCourtAvailability(courtId);
+    realtimeService.toBooking(extended.id, "booking:status-changed", { bookingId: extended.id, status: extended.bookingStatus });
+    realtimeService.toCourtOps?.(courtId, "court:booking-updated", { bookingId: extended.id });
+    await liveSyncService.bump(["bookings", "courts"], { entityId: extended.id, action: "BOOKING_EXTENDED" });
     return extended;
   },
 
@@ -1352,6 +1425,7 @@ export const recipientService = {
     }, SERIALIZABLE).catch(walkInSerializationConflict);
     void notifyStockAlerts(alerts);
     announceCourtAvailability(courtId);
+    await liveSyncService.bump(["bookings", "courts", "slot-holds", "inventory"], { entityId: result.booking.id, action: "WALK_IN_CREATED" });
     return result;
   },
 
@@ -1395,6 +1469,7 @@ export const recipientService = {
     }, SERIALIZABLE).catch(walkInSerializationConflict);
     void notifyStockAlerts(alerts);
     announceCourtAvailability(courtId);
+    await liveSyncService.bump(["bookings", "courts", "slot-holds", "inventory"], { entityId: orderId, action: "WALK_IN_ORDER_CREATED" });
 
     return { orderId, bookings, payment, customer };
   },
@@ -1483,6 +1558,7 @@ export const recipientService = {
     }, SERIALIZABLE).catch(walkInSerializationConflict);
     void notifyStockAlerts(alerts);
     announceCourtAvailability(courtId);
+    await liveSyncService.bump(["bookings", "courts", "slot-holds", "inventory"], { entityId: courtId, action: "WALK_IN_RECURRING_CREATED" });
 
     return { series, created, skipped, payment, customer };
   },
@@ -1499,7 +1575,13 @@ export const recipientService = {
     // Same lazy expiry as paymentService.detail (payments/payment.expiry.ts), so the counter sees an expired QR
     // without waiting for the sweep, and the freed slots show on every open schedule.
     if ((payment.status === "PENDING" || payment.status === "UNPAID") && payment.expiresAt.getTime() <= Date.now()) {
-      await expireQrPayment(payment.id, courtId);
+      await expireQrPayment(payment.id, courtId, {
+        id: payment.id,
+        externalOrderId: payment.externalOrderId,
+        paymentReference: payment.paymentReference,
+        amount: payment.amount,
+        booking: { courtId }
+      });
       payment = (await find()) ?? payment;
     }
 
@@ -1588,8 +1670,12 @@ export const recipientService = {
       });
       if (!count) throw new ConflictError("Đơn vừa được cập nhật ở nơi khác, hãy tải lại trang");
       const updatedBooking = await tx.booking.findUniqueOrThrow({ where: { id: booking.id }, include: { court: { include: { partner: true } } } });
+      // Multi-slot bookings: remove untouched future slots and truncate only the slot spanning newEndTime (keeps start_time < end_time valid).
+      await tx.bookingSlot.deleteMany({
+        where: { bookingId: booking.id, startTime: { gte: newEndTime } }
+      });
       await tx.bookingSlot.updateMany({
-        where: { bookingId: booking.id, endTime: booking.endTime },
+        where: { bookingId: booking.id, startTime: { lt: newEndTime }, endTime: { gt: newEndTime } },
         data: { endTime: newEndTime }
       });
       const updatedSettlement = await settlementService.finishBooking(updatedBooking, BookingStatus.COMPLETED, tx);
@@ -1603,6 +1689,9 @@ export const recipientService = {
       realtimeService.toAdmin(realtimeEvents.walletUpdated, { partnerId: settlement.partnerId });
     }
     announceCourtAvailability(courtId);
+    realtimeService.toBooking(updated.id, "booking:status-changed", { bookingId: updated.id, status: BookingStatus.COMPLETED });
+    realtimeService.toCourtOps?.(courtId, "court:booking-updated", { bookingId: updated.id, status: BookingStatus.COMPLETED });
+    await liveSyncService.bump(["bookings", "courts", "finance"], { entityId: updated.id, action: "EARLY_CHECKOUT" });
     return updated;
   }
 };

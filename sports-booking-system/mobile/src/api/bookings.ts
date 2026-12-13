@@ -36,7 +36,8 @@ export type BookingQuote = {
   requiresDeposit: boolean;
   currency: "VND";
   quoteExpiresAt: string;
-  voucherId?: string;
+  voucherId?: string | null;
+  voucherIssue?: { code: string; message: string } | null;
 };
 
 export type BookingCheckoutPayload = BookingQuotePayload & {

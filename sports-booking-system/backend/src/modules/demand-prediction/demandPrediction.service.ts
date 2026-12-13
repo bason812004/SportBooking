@@ -22,16 +22,18 @@ import { demandPredictionRepository } from "./demandPrediction.repository.js";
 
 type SlotInput = { date: string; startTime: string };
 
-async function requestMlBatch(rows: MlRequestRow[]): Promise<MlPredictResponse[] | null> {
-  if (!env.ML_SERVICE_URL || rows.length === 0) return null;
+const ML_BATCH_CHUNK_SIZE = 500;
 
+async function requestMlChunk(rows: MlRequestRow[]): Promise<MlPredictResponse[] | null> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), env.ML_SERVICE_TIMEOUT_MS);
 
   try {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (env.ML_API_KEY) headers["X-ML-API-Key"] = env.ML_API_KEY;
     const response = await fetch(`${env.ML_SERVICE_URL}/predict/batch`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       signal: controller.signal,
       body: JSON.stringify({ items: rows })
     });
@@ -46,6 +48,19 @@ async function requestMlBatch(rows: MlRequestRow[]): Promise<MlPredictResponse[]
   } finally {
     clearTimeout(timeout);
   }
+}
+
+async function requestMlBatch(rows: MlRequestRow[]): Promise<MlPredictResponse[] | null> {
+  if (!env.ML_SERVICE_URL || rows.length === 0) return null;
+  if (rows.length <= ML_BATCH_CHUNK_SIZE) return requestMlChunk(rows);
+
+  const all: MlPredictResponse[] = [];
+  for (let offset = 0; offset < rows.length; offset += ML_BATCH_CHUNK_SIZE) {
+    const chunk = await requestMlChunk(rows.slice(offset, offset + ML_BATCH_CHUNK_SIZE));
+    if (!chunk) return null;
+    all.push(...chunk);
+  }
+  return all;
 }
 
 /**
@@ -202,7 +217,7 @@ export const demandPredictionService = {
       predictionLevel: result.predictionLevel,
       confidenceScore: result.confidenceScore,
       status: result.status,
-      modelVersion,
+      modelVersion: result.status === "GENERATED" ? modelVersion : null,
       message: result.status === "INSUFFICIENT_DATA" ? messages.INSUFFICIENT_DATA : messages[result.predictionLevel]
     };
   },

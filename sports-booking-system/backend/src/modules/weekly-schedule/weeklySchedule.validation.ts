@@ -6,5 +6,10 @@ const weekStartSchema = z
   .optional();
 
 export const weeklyScheduleQuerySchema = z.object({
-  query: z.object({ weekStart: weekStartSchema, surfaceId: z.string().min(1).optional() })
+  query: z.object({
+    weekStart: weekStartSchema,
+    surfaceId: z.string().min(1).optional(),
+    courtSurfaceId: z.string().min(1).optional(),
+    _v: z.string().max(64).optional()
+  })
 });

@@ -27,6 +27,8 @@ const envSchema = z.object({
   CLOUDINARY_API_KEY: z.string().optional(),
   CLOUDINARY_API_SECRET: z.string().optional(),
   CLOUDINARY_FOLDER: z.string().default("sports-booking"),
+  SUPABASE_URL: z.string().url().optional(),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
   FRONTEND_URL: z.string().default("http://localhost:5173"),
   PAYMENT_PROVIDER: z.string().default("LOCAL_QR"),
   PAYMENT_API_KEY: z.string().optional(),
@@ -35,8 +37,8 @@ const envSchema = z.object({
   PAYMENT_RETURN_URL: z.string().optional(),
   PAYMENT_WEBHOOK_URL: z.string().optional(),
   PAYMENT_BANK_ID: z.string().default("mbbank"),
-  PAYMENT_BANK_ACCOUNT: z.string().default("0986966745"),
-  PAYMENT_BANK_OWNER: z.string().default("NGUYEN BA SON"),
+  PAYMENT_BANK_ACCOUNT: z.string().default("0123456789"),
+  PAYMENT_BANK_OWNER: z.string().default("SPORT BOOKING DEMO"),
   PAYMENT_QR_EXPIRES_MINUTES: z.coerce.number().int().positive().default(15),
   BOOKING_HOLD_EXPIRES_MINUTES: z.coerce.number().int().positive().default(15),
   // manual: an admin approves, transfers from the bank and confirms "Đã chuyển khoản".
@@ -48,6 +50,7 @@ const envSchema = z.object({
   // 0 = every withdrawal waits for an admin. A positive amount auto-approves requests up to it.
   WITHDRAWAL_AUTO_APPROVE_LIMIT: z.coerce.number().min(0).default(0),
   ML_SERVICE_URL: z.string().optional(),
+  ML_API_KEY: z.string().optional(),
   ML_SERVICE_TIMEOUT_MS: z.coerce.number().int().positive().default(2000),
   ML_MIN_HISTORY: z.coerce.number().int().positive().default(50),
   // Court coordinates looked up from the address when a court is saved (shared/services/geocoding.service.ts).

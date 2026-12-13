@@ -30,6 +30,16 @@ export const courtWriteSchema = z.object({
   })
 });
 
+export const courtUpdateSchema = z.object({
+  params: z.object({ id }),
+  body: courtVenueFields
+    .extend({
+      categoryId: id,
+      requireDeposit: z.boolean().optional()
+    })
+    .partial()
+});
+
 const surfaceNameKey = (name: string) => name.trim().replace(/\s+/g, " ").toLocaleLowerCase("vi");
 const optionalSurfaceText = z.string().trim().max(120).nullish().transform((value) => value || null);
 
@@ -113,10 +123,28 @@ export const priceWriteSchema = z.object({
   })
 });
 
+export const priceUpdateSchema = z.object({
+  params: z.object({ priceId: id }),
+  body: z
+    .object({
+      dayType: priceDayType,
+      startTime: time,
+      endTime: time,
+      price: z.number().nonnegative(),
+      note: z.string().optional()
+    })
+    .partial()
+});
+
 export const imageSchema = z.object({
   params: z.object({ id }),
   body: z.object({
-    imageUrl: z.string().url().optional(),
+    imageUrl: z
+      .string()
+      .trim()
+      .url()
+      .refine((value) => /^https?:\/\//i.test(value), "Chỉ chấp nhận đường dẫn http(s)")
+      .optional(),
     replaceImageId: id.optional(),
     sortOrder: z.coerce.number().int().min(0).optional()
   })

@@ -46,14 +46,15 @@ function wait(ms: number) {
 
 export const scheduledJobsService = {
   /**
-   * One pass of every background job, in order: expire overdue QR holds first (they block slots), then ask the payment
-   * provider about open payments, deliver queued admin notices, remind and finish overdue bookings, and, when switched
-   * on, the booking-pattern reminders (no more often than BOOKING_REMINDER_INTERVAL_MS on this instance; the job
-   * itself never sends the same reminder twice). One job failing does not stop the others.
+   * One pass of every background job, in order: ask the payment provider about open payments first (so a payment
+   * whose webhook lagged is confirmed before expiry runs), then expire overdue QR holds, deliver queued admin notices,
+   * remind and finish overdue bookings, and, when switched on, the booking-pattern reminders (no more often than
+   * BOOKING_REMINDER_INTERVAL_MS on this instance; the job itself never sends the same reminder twice). One job
+   * failing does not stop the others.
    */
   async runAll(now = Date.now()) {
-    const expiredPayments = await runJob("expiredPayments", () => expireOverdueQrPayments());
     const providerPoll = await runJob("providerPoll", () => pollPendingPayments());
+    const expiredPayments = await runJob("expiredPayments", () => expireOverdueQrPayments());
     const adminNotifications = await runJob("adminNotifications", () => deliverPendingAdminNotifications());
     const overdueBookings = await runJob("overdueBookings", () => bookingOverdueService.runOnce());
 

@@ -19,6 +19,7 @@ import type { SessionPaid } from "../../features/cashier/components/SessionPayme
 import { serviceApi, type ServiceCategory, type ServiceItem } from "../../features/services/api/serviceApi";
 import { partnerApi } from "../../features/partner/api/partnerApi";
 import { getSocket } from "../../lib/socket";
+import { subscribeDomainUpdated } from "../../lib/liveSync";
 import { useAuth } from "../../features/auth/hooks/useAuth";
 import { formatMoney } from "../../utils/formatters";
 
@@ -276,15 +277,27 @@ export function PartnerCashierPage() {
     socket.on("booking:service-removed", refresh);
     socket.on("booking:total-updated", refresh);
     socket.on("booking:payment-completed", refresh);
+    socket.on("booking:invoice-lock", refresh);
+    socket.on("payment:paid", refresh);
+    socket.on("payment:expired", refresh);
+    socket.on("court:booking-updated", refresh);
     socket.on("booking:status-changed", handleStatusChanged);
+    const unsubBookings = subscribeDomainUpdated("bookings", refresh);
+    const unsubServices = subscribeDomainUpdated("services", refresh);
 
     return () => {
+      unsubBookings();
+      unsubServices();
       socket.emit("booking:unsubscribe", bookingId);
       socket.off("booking:service-added", refresh);
       socket.off("booking:service-updated", refresh);
       socket.off("booking:service-removed", refresh);
       socket.off("booking:total-updated", refresh);
       socket.off("booking:payment-completed", refresh);
+      socket.off("booking:invoice-lock", refresh);
+      socket.off("payment:paid", refresh);
+      socket.off("payment:expired", refresh);
+      socket.off("court:booking-updated", refresh);
       socket.off("booking:status-changed", handleStatusChanged);
     };
   }, [token, selectedBooking?.id]);
@@ -298,6 +311,7 @@ export function PartnerCashierPage() {
     return () => {
       if (socketRefreshTimerRef.current) clearTimeout(socketRefreshTimerRef.current);
       Object.values(debounceTimerRef.current).forEach((timer) => clearTimeout(timer));
+      Object.values(qtyDebounceTimerRef.current).forEach((timer) => clearTimeout(timer));
     };
   }, []);
 

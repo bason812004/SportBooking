@@ -1,4 +1,7 @@
 import { NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
+import { realtimeEvents } from "../realtime/realtime.events.js";
+import { realtimeService } from "../realtime/realtime.service.js";
 import { savedBlogStatus, submittableBlogStatuses, type BlogStatus } from "./blog.calculations.js";
 import { blogRepository, type BlogListSort } from "./blog.repository.js";
 
@@ -51,8 +54,7 @@ export const blogService = {
   async detail(slug: string) {
     const [post] = await blogRepository.findPublishedBySlug(slug);
     if (!post) throw new NotFoundError("Không tìm thấy bài viết");
-    void blogRepository.incrementViewCount(slug).catch(() => {});
-    return { ...post, viewCount: (post.viewCount ?? 0) + 1 };
+    return post;
   },
 
   listMine(userId: string) {
@@ -70,6 +72,8 @@ export const blogService = {
     const [post] = await blogRepository.createMine(userId, { ...writeFields(body), slug: slugFor(body.title) }, status);
     if (!post) throw new NotFoundError("Không thể tạo bài viết");
     // Submitting (PENDING) makes the database trigger queue the admin notice in the same statement.
+    realtimeService.toPublic(realtimeEvents.blogUpdated, { id: post.id, status: post.status });
+    await liveSyncService.bump(["blogs"], { entityId: post.id, action: "BLOG_CREATED" });
     return post;
   },
 
@@ -79,6 +83,8 @@ export const blogService = {
     const status = savedBlogStatus(current.status as BlogStatus, body.visibility, body.submit ?? defaults.submit);
     const [post] = await blogRepository.updateMine(id, userId, writeFields(body), status);
     if (!post) throw new NotFoundError("Không thể cập nhật bài viết");
+    realtimeService.toPublic(realtimeEvents.blogUpdated, { id: post.id, status: post.status });
+    await liveSyncService.bump(["blogs"], { entityId: post.id, action: "BLOG_UPDATED" });
     return post;
   },
 
@@ -89,13 +95,17 @@ export const blogService = {
     if (!submittableBlogStatuses.includes(from)) throw new ValidationError("Chỉ gửi duyệt được bài nháp hoặc bài bị từ chối");
     const to = savedBlogStatus(from, current.visibility as "PUBLIC" | "PRIVATE", true);
     if (!(await blogRepository.setMineStatus(id, userId, from, to))) throw new ValidationError("Bài viết vừa thay đổi, vui lòng tải lại");
-    return this.detailMine(id, userId);
+    const updated = await this.detailMine(id, userId);
+    await liveSyncService.bump(["blogs"], { entityId: id, action: "BLOG_SUBMITTED" });
+    return updated;
   },
 
   async updateMineComments(id: string, userId: string, allowComments: boolean) {
     await this.detailMine(id, userId);
     const [post] = await blogRepository.updateMineComments(id, userId, allowComments);
     if (!post) throw new NotFoundError("Không thể cập nhật bình luận");
+    realtimeService.toPublic(realtimeEvents.blogUpdated, { id: post.id, allowComments });
+    await liveSyncService.bump(["blogs"], { entityId: id, action: "BLOG_COMMENTS_TOGGLED" });
     return post;
   },
 
@@ -103,6 +113,8 @@ export const blogService = {
   async deleteMine(id: string, userId: string) {
     const count = await blogRepository.deleteMine(id, userId);
     if (!count) throw new NotFoundError("Không tìm thấy bài viết của bạn");
+    realtimeService.toPublic(realtimeEvents.blogUpdated, { id, deleted: true });
+    await liveSyncService.bump(["blogs"], { entityId: id, action: "BLOG_DELETED" });
     return { deleted: true };
   }
 };

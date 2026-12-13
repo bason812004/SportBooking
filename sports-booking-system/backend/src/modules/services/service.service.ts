@@ -1,4 +1,5 @@
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
 import { serviceRepository } from "./service.repository.js";
 import { toPriceHistoryEntry } from "./service.priceHistory.js";
 import type { CreateServiceCategoryInput, CreateServiceInput, ServiceViewer, UpdateServiceInput } from "./service.types.js";
@@ -16,7 +17,8 @@ async function seesInternals(viewer: ServiceViewer, partnerId: string | null | u
   if (!partnerId || (viewer.role !== "PARTNER" && viewer.role !== "RECIPIENT")) return false;
   const scope = await serviceRepository.partnerScope(viewer.id);
   if (!scope || scope.partnerId !== partnerId) return false;
-  return !scope.managedCourtId || !courtId || scope.managedCourtId === courtId;
+  if (!scope.managedCourtId) return true;
+  return Boolean(courtId && scope.managedCourtId === courtId);
 }
 
 /**
@@ -49,7 +51,9 @@ export const serviceService = {
   },
 
   async createCategory(data: CreateServiceCategoryInput) {
-    return serviceRepository.createCategory(data);
+    const created = await serviceRepository.createCategory(data);
+    await liveSyncService.bump(["services"], { action: "SERVICE_CATEGORY_CREATED" });
+    return created;
   },
 
   /** The partner's catalog, each service with its latest price history line ("Đổi giá lần cuối ..."). */
@@ -93,8 +97,14 @@ export const serviceService = {
     return (await seesInternals(viewer, partnerId, courtId)) ? services : services.map(publicView);
   },
 
-  /** A partner's products on sale, as a customer sees them (the partner's own staff get the full rows). */
+  /** A partner's products on sale, as a customer sees them (the partner's own staff get the full rows for their court only). */
   async listPartnerCatalog(viewer: ServiceViewer, partnerId: string, categoryId?: string, search?: string) {
+    if (viewer?.role === "RECIPIENT") {
+      const scope = await serviceRepository.partnerScope(viewer.id);
+      if (scope && scope.partnerId === partnerId && scope.managedCourtId) {
+        return serviceRepository.listPartnerServices(partnerId, categoryId, search, scope.managedCourtId);
+      }
+    }
     const services = await serviceRepository.listPartnerServices(partnerId, categoryId, search);
     if (await seesInternals(viewer, partnerId)) return services;
     return services.filter((service: any) => service.status === "ACTIVE" && service.courtId).map(publicView);
@@ -116,6 +126,7 @@ export const serviceService = {
     if (data.imageUrl !== undefined && created.length) {
       await serviceRepository.applyImageToPartnerServices(partnerId, created[0].name, data.imageUrl ?? null);
     }
+    await liveSyncService.bump(["services", "inventory"], { entityId: created[0]?.id ?? null, action: "SERVICE_CREATED" });
     return created;
   },
 
@@ -142,6 +153,7 @@ export const serviceService = {
     if (data.imageUrl !== undefined) {
       await serviceRepository.applyImageToPartnerServices(partnerId, updated?.name ?? service.name, data.imageUrl ?? null);
     }
+    await liveSyncService.bump(["services", "inventory"], { entityId: id, action: "SERVICE_UPDATED" });
     return updated;
   },
 
@@ -150,6 +162,8 @@ export const serviceService = {
     const service = await serviceRepository.findServiceById(id);
     if (!service) throw new NotFoundError("Dịch vụ không tồn tại");
     if (service.partnerId !== partnerId) throw new ForbiddenError("Không có quyền xóa dịch vụ này");
-    return serviceRepository.deleteOrRetireService(id);
+    const removed = await serviceRepository.deleteOrRetireService(id);
+    await liveSyncService.bump(["services", "inventory"], { entityId: id, action: "SERVICE_DELETED" });
+    return removed;
   }
 };

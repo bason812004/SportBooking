@@ -1,8 +1,9 @@
-import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, focusManager, onlineManager } from "@tanstack/react-query";
 import NetInfo from "@react-native-community/netinfo";
 import { PropsWithChildren, useEffect, useMemo } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { ActivityIndicator, AppState, Platform, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { useMobileLiveSync } from "../hooks/useMobileLiveSync";
 import { useAuthStore } from "../store/auth";
 import { colors } from "../theme/tokens";
 
@@ -12,6 +13,20 @@ onlineManager.setEventListener((setOnline) => {
     setOnline(Boolean(state.isConnected));
   });
 });
+
+focusManager.setEventListener((handleFocus) => {
+  const subscription = AppState.addEventListener("change", (status) => {
+    if (Platform.OS !== "web") {
+      handleFocus(status === "active");
+    }
+  });
+  return () => subscription.remove();
+});
+
+function MobileRealtimeBridge() {
+  useMobileLiveSync();
+  return null;
+}
 
 export function AppProviders({ children }: PropsWithChildren) {
   const bootstrapped = useAuthStore((state) => state.bootstrapped);
@@ -24,6 +39,10 @@ export function AppProviders({ children }: PropsWithChildren) {
           queries: {
             retry: (failureCount, error: any) => {
               if (failureCount >= 1) return false;
+              const status = error?.status;
+              if (status === 400 || status === 401 || status === 403 || status === 404 || status === 409) {
+                return false;
+              }
               const msg = String(error?.message ?? "");
               if (
                 msg.includes("Timeout") ||
@@ -38,7 +57,7 @@ export function AppProviders({ children }: PropsWithChildren) {
             },
             staleTime: 60 * 1000, // Keep data fresh for 1 minute before re-fetching
             gcTime: 10 * 60 * 1000, // Keep in memory for 10 minutes
-            refetchOnWindowFocus: false, // Prevent lag when returning to app
+            refetchOnWindowFocus: true,
             refetchOnReconnect: true
           },
           mutations: { retry: false }
@@ -63,7 +82,10 @@ export function AppProviders({ children }: PropsWithChildren) {
 
   return (
     <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      <QueryClientProvider client={queryClient}>
+        <MobileRealtimeBridge />
+        {children}
+      </QueryClientProvider>
     </SafeAreaProvider>
   );
 }

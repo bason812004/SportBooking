@@ -6,6 +6,10 @@ export const LIVE_SYNC_DOMAINS = [
   "tournaments",
   "reviews",
   "bookings",
+  "slot-holds",
+  "services",
+  "inventory",
+  "team-posts",
   "notifications",
   "reports",
   "partners",
@@ -25,6 +29,7 @@ export type LiveSyncVersionRow = {
 
 export type LiveSyncUserState = {
   locked: boolean;
+  revoked?: boolean;
   unreadCount: number;
   latestNotification: {
     id: string;

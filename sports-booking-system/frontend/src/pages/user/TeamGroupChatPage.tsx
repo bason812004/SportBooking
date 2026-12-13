@@ -7,7 +7,9 @@ import { EmptyState, ErrorState, LoadingState } from "../../components/common/St
 import { contentApi, type BlogWriteInput } from "../../features/content/api/contentApi";
 import { useTeamPost, useTeamPostMessages } from "../../features/content/hooks/useContent";
 import { useAuth } from "../../features/auth/hooks/useAuth";
-import { getSocket } from "../../lib/socket";
+import { getSocket, isSocketConnected } from "../../lib/socket";
+import { subscribeDomainUpdated } from "../../lib/liveSync";
+import { isSupabaseRealtimeConnected, subscribeSupabaseTopic } from "../../lib/supabaseRealtime";
 import { uploadApi, type UploadProgress } from "../../features/uploads/api/uploadApi";
 import type { TeamPostMessage } from "../../types/api";
 
@@ -81,12 +83,15 @@ export function TeamGroupChatPage() {
   }, [id, token]);
 
   useEffect(() => {
-    if (!id || !token) return;
+    if (!id || !token || !isMember) return;
 
     const socket = getSocket(token);
     const refreshPost = () => {
-      queryClient.invalidateQueries({ queryKey: ["team-post", id] });
-      queryClient.invalidateQueries({ queryKey: ["joined-team-posts"] });
+      void queryClient.invalidateQueries({ queryKey: ["team-post", id] });
+      void queryClient.invalidateQueries({ queryKey: ["joined-team-posts"] });
+    };
+    const refreshMessages = () => {
+      void queryClient.invalidateQueries({ queryKey: ["team-post-messages", id] });
     };
     const refreshMembers = () => contentApi.teamPostMembers(id).then(setMembers).catch(() => undefined);
 
@@ -137,7 +142,23 @@ export function TeamGroupChatPage() {
 
     const handleMemberJoined = () => {
       refreshPost();
-      refreshMembers();
+      void refreshMembers();
+    };
+
+    const handleMemberRemoved = (data?: { userId?: string; disbanded?: boolean }) => {
+      if (data?.disbanded) {
+        toast.info("Nhóm tìm đồng đội đã giải tán hoặc bị gỡ.");
+        void queryClient.invalidateQueries({ queryKey: ["joined-team-posts"] });
+        navigate("/teammates", { replace: true });
+        return;
+      }
+      if (data?.userId && data.userId === user?.id) {
+        toast.error("Bạn đã bị mời khỏi nhóm này.");
+        setMembers((prev) => prev.filter((m) => m.userId !== user.id));
+        void queryClient.invalidateQueries({ queryKey: ["joined-team-posts"] });
+        return;
+      }
+      void refreshMembers();
     };
 
     socket.on("team-post:message:new", handleNewMessage);
@@ -145,20 +166,50 @@ export function TeamGroupChatPage() {
     socket.on("team-post:reaction:removed", handleRemoveReaction);
     socket.on("team-post:member-joined", handleMemberJoined);
     socket.on("team-post:member-left", refreshMembers);
-    socket.on("team-post:member-removed", refreshMembers);
+    socket.on("team-post:member-removed", handleMemberRemoved);
     socket.on("team-post:admin-transferred", refreshMembers);
 
+    // Supabase Realtime Broadcast & live-sync domain hook for Vercel Serverless instant chat delivery.
+    const unsubSupabase = subscribeSupabaseTopic(`sportbooking:team-post:${id}`, (_evt, payload) => {
+      const kind = String(payload?.kind ?? "");
+      if (kind === "disbanded") {
+        handleMemberRemoved({ disbanded: true });
+        return;
+      }
+      refreshMessages();
+      if (kind.startsWith("member") || kind.includes("admin")) {
+        refreshPost();
+        void refreshMembers();
+      }
+    });
+    const unsubDomain = subscribeDomainUpdated("team-posts", (meta) => {
+      if (!meta?.lastEntityId || meta.lastEntityId === id) {
+        refreshMessages();
+        void refreshMembers();
+      }
+    });
+
+    // Disconnected fallback poll (only runs when neither Socket.IO nor Supabase Realtime is connected).
+    const fallbackTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible" && !isSocketConnected() && !isSupabaseRealtimeConnected()) {
+        refreshMessages();
+      }
+    }, 3_000);
+
     return () => {
+      window.clearInterval(fallbackTimer);
+      unsubSupabase();
+      unsubDomain();
       socket.emit("team-post:unsubscribe", id);
       socket.off("team-post:message:new", handleNewMessage);
       socket.off("team-post:reaction:new", handleNewReaction);
       socket.off("team-post:reaction:removed", handleRemoveReaction);
       socket.off("team-post:member-joined", handleMemberJoined);
       socket.off("team-post:member-left", refreshMembers);
-      socket.off("team-post:member-removed", refreshMembers);
+      socket.off("team-post:member-removed", handleMemberRemoved);
       socket.off("team-post:admin-transferred", refreshMembers);
     };
-  }, [id, queryClient, token]);
+  }, [id, isMember, navigate, queryClient, token, user?.id]);
 
   async function joinGroup() {
     if (!id) return;

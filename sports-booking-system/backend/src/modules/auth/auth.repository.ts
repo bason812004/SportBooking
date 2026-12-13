@@ -469,6 +469,45 @@ export const authRepository = {
     ]);
   },
 
+  /**
+   * Atomically consumes a live refresh token in a single UPDATE...RETURNING so two concurrent
+   * refresh calls with the same token cannot both succeed (prevents token-rotation race).
+   */
+  async consumeRefreshToken(tokenHash: string) {
+    await ensureAuthSchema();
+    const rows = await prisma.$queryRaw<Array<{ userId: string; user: UserRow }>>`
+      with consumed as (
+        update refresh_tokens
+        set revoked_at = now()
+        where token_hash = ${tokenHash}
+          and revoked_at is null
+          and expires_at > now()
+        returning user_id
+      )
+      select
+        c.user_id as "userId",
+        json_build_object(
+          'id', u.id,
+          'fullName', u.full_name,
+          'email', u.email,
+          'phone', u.phone,
+          'passwordHash', u.password_hash,
+          'role', u.role::text,
+          'provider', coalesce(u.provider::text, 'LOCAL'),
+          'providerId', u.provider_id,
+          'emailVerified', coalesce(u.email_verified, false),
+          'avatarUrl', u.avatar_url,
+          'status', u.status::text,
+          'createdAt', u.created_at,
+          'updatedAt', u.updated_at
+        ) as "user"
+      from consumed c
+      join users u on u.id = c.user_id
+      limit 1
+    `;
+    return rows[0] ?? null;
+  },
+
   async revokeRefreshToken(tokenHash: string) {
     await ensureAuthSchema();
     return prisma.$executeRaw`

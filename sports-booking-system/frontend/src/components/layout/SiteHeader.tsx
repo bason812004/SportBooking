@@ -294,7 +294,7 @@ function UserMenu({ role, onLogout }: { role?: string; onLogout: () => void }) {
   const menuRef = useRef<HTMLDivElement>(null);
   const profilePath = role === "USER" ? "/user/profile" : `/${role?.toLowerCase()}/dashboard`;
   const items = [
-    { label: role === "USER" ? t("user.profile") : t("Bảng điều khiển"), to: profilePath, icon: User },
+    { label: role === "USER" ? t("user.profile") : t("user.dashboard", "Bảng điều khiển"), to: profilePath, icon: User },
     ...(role === "USER"
       ? [
           { label: t("user.bookingHistory"), to: "/user/bookings", icon: CalendarCheck },

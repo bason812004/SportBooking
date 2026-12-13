@@ -1,6 +1,8 @@
 import { env } from "../../config/env.js";
 import { ForbiddenError, NotFoundError } from "../../shared/errors/AppError.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { announceCourtAvailability } from "../realtime/courtAvailability.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
 import { realtimeService } from "../realtime/realtime.service.js";
 import { expireQrPayment } from "./payment.expiry.js";
@@ -12,13 +14,19 @@ function notifyPaymentResult(result: Awaited<ReturnType<typeof paymentRepository
   const payment = result.payment;
   const paymentEvent = payment.status === "PAID" ? realtimeEvents.paymentPaid : realtimeEvents.paymentFailed;
   realtimeService.toUser(payment.userId, paymentEvent, payment);
-  realtimeService.toCourt(payment.booking.courtId, realtimeEvents.courtAvailabilityUpdated, { courtId: payment.booking.courtId });
+  announceCourtAvailability(payment.booking.courtId);
   if ("bookings" in result && result.bookings) {
     for (const booking of result.bookings) {
       realtimeService.toBooking(booking.id, paymentEvent, payment);
+      if (payment.status === "PAID") {
+        realtimeService.toBooking(booking.id, realtimeEvents.bookingConfirmed, { bookingId: booking.id, paymentId: payment.id });
+      }
     }
   } else {
     realtimeService.toBooking(payment.bookingId, paymentEvent, payment);
+    if (payment.status === "PAID") {
+      realtimeService.toBooking(payment.bookingId, realtimeEvents.bookingConfirmed, { bookingId: payment.bookingId, paymentId: payment.id });
+    }
   }
   if ("settlements" in result && result.settlements) {
     for (const settlement of result.settlements) {
@@ -122,7 +130,13 @@ export const paymentService = {
     const payment = await paymentRepository.findForUser(paymentId, userId);
     if (!payment) throw new NotFoundError("Khong tim thay thanh toan");
     if ((payment.status === "PENDING" || payment.status === "UNPAID") && payment.expiresAt.getTime() <= Date.now()) {
-      await expireQrPayment(payment.id, payment.booking.courtId);
+      await expireQrPayment(payment.id, payment.booking.courtId, {
+        id: payment.id,
+        externalOrderId: payment.externalOrderId,
+        paymentReference: payment.paymentReference,
+        amount: payment.amount,
+        booking: { courtId: payment.booking.courtId }
+      });
       const expiredPayment = await paymentRepository.findForUser(paymentId, userId);
       if (!expiredPayment) throw new NotFoundError("Khong tim thay thanh toan");
       return serializePaymentDetail(expiredPayment);
@@ -154,6 +168,14 @@ export const paymentService = {
     if (!result) throw new NotFoundError("Khong tim thay giao dich thanh toan");
     notifyPaymentResult(result);
     await notifyRefundsOwed(result);
+    if (!result.idempotent) {
+      await liveSyncService.bump(
+        result.payment.status === "PAID"
+          ? ["bookings", "courts", "finance", "notifications"]
+          : ["bookings", "courts", "finance", "vouchers", "inventory", "notifications"],
+        { entityId: result.payment.id, action: `PAYMENT_${result.payment.status}` }
+      );
+    }
     return { ok: true, idempotent: result.idempotent };
   },
 
@@ -200,6 +222,14 @@ export const paymentService = {
     if (!result) throw new NotFoundError("Khong tim thay giao dich thanh toan");
     notifyPaymentResult(result);
     await notifyRefundsOwed(result);
+    if (!result.idempotent) {
+      await liveSyncService.bump(
+        result.payment.status === "PAID"
+          ? ["bookings", "courts", "finance", "notifications"]
+          : ["bookings", "courts", "finance", "vouchers", "inventory", "notifications"],
+        { entityId: result.payment.id, action: `PAYMENT_${result.payment.status}` }
+      );
+    }
     return { ok: true, idempotent: result.idempotent };
   }
 };

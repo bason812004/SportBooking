@@ -27,13 +27,13 @@ function toDto<T extends { amount: unknown }>(withdrawal: T) {
   return { ...withdrawal, amount: asNumber(withdrawal.amount) };
 }
 
-function emitWithdrawalUpdated(withdrawal: { partnerId: string } & Record<string, unknown>, created = false) {
+async function emitWithdrawalUpdated(withdrawal: { partnerId: string } & Record<string, unknown>, created = false) {
   const event = created ? realtimeEvents.withdrawalCreated : realtimeEvents.withdrawalUpdated;
   realtimeService.toPartner(withdrawal.partnerId, event, withdrawal);
   realtimeService.toAdmin(event, withdrawal);
   realtimeService.toPartner(withdrawal.partnerId, realtimeEvents.walletUpdated, { partnerId: withdrawal.partnerId });
   realtimeService.toAdmin(realtimeEvents.walletUpdated, { partnerId: withdrawal.partnerId });
-  void liveSyncService.bump(["finance", "notifications"], { action: created ? "WITHDRAWAL_CREATED" : "WITHDRAWAL_UPDATED" });
+  await liveSyncService.bump(["finance", "notifications"], { action: created ? "WITHDRAWAL_CREATED" : "WITHDRAWAL_UPDATED" });
 }
 
 function money(amount: unknown) {
@@ -54,10 +54,9 @@ async function notifyPartner(
   }
 }
 
-// Calls the payout provider for a withdrawal already sitting at APPROVED, then moves
-// it to PROCESSING. Best-effort: if the provider call throws, the request just stays
-// APPROVED so an admin can still fall back to manual markPaid()/reject(). Shared by
-// both the admin "Duyệt" action and the auto-approve path in create().
+// Calls the payout provider for a withdrawal atomically moved to PROCESSING by approve()/auto-approve,
+// then persists provider metadata. Best-effort: if the provider call throws before dispatch, the request
+// reverts to APPROVED so an admin can still fall back to manual markPaid()/reject().
 // Manual payouts (no provider, the default): nothing to call, the withdrawal waits at
 // APPROVED until an admin has transferred the money and confirms it with markPaid().
 async function triggerPayout(
@@ -78,7 +77,7 @@ async function triggerPayout(
     });
     const count = await withdrawalRepository.transition(
       id,
-      ["APPROVED"],
+      ["PROCESSING", "APPROVED"],
       {
         status: "PROCESSING",
         providerName: result.provider,
@@ -87,10 +86,13 @@ async function triggerPayout(
       prisma
     );
     if (count === 0) {
-      console.warn(`[Payout] transition APPROVED->PROCESSING matched 0 rows for withdrawalId=${id} — status may have changed concurrently.`);
+      console.warn(`[Payout] saving provider details matched 0 rows for withdrawalId=${id} — status may have changed concurrently.`);
     }
   } catch (error) {
-    console.error("[Payout] createPayout failed, leaving withdrawal APPROVED for manual handling:", error);
+    console.error("[Payout] createPayout failed, reverting withdrawal to APPROVED for manual handling:", error);
+    await withdrawalRepository.transition(id, ["PROCESSING"], { status: "APPROVED" }, prisma).catch((revertErr) => {
+      console.error(`[Payout] failed to revert withdrawalId=${id} to APPROVED:`, revertErr);
+    });
   }
 }
 
@@ -134,8 +136,9 @@ export const withdrawalService = {
     // Off by default (limit 0): every withdrawal waits for an admin. When enabled, nobody is recorded
     // as having processed it; the partner whose request triggered it is the audit actor.
     if (env.WITHDRAWAL_AUTO_APPROVE_LIMIT > 0 && amount <= env.WITHDRAWAL_AUTO_APPROVE_LIMIT) {
+      const nextStatus = activePayoutProvider() ? "PROCESSING" : "APPROVED";
       await prisma.$transaction(async (tx) => {
-        await withdrawalRepository.transition(withdrawal.id, ["PENDING"], { status: "APPROVED", processedAt: new Date() }, tx);
+        await withdrawalRepository.transition(withdrawal.id, ["PENDING"], { status: nextStatus, processedAt: new Date() }, tx);
         await recordAdminAction(userId, "WITHDRAWAL_AUTO_APPROVED", "WITHDRAWAL", withdrawal.id, {
           partnerId: profile.id,
           amount
@@ -145,7 +148,7 @@ export const withdrawalService = {
       result = (await withdrawalRepository.byId(withdrawal.id))!;
     }
 
-    emitWithdrawalUpdated(result, true);
+    await emitWithdrawalUpdated(result, true);
     return toDto(result);
   },
 
@@ -172,7 +175,7 @@ export const withdrawalService = {
     });
 
     const updated = await withdrawalRepository.byId(id);
-    emitWithdrawalUpdated(updated!);
+    await emitWithdrawalUpdated(updated!);
     return toDto(updated!);
   },
 
@@ -223,11 +226,12 @@ export const withdrawalService = {
     const withdrawal = await withdrawalRepository.byId(id);
     if (!withdrawal) throw new NotFoundError("Không tìm thấy yêu cầu rút tiền");
 
+    const nextStatus = activePayoutProvider() ? "PROCESSING" : "APPROVED";
     await prisma.$transaction(async (tx) => {
       const count = await withdrawalRepository.transition(
         id,
         ["PENDING"],
-        { status: "APPROVED", processedBy: actorId, processedAt: new Date() },
+        { status: nextStatus, processedBy: actorId, processedAt: new Date() },
         tx
       );
       if (count === 0) throw new ValidationError("Chỉ có thể duyệt yêu cầu đang chờ xử lý");
@@ -240,7 +244,6 @@ export const withdrawalService = {
     await triggerPayout(id, withdrawal, forceResult);
 
     const updated = await withdrawalRepository.byId(id);
-    emitWithdrawalUpdated(updated!);
     await notifyPartner(updated, {
       title: "Yêu cầu rút tiền đã được duyệt",
       content: activePayoutProvider()
@@ -248,6 +251,7 @@ export const withdrawalService = {
         : `Yêu cầu rút ${money(withdrawal.amount)} đã được duyệt. Bạn sẽ nhận thông báo khi admin chuyển khoản xong.`,
       type: "WITHDRAWAL_APPROVED"
     });
+    await emitWithdrawalUpdated(updated!);
     return toDto(updated!);
   },
 
@@ -273,12 +277,12 @@ export const withdrawalService = {
     });
 
     const updated = await withdrawalRepository.byId(id);
-    emitWithdrawalUpdated(updated!);
     await notifyPartner(updated, {
       title: "Yêu cầu rút tiền bị từ chối",
       content: `Yêu cầu rút ${money(withdrawal.amount)} bị từ chối${note ? `: ${note}` : ""}. Số tiền đã được hoàn lại vào số dư khả dụng.`,
       type: "WITHDRAWAL_REJECTED"
     });
+    await emitWithdrawalUpdated(updated!);
     return toDto(updated!);
   },
 
@@ -303,13 +307,13 @@ export const withdrawalService = {
     });
 
     const updated = await withdrawalRepository.byId(id);
-    emitWithdrawalUpdated(updated!);
     const account = [withdrawal.bankName, withdrawal.bankAccountNumber].filter(Boolean).join(" ");
     await notifyPartner(updated, {
       title: "Rút tiền thành công",
       content: `Admin đã chuyển khoản ${money(withdrawal.amount)}${account ? ` vào tài khoản ${account}` : ""}.`,
       type: "WITHDRAWAL_PAID"
     });
+    await emitWithdrawalUpdated(updated!);
     return toDto(updated!);
   },
 
@@ -365,7 +369,6 @@ export const withdrawalService = {
     }
 
     const updated = await withdrawalRepository.byId(verified.withdrawalId);
-    emitWithdrawalUpdated(updated!);
 
     const partnerUserId = updated!.partner.user.id;
     await notificationService.create({
@@ -378,6 +381,7 @@ export const withdrawalService = {
       type: nextStatus === "PAID" ? "WITHDRAWAL_PAID" : "WITHDRAWAL_FAILED",
       metadata: { withdrawalId: verified.withdrawalId }
     });
+    await emitWithdrawalUpdated(updated!);
 
     return toDto(updated!);
   }

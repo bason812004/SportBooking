@@ -61,4 +61,18 @@ describe("teamPost validation", () => {
     });
     assert.equal(result.success, true);
   });
+
+  it("rejects spoofed SYSTEM messageType and non-http(s) attachment URLs", () => {
+    const sysResult = teamPostMessageSchema.safeParse({
+      params: { id: "tp0001" },
+      body: { content: "Admin message", messageType: "SYSTEM" }
+    });
+    assert.equal(sysResult.success, false);
+
+    const xssResult = teamPostMessageSchema.safeParse({
+      params: { id: "tp0001" },
+      body: { messageType: "IMAGE", attachmentUrl: "javascript:alert(1)" }
+    });
+    assert.equal(xssResult.success, false);
+  });
 });

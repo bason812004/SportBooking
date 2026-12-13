@@ -1,7 +1,10 @@
 import { NativeModules, Platform } from "react-native";
 import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
 import Constants from "expo-constants";
+import { getMobilePublicGetVersionTag } from "./liveSync";
 import type { ApiResponse, User } from "./types";
+
+export type MobileApiError = Error & { status?: number; code?: string };
 
 type SessionRefreshed = (session: { accessToken: string; refreshToken: string; user?: User }) => void;
 type Unauthorized = () => void;
@@ -16,24 +19,24 @@ function extractHostIp(candidate?: string | null): string | null {
 }
 
 function resolveApiBaseUrl(): string {
-  const envUrl = process.env.EXPO_PUBLIC_API_URL;
+  const envUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
 
-  // 1. Web browser fallback FIRST (to prevent cross-origin/IP mismatches on web)
+  // 1. Explicit HTTPS remote/production URL ALWAYS takes priority (including Android emulator & web).
+  if (envUrl && envUrl.startsWith("https://")) {
+    return envUrl.replace(/\/+$/, "");
+  }
+
+  // 2. Web browser local fallback
   if (Platform.OS === "web" && typeof window !== "undefined" && (window as any).location?.hostname) {
     const host = (window as any).location.hostname;
     return `http://${host}:8080/api`;
   }
 
-  // 2. Android emulator fallback. Prefer localhost via `adb reverse tcp:8080 tcp:8080`
+  // 3. Android emulator fallback. Prefer localhost via `adb reverse tcp:8080 tcp:8080`
   // (stable ADB tunnel) over the 10.0.2.2 NAT alias, which drops requests under
   // concurrent load. Run `adb reverse tcp:8080 tcp:8080` once per emulator boot.
   if (Platform.OS === "android" && !Constants.isDevice) {
     return "http://localhost:8080/api";
-  }
-
-  // 3. If explicit tunnel or remote HTTPS URL provided (e.g. localtunnel / ngrok)
-  if (envUrl && envUrl.startsWith("https://")) {
-    return envUrl;
   }
 
   // 4. In dev mode on physical device, dynamically detect the host IP running Metro packager
@@ -110,6 +113,13 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   if (accessToken) {
     config.headers.Authorization = `Bearer ${accessToken}`;
   }
+  const method = (config.method ?? "get").toLowerCase();
+  if (method === "get") {
+    const versionTag = getMobilePublicGetVersionTag(config.url);
+    if (versionTag !== undefined) {
+      config.params = { ...(config.params ?? {}), _v: versionTag };
+    }
+  }
   // Bypass localtunnel interstitial reminder page if localtunnel is used
   config.headers["Bypass-Tunnel-Reminder"] = "true";
   if (__DEV__) {
@@ -126,9 +136,10 @@ api.interceptors.response.use(
     }
 
     const original = error.config as (InternalAxiosRequestConfig & { __isRetryRequest?: boolean }) | undefined;
-    // A rejected refresh call must not wait on refreshPromise: that promise is the refresh call itself.
-    const isRefreshCall = Boolean(original?.url?.includes("/auth/refresh-token"));
-    if (error.response?.status === 401 && original && !original.__isRetryRequest && !isRefreshCall && refreshToken) {
+    const publicAuthPaths = ["/auth/login", "/auth/google", "/auth/register", "/auth/forgot-password", "/auth/reset-password", "/auth/refresh-token"];
+    const isPublicAuthCall = Boolean(original?.url && publicAuthPaths.some((p) => original.url!.includes(p)));
+    const status = error.response?.status;
+    if (status === 401 && original && !original.__isRetryRequest && !isPublicAuthCall && refreshToken) {
       refreshPromise ??= api
         .post<ApiResponse<{ accessToken?: string; token?: string; refreshToken: string; user?: User }>>("/auth/refresh-token", { refreshToken })
         .then((response) => {
@@ -153,14 +164,18 @@ api.interceptors.response.use(
       }
     }
 
-    if (error.response?.status === 401) {
+    if (status === 401 && !isPublicAuthCall) {
       onUnauthorized?.();
     }
 
     const targetUrl = `${error.config?.baseURL ?? ""}${error.config?.url ?? ""}`;
     const isTimeout = error.code === "ECONNABORTED" || error.message?.toLowerCase().includes("timeout");
     const message = error.response?.data?.message ?? (isTimeout ? `Kết nối quá thời gian chờ (Timeout) tới: ${targetUrl}` : `Không thể kết nối máy chủ (${targetUrl})`);
-    return Promise.reject(new Error(message));
+    const rejected = new Error(message) as MobileApiError;
+    rejected.status = status;
+    rejected.code = (error.response?.data as { error?: { code?: string }; code?: string } | undefined)?.error?.code ??
+      (error.response?.data as { code?: string } | undefined)?.code;
+    return Promise.reject(rejected);
   }
 );
 

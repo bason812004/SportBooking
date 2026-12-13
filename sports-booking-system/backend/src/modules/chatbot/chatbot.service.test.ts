@@ -165,6 +165,25 @@ describe("chatbot.service confirmBooking", () => {
     await assert.rejects(() => chatbotService.confirmBooking("u1", "pb1"));
     assert.equal(markCalled, false);
   });
+
+  it("rejects concurrent double-confirm when atomic claim fails", async (t) => {
+    let checkoutCalled = false;
+    const chatbotService = await loadService(t, {
+      chatbotRepository: {
+        findPendingBookingForUser: async () => pendingFixture(),
+        claimPendingBookingForConfirm: async () => false
+      },
+      bookingService: {
+        checkout: async () => {
+          checkoutCalled = true;
+          return { bookingId: "bk1" };
+        }
+      }
+    });
+
+    await assert.rejects(() => chatbotService.confirmBooking("u1", "pb1"), ValidationError);
+    assert.equal(checkoutCalled, false);
+  });
 });
 
 describe("chatbot.service sendMessage tool-call guard", () => {

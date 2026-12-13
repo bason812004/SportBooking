@@ -1,5 +1,5 @@
 import { validate } from "../../middlewares/validate.middleware.js";
-import { addServiceSchema, bookingParamsSchema, returnRentalSchema, updateServiceSchema } from "./cashier.validation.js";
+import { addServiceSchema, bookingParamsSchema, bookingServiceIdParamsSchema, returnRentalSchema, updateServiceSchema } from "./cashier.validation.js";
 import { Router } from "express";
 import { UserRole } from "@prisma/client";
 import { asyncHandler } from "../../shared/utils/asyncHandler.js";
@@ -16,9 +16,9 @@ cashierRoutes.get("/bookings/:bookingId", requireRole(UserRole.PARTNER, UserRole
 
 cashierRoutes.post("/bookings/:bookingId/services", requireRole(UserRole.PARTNER, UserRole.RECIPIENT, UserRole.USER, UserRole.ADMIN), validate(addServiceSchema), asyncHandler(cashierController.addServiceToBooking));
 cashierRoutes.patch("/bookings/:bookingId/services/:serviceId", requireRole(UserRole.PARTNER, UserRole.RECIPIENT, UserRole.ADMIN), validate(updateServiceSchema), asyncHandler(cashierController.updateBookingServiceQuantity));
-cashierRoutes.delete("/bookings/:bookingId/services/:serviceId", requireRole(UserRole.PARTNER, UserRole.RECIPIENT, UserRole.ADMIN), asyncHandler(cashierController.removeBookingService));
+cashierRoutes.delete("/bookings/:bookingId/services/:serviceId", requireRole(UserRole.PARTNER, UserRole.RECIPIENT, UserRole.ADMIN), validate(bookingServiceIdParamsSchema), asyncHandler(cashierController.removeBookingService));
 
-cashierRoutes.post("/bookings/:bookingId/check-in", requireRole(UserRole.PARTNER, UserRole.RECIPIENT, UserRole.ADMIN), asyncHandler(cashierController.checkInBooking));
+cashierRoutes.post("/bookings/:bookingId/check-in", requireRole(UserRole.PARTNER, UserRole.RECIPIENT, UserRole.ADMIN), validate(bookingParamsSchema), asyncHandler(cashierController.checkInBooking));
 cashierRoutes.post("/rentals/return", requireRole(UserRole.PARTNER, UserRole.RECIPIENT, UserRole.ADMIN), validate(returnRentalSchema), asyncHandler(cashierController.returnRentalItem));
 // Ends a checked-in session that owes nothing (with money owed, the payment finishes it).
 cashierRoutes.post("/bookings/:bookingId/finish", requireRole(UserRole.PARTNER, UserRole.RECIPIENT, UserRole.ADMIN), validate(bookingParamsSchema), asyncHandler(cashierController.finishSession));

@@ -91,14 +91,6 @@ export function useUserLocation(options: UseUserLocationOptions = {}) {
         longitude: Number(newLoc.longitude.toFixed(4))
       };
 
-      if (process.env.NODE_ENV !== "production") {
-        console.log("[LOCATION]", {
-          previous: prev ? { lat: prev.latitude, lng: prev.longitude } : null,
-          current: { lat: rounded.latitude, lng: rounded.longitude },
-          accuracy: `${Math.round(rounded.accuracy)}m`
-        });
-      }
-
       prevLocationRef.current = rounded;
       setLocation(rounded);
       saveFallbackCache(rounded);

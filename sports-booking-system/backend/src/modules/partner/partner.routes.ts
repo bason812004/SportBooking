@@ -2,10 +2,12 @@ import { Router } from "express";
 import multer from "multer";
 import { UserRole } from "@prisma/client";
 import { authMiddleware } from "../../middlewares/auth.middleware.js";
+import { requireApprovedPartner } from "../../middlewares/partnerApproval.middleware.js";
 import { requireRole } from "../../middlewares/role.middleware.js";
 import { validate } from "../../middlewares/validate.middleware.js";
 import {
   courtRegistrationSchema,
+  courtUpdateSchema,
   courtWriteSchema,
   courtDepositSchema,
   courtStatusSchema,
@@ -23,6 +25,7 @@ import {
   calendarQuerySchema,
   imageSchema,
   imageOrderSchema,
+  priceUpdateSchema,
   priceWriteSchema,
   profileUpdateSchema,
   recipientWriteSchema,
@@ -63,44 +66,44 @@ partnerRoutes.post("/courts/:id/surfaces", validate(courtSurfaceCreateSchema), p
 partnerRoutes.delete("/courts/:id/surfaces/:surfaceId", validate(courtSurfaceParamsSchema), partnerController.deleteCourtSurface);
 partnerRoutes.put("/courts/:id/surfaces/:surfaceId/status", validate(courtSurfaceStatusSchema), partnerController.updateCourtSurfaceStatus);
 partnerRoutes.put("/courts/:id/surfaces/:surfaceId", validate(courtSurfaceUpdateSchema), partnerController.updateCourtSurface);
-partnerRoutes.put("/courts/:id", validate(courtWriteSchema.partial()), partnerController.updateCourt);
-partnerRoutes.delete("/courts/:id", partnerController.deactivateCourt);
-partnerRoutes.put("/courts/:id/status", validate(courtStatusSchema), partnerController.updateCourtStatus);
+partnerRoutes.put("/courts/:id", validate(courtUpdateSchema), partnerController.updateCourt);
+partnerRoutes.delete("/courts/:id", requireApprovedPartner, partnerController.deactivateCourt);
+partnerRoutes.put("/courts/:id/status", requireApprovedPartner, validate(courtStatusSchema), partnerController.updateCourtStatus);
 partnerRoutes.get("/courts/:id/affected-bookings", validate(affectedBookingsQuerySchema), partnerController.affectedBookings);
 partnerRoutes.get("/courts/:id/availability-grid", validate(courtAvailabilityGridQuerySchema), partnerController.courtAvailabilityGrid);
 partnerRoutes.get("/courts/:id/blocks", partnerController.courtBlocks);
-partnerRoutes.post("/courts/:id/blocks", validate(courtBlockWriteSchema), partnerController.createCourtBlock);
-partnerRoutes.post("/courts/:id/blocks/bulk", validate(courtBlockBulkWriteSchema), partnerController.createCourtBlockBulk);
-partnerRoutes.delete("/courts/:id/blocks/:blockId", validate(courtBlockParamsSchema), partnerController.cancelCourtBlock);
+partnerRoutes.post("/courts/:id/blocks", requireApprovedPartner, validate(courtBlockWriteSchema), partnerController.createCourtBlock);
+partnerRoutes.post("/courts/:id/blocks/bulk", requireApprovedPartner, validate(courtBlockBulkWriteSchema), partnerController.createCourtBlockBulk);
+partnerRoutes.delete("/courts/:id/blocks/:blockId", requireApprovedPartner, validate(courtBlockParamsSchema), partnerController.cancelCourtBlock);
 partnerRoutes.post("/courts/:id/images", upload.single("image"), validate(imageSchema), partnerController.addImage);
 partnerRoutes.get("/courts/:id/image-requests", validate(imageCourtParams), courtImageController.partnerList);
 partnerRoutes.post("/image-requests/:id/cancel", validate(imageRequestParams), courtImageController.cancel);
 partnerRoutes.delete("/images/:imageId", partnerController.deleteImage);
 partnerRoutes.put("/courts/:id/images/order", validate(imageOrderSchema), partnerController.reorderImages);
 partnerRoutes.post("/courts/:id/prices", validate(priceWriteSchema), partnerController.addPrice);
-partnerRoutes.put("/prices/:priceId", validate(priceWriteSchema.partial()), partnerController.updatePrice);
+partnerRoutes.put("/prices/:priceId", validate(priceUpdateSchema), partnerController.updatePrice);
 partnerRoutes.delete("/prices/:priceId", partnerController.deletePrice);
-partnerRoutes.get("/bookings", validate(bookingQuerySchema), partnerController.bookings);
-partnerRoutes.get("/bookings/overdue", partnerController.overdueBookings);
-partnerRoutes.put("/bookings/:id/confirm", partnerController.confirm);
-partnerRoutes.put("/bookings/:id/reject", validate(bookingRejectSchema), partnerController.reject);
-partnerRoutes.put("/bookings/:id/complete", partnerController.complete);
-partnerRoutes.put("/bookings/:id/no-show", partnerController.noShow);
-partnerRoutes.get("/statistics/revenue", partnerController.revenue);
-partnerRoutes.get("/calendar", validate(calendarQuerySchema), partnerController.calendar);
-partnerRoutes.get("/reviews", validate(reviewQuerySchema), partnerController.reviews);
-partnerRoutes.put("/reviews/:id/reply", validate(reviewReplySchema), partnerController.replyReview);
-partnerRoutes.delete("/reviews/:id/reply", validate(reviewParamsSchema), partnerController.deleteReviewReply);
-partnerRoutes.get("/blogs", partnerController.blogs);
-partnerRoutes.post("/blogs", validate(blogWriteSchema), partnerController.createBlog);
-partnerRoutes.get("/blogs/:id", partnerController.blogDetail);
-partnerRoutes.put("/blogs/:id", validate(blogWriteSchema), partnerController.updateBlog);
-partnerRoutes.patch("/blogs/:id/comments", validate(blogCommentsToggleSchema), partnerController.updateBlogComments);
-partnerRoutes.put("/blogs/:id/submit", partnerController.submitBlog);
-partnerRoutes.delete("/blogs/:id", partnerController.deleteBlog);
+partnerRoutes.get("/bookings", requireApprovedPartner, validate(bookingQuerySchema), partnerController.bookings);
+partnerRoutes.get("/bookings/overdue", requireApprovedPartner, partnerController.overdueBookings);
+partnerRoutes.put("/bookings/:id/confirm", requireApprovedPartner, partnerController.confirm);
+partnerRoutes.put("/bookings/:id/reject", requireApprovedPartner, validate(bookingRejectSchema), partnerController.reject);
+partnerRoutes.put("/bookings/:id/complete", requireApprovedPartner, partnerController.complete);
+partnerRoutes.put("/bookings/:id/no-show", requireApprovedPartner, partnerController.noShow);
+partnerRoutes.get("/statistics/revenue", requireApprovedPartner, partnerController.revenue);
+partnerRoutes.get("/calendar", requireApprovedPartner, validate(calendarQuerySchema), partnerController.calendar);
+partnerRoutes.get("/reviews", requireApprovedPartner, validate(reviewQuerySchema), partnerController.reviews);
+partnerRoutes.put("/reviews/:id/reply", requireApprovedPartner, validate(reviewReplySchema), partnerController.replyReview);
+partnerRoutes.delete("/reviews/:id/reply", requireApprovedPartner, validate(reviewParamsSchema), partnerController.deleteReviewReply);
+partnerRoutes.get("/blogs", requireApprovedPartner, partnerController.blogs);
+partnerRoutes.post("/blogs", requireApprovedPartner, validate(blogWriteSchema), partnerController.createBlog);
+partnerRoutes.get("/blogs/:id", requireApprovedPartner, partnerController.blogDetail);
+partnerRoutes.put("/blogs/:id", requireApprovedPartner, validate(blogWriteSchema), partnerController.updateBlog);
+partnerRoutes.patch("/blogs/:id/comments", requireApprovedPartner, validate(blogCommentsToggleSchema), partnerController.updateBlogComments);
+partnerRoutes.put("/blogs/:id/submit", requireApprovedPartner, partnerController.submitBlog);
+partnerRoutes.delete("/blogs/:id", requireApprovedPartner, partnerController.deleteBlog);
 
-partnerRoutes.get("/recipients", partnerController.listRecipients);
-partnerRoutes.post("/recipients", validate(recipientWriteSchema), partnerController.createRecipient);
-partnerRoutes.put("/recipients/:id", validate(recipientUpdateSchema), partnerController.updateRecipient);
-partnerRoutes.put("/recipients/:id/status", validate(recipientStatusSchema), partnerController.setRecipientStatus);
-partnerRoutes.delete("/recipients/:id", validate(recipientParamsSchema), partnerController.deleteRecipient);
+partnerRoutes.get("/recipients", requireApprovedPartner, partnerController.listRecipients);
+partnerRoutes.post("/recipients", requireApprovedPartner, validate(recipientWriteSchema), partnerController.createRecipient);
+partnerRoutes.put("/recipients/:id", requireApprovedPartner, validate(recipientUpdateSchema), partnerController.updateRecipient);
+partnerRoutes.put("/recipients/:id/status", requireApprovedPartner, validate(recipientStatusSchema), partnerController.setRecipientStatus);
+partnerRoutes.delete("/recipients/:id", requireApprovedPartner, validate(recipientParamsSchema), partnerController.deleteRecipient);

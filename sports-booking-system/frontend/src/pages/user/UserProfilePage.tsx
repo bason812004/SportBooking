@@ -29,9 +29,9 @@ export function UserProfilePage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (!profile.data || !auth.token) return;
-    auth.setSession(profile.data, auth.token, auth.refreshToken ?? undefined);
-  }, [auth, profile.data]);
+    if (!profile.data) return;
+    auth.updateUser(profile.data);
+  }, [auth.updateUser, profile.data]);
 
   useEffect(() => {
     if (!user) return;
@@ -56,7 +56,7 @@ export function UserProfilePage() {
       const result = await uploadApi.uploadAvatar(file);
       profileForm.setValue("avatarUrl", result.url);
       if (user) {
-        auth.setSession({ ...user, avatarUrl: result.url }, auth.token!, auth.refreshToken ?? undefined);
+        auth.updateUser({ ...user, avatarUrl: result.url });
       }
       await queryClient.invalidateQueries({ queryKey: ["user-profile"] });
       toast.success("Đã cập nhật ảnh đại diện.");
@@ -71,7 +71,7 @@ export function UserProfilePage() {
   const saveProfile = useMutation({
     mutationFn: (values: ProfileValues) => userApi.updateMe({ ...values, avatarUrl: values.avatarUrl || undefined }),
     onSuccess: async (updated) => {
-      auth.setSession(updated, auth.token!, auth.refreshToken ?? undefined);
+      auth.updateUser(updated);
       await queryClient.invalidateQueries({ queryKey: ["user-profile"] });
       toast.success("Đã cập nhật hồ sơ cá nhân.");
     },

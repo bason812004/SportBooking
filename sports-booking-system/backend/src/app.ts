@@ -1,7 +1,7 @@
 import compression from "compression";
 import cors from "cors";
 import express from "express";
-import rateLimit, { ipKeyGenerator } from "express-rate-limit";
+import rateLimit from "express-rate-limit";
 import helmet from "helmet";
 import swaggerUi from "swagger-ui-express";
 import { env } from "./config/env.js";
@@ -46,6 +46,14 @@ import { checkoutRoutes } from "./modules/checkout/checkout.routes.js";
 import { chatbotRoutes } from "./modules/chatbot/chatbot.routes.js";
 import { scheduledJobRoutes } from "./modules/scheduled-jobs/scheduledJobs.routes.js";
 import { liveSyncRoutes } from "./modules/live-sync/liveSync.routes.js";
+import { registerWeeklyScheduleCacheInvalidator } from "./modules/realtime/realtime.service.js";
+import { invalidateWeeklyScheduleCache } from "./modules/weekly-schedule/weeklySchedule.service.js";
+
+// Register the weekly-schedule invalidator on app boot so both long-running Node (server.ts)
+// and Vercel Serverless (api/index.js) always evict stale schedule cache on booking/hold mutations.
+registerWeeklyScheduleCacheInvalidator((courtId, weekStart) => {
+  invalidateWeeklyScheduleCache(courtId, weekStart);
+});
 
 export const app = express();
 app.set("trust proxy", 1);
@@ -56,12 +64,16 @@ const configuredFrontendOrigins = env.FRONTEND_URL.split(",")
 
 const allowedOrigins = new Set([
   ...configuredFrontendOrigins,
-  "http://localhost:5173",
-  "http://127.0.0.1:5173",
-  "http://localhost:8081",
-  "http://127.0.0.1:8081",
-  "http://localhost:19006",
-  "http://127.0.0.1:19006"
+  ...(env.NODE_ENV !== "production"
+    ? [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:8081",
+        "http://127.0.0.1:8081",
+        "http://localhost:19006",
+        "http://127.0.0.1:19006"
+      ]
+    : [])
 ]);
 
 app.use(helmet());
@@ -73,8 +85,8 @@ app.use(
       if (
         !normalized ||
         allowedOrigins.has(normalized) ||
-        process.env.NODE_ENV !== "production" ||
-        /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/.test(normalized)
+        (env.NODE_ENV !== "production" &&
+          /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/.test(normalized))
       ) {
         return callback(null, true);
       }
@@ -88,12 +100,34 @@ app.use(express.urlencoded({ extended: true }));
 app.use(performanceLogger);
 
 app.get("/", (_req, res) =>
-  res.json({ success: true, data: { service: "sports-booking-api", status: "ok", health: "/health", docs: "/api/docs" } })
+  res.json({
+    success: true,
+    data: {
+      service: "sports-booking-api",
+      status: "ok",
+      health: "/health",
+      ...(env.NODE_ENV !== "production" ? { docs: "/api/docs" } : {})
+    }
+  })
 );
 app.get("/health", (_req, res) => res.json({ success: true, data: { status: "ok" } }));
-app.use("/api/docs", swaggerUi.serve, (req: express.Request, res: express.Response, next: express.NextFunction) =>
-  swaggerUi.setup(getSwaggerSpec())(req, res, next)
-);
+if (env.NODE_ENV !== "production") {
+  app.use("/api/docs", swaggerUi.serve, (req: express.Request, res: express.Response, next: express.NextFunction) =>
+    swaggerUi.setup(getSwaggerSpec())(req, res, next)
+  );
+}
+
+const globalApiRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req) =>
+    req.path === "/realtime/sync" ||
+    req.path.startsWith("/payments/webhook") ||
+    req.path.startsWith("/internal/jobs")
+});
+app.use("/api", globalApiRateLimit);
 
 const authRateLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 50, standardHeaders: true, legacyHeaders: false });
 app.use("/api/auth", authRateLimit);
@@ -101,7 +135,13 @@ app.use("/api/auth", authRoutes);
 app.use("/api/courts/:courtId/dynamic-price", publicDynamicPricingRoutes);
 app.use("/api/courts/:courtId/demand-prediction", publicDemandPredictionRoutes);
 app.use("/api/courts/:courtId/weekly-schedule", weeklyScheduleRoutes);
-app.use("/api/courts/:courtId/slot-holds", slotHoldRoutes);
+const slotHoldRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false
+});
+app.use("/api/courts/:courtId/slot-holds", slotHoldRateLimit, slotHoldRoutes);
 app.use("/api/sport-types", sportTypeRoutes);
 app.use("/api/courts", courtRoutes);
 app.use("/api/payments", paymentRoutes);
@@ -131,14 +171,6 @@ app.use("/api/partner/inventory", inventoryRoutes);
 app.use("/api/inventory", inventoryRoutes);
 app.use("/api/cashier", cashierRoutes);
 app.use("/api/checkouts", checkoutRoutes);
-const chatbotRateLimit = rateLimit({
-  windowMs: 60 * 1000,
-  limit: 15,
-  standardHeaders: true,
-  legacyHeaders: false,
-  keyGenerator: (req) => req.user?.id ?? ipKeyGenerator(req.ip ?? "unknown")
-});
-app.use("/api/chatbot", chatbotRateLimit);
 app.use("/api/chatbot", chatbotRoutes);
 app.use("/api/partner", partnerRoutes);
 app.use("/api/recipient/report", recipientReportRoutes);

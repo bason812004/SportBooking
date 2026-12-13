@@ -1,6 +1,8 @@
 import { ForbiddenError, NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
 import { realtimeService } from "../realtime/realtime.service.js";
+import { broadcastSupabaseTeamPost } from "../realtime/supabaseBroadcast.js";
 import { recordAdminAction } from "../admin/admin.audit.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { teamPostRepository, type TeamPostInput } from "./teamPost.repository.js";
@@ -49,12 +51,14 @@ export const teamPostService = {
   async create(userId: string, body: BodyInput) {
     const [post] = await teamPostRepository.create(normalizeInput(userId, body));
     if (!post) throw new NotFoundError("Khong the tao bai dang tim dong doi");
+    await liveSyncService.bump(["team-posts"], { entityId: post.id, action: "TEAM_POST_CREATED" });
     return post;
   },
 
   async update(id: string, userId: string, body: BodyInput) {
     const [post] = await teamPostRepository.update(id, normalizeInput(userId, body));
     if (!post) throw new ForbiddenError("Ban chi co the sua bai dang cua minh");
+    await liveSyncService.bump(["team-posts"], { entityId: id, action: "TEAM_POST_UPDATED" });
     return post;
   },
 
@@ -85,7 +89,10 @@ export const teamPostService = {
       const count = await teamPostRepository.delete(id, user.id);
       if (!count) throw new ForbiddenError("Ban chi co the xoa bai dang cua minh");
     }
-    realtimeService.toTeamPost(id, realtimeEvents.teamPostMemberRemoved, { postId: id });
+    realtimeService.toTeamPost(id, realtimeEvents.teamPostMemberRemoved, { postId: id, disbanded: true });
+    realtimeService.closeTeamPostRoom?.(id);
+    void broadcastSupabaseTeamPost(id, "disbanded");
+    await liveSyncService.bump(user.role === "ADMIN" ? ["team-posts", "notifications"] : ["team-posts"], { entityId: id, action: "TEAM_POST_DELETED" });
     return { deleted: true };
   },
 
@@ -93,6 +100,8 @@ export const teamPostService = {
     const [post] = await teamPostRepository.join(id, userId);
     if (!post) throw new NotFoundError("Bai dang da day hoac khong con mo");
     realtimeService.toTeamPost(id, realtimeEvents.teamPostMemberJoined, post);
+    void broadcastSupabaseTeamPost(id, "member-joined");
+    await liveSyncService.bump(["team-posts"], { entityId: id, action: "TEAM_POST_JOINED" });
     return post;
   },
 
@@ -140,6 +149,8 @@ export const teamPostService = {
     });
     if (!message) throw new NotFoundError("Khong the gui tin nhan");
     realtimeService.toTeamPost(id, realtimeEvents.teamPostMessageNew, { ...message, reactions: [] });
+    void broadcastSupabaseTeamPost(id, "message");
+    await liveSyncService.bump(["team-posts"], { entityId: id, action: "TEAM_POST_MESSAGE" });
     return message;
   },
 
@@ -158,64 +169,95 @@ export const teamPostService = {
       reaction: row.reaction,
       createdAt: row.createdAt
     });
+    void broadcastSupabaseTeamPost(postId, "reaction");
+    await liveSyncService.bump(["team-posts"], { entityId: postId, action: "TEAM_POST_REACTION" });
     return row;
   },
 
   async removeReaction(postId: string, userId: string, messageId: string) {
     const isMember = await teamPostRepository.isMember(postId, userId);
     if (!isMember) throw new ForbiddenError("Ban can tham gia nhom de xoa reaction");
+    const belongs = await teamPostRepository.messageBelongsToPost(messageId, postId);
+    if (!belongs) throw new NotFoundError("Khong tim thay tin nhan");
     await teamPostRepository.removeReaction(messageId, userId);
     realtimeService.toTeamPost(postId, realtimeEvents.teamPostReactionRemoved, {
       postId,
       messageId,
       userId
     });
+    void broadcastSupabaseTeamPost(postId, "reaction-removed");
+    await liveSyncService.bump(["team-posts"], { entityId: postId, action: "TEAM_POST_REACTION_REMOVED" });
     return { removed: true };
   },
 
   async leaveGroup(postId: string, userId: string) {
     const [post] = await teamPostRepository.findById(postId);
     if (!post) throw new NotFoundError("Khong tim thay bai dang");
-    const isOwner = ensurePostCreator(post, userId) === "OWNER";
+    const activeMembership = await teamPostRepository.getMember(postId, userId);
+    const isOwner = activeMembership?.role === "OWNER" || (!activeMembership && ensurePostCreator(post, userId) === "OWNER");
     if (isOwner) {
       const activeMembers = await teamPostRepository.listMembers(postId);
       const otherMembers = activeMembers.filter((m) => m.userId !== userId);
       if (otherMembers.length === 0) {
         await teamPostRepository.delete(postId, userId);
-        realtimeService.toTeamPost(postId, realtimeEvents.teamPostMemberRemoved, { postId, userId });
+        realtimeService.toTeamPost(postId, realtimeEvents.teamPostMemberRemoved, { postId, userId, disbanded: true });
+        realtimeService.closeTeamPostRoom?.(postId);
+        void broadcastSupabaseTeamPost(postId, "disbanded");
+        await liveSyncService.bump(["team-posts"], { entityId: postId, action: "TEAM_POST_DISBANDED" });
         return { left: true, deleted: true };
       }
       const nextAdmin = otherMembers[0];
-      await teamPostRepository.updateMemberRole(postId, nextAdmin.userId, "OWNER");
+      if (typeof teamPostRepository.transferOwnership === "function") {
+        await teamPostRepository.transferOwnership(postId, nextAdmin.userId);
+      } else {
+        await teamPostRepository.updateMemberRole(postId, nextAdmin.userId, "OWNER");
+      }
     }
     await teamPostRepository.leaveGroup(postId, userId);
+    realtimeService.leaveTeamPost?.(userId, postId);
     realtimeService.toTeamPost(postId, realtimeEvents.teamPostMemberLeft, { postId, userId });
+    void broadcastSupabaseTeamPost(postId, "member-left");
+    await liveSyncService.bump(["team-posts"], { entityId: postId, action: "TEAM_POST_MEMBER_LEFT" });
     return { left: true };
   },
 
   async removeMember(postId: string, requesterId: string, targetUserId: string) {
     const [post] = await teamPostRepository.findById(postId);
     if (!post) throw new NotFoundError("Khong tim thay bai dang");
-    const requesterRole = ensurePostCreator(post, requesterId) === "OWNER"
-      ? "OWNER"
-      : (await teamPostRepository.getMember(postId, requesterId))?.role;
+    const requester = await teamPostRepository.getMember(postId, requesterId);
+    const requesterRole = requester?.role ?? (ensurePostCreator(post, requesterId) === "OWNER" ? "OWNER" : undefined);
     if (requesterRole !== "OWNER" && requesterRole !== "ADMIN") {
       throw new ForbiddenError("Chi admin nhom moi co the xoa thanh vien");
+    }
+    if (requesterId === targetUserId) {
+      throw new ValidationError("Hay dung chuc nang roi nhom thay vi tu xoa");
+    }
+    const target = await teamPostRepository.getMember(postId, targetUserId);
+    if (!target) {
+      throw new NotFoundError("Thanh vien khong ton tai trong nhom");
+    }
+    if (target.role === "OWNER" || ensurePostCreator(post, targetUserId) === "OWNER") {
+      throw new ForbiddenError("Khong the xoa chu nhom");
+    }
+    if (requesterRole === "ADMIN" && target.role === "ADMIN") {
+      throw new ForbiddenError("Chi chu nhom moi co the xoa quan tri vien khac");
     }
     await teamPostRepository.removeMember(postId, targetUserId);
     realtimeService.toTeamPost(postId, realtimeEvents.teamPostMemberRemoved, {
       postId,
       userId: targetUserId
     });
+    realtimeService.leaveTeamPost?.(targetUserId, postId);
+    void broadcastSupabaseTeamPost(postId, "member-removed");
+    await liveSyncService.bump(["team-posts"], { entityId: postId, action: "TEAM_POST_MEMBER_REMOVED" });
     return { removed: true };
   },
 
   async transferAdmin(postId: string, requesterId: string, newAdminUserId: string) {
     const [post] = await teamPostRepository.findById(postId);
     if (!post) throw new NotFoundError("Khong tim thay bai dang");
-    const requesterRole = ensurePostCreator(post, requesterId) === "OWNER"
-      ? "OWNER"
-      : (await teamPostRepository.getMember(postId, requesterId))?.role;
+    const requester = await teamPostRepository.getMember(postId, requesterId);
+    const requesterRole = requester?.role ?? (ensurePostCreator(post, requesterId) === "OWNER" ? "OWNER" : undefined);
     if (requesterRole !== "OWNER" && requesterRole !== "ADMIN") {
       throw new ForbiddenError("Chi admin moi co the chuyen quyen");
     }
@@ -227,6 +269,8 @@ export const teamPostService = {
       postId,
       newAdminUserId
     });
+    void broadcastSupabaseTeamPost(postId, "admin-transferred");
+    await liveSyncService.bump(["team-posts"], { entityId: postId, action: "TEAM_POST_ADMIN_TRANSFERRED" });
     return { transferred: true };
   }
 };

@@ -51,7 +51,7 @@ export default async function handler(req, res) {
       JSON.stringify({
         success: false,
         error: "BACKEND_BOOT_ERROR",
-        message
+        message: process.env.NODE_ENV === "production" ? "Máy chủ tạm thời không khả dụng" : message
       })
     );
   }

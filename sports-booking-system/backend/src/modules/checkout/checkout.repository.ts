@@ -26,6 +26,35 @@ const NOT_PAYABLE_AT_COUNTER: Record<string, string> = {
 };
 
 export const checkoutRepository = {
+  /** Strictly read-only bill summary — never creates/updates checkout rows or mutates booking status. */
+  async readCheckoutSummary(bookingId: string) {
+    await ensureServiceTables();
+    const booking = await prisma.booking.findUnique({
+      where: { id: bookingId },
+      include: {
+        bookingServices: { where: { OR: [{ status: "ACTIVE" }, { status: null }] }, include: { service: true } },
+        payments: { where: { status: "PAID" } },
+        user: { select: { id: true, fullName: true, phone: true, email: true } },
+        court: { select: { id: true, name: true, address: true, partnerId: true, partner: { select: { bankName: true, bankAccountNumber: true, bankAccountHolder: true } } } }
+      }
+    });
+    if (!booking) throw new NotFoundError("Booking không tồn tại");
+
+    const checkout = await prisma.checkout.findUnique({
+      where: { bookingId },
+      include: { payments: true }
+    });
+    const paidAtCheckout = checkout
+      ? checkout.payments.filter((p) => p.status === "PAID").reduce((sum, p) => sum + Number(p.amount), 0)
+      : 0;
+    const breakdown = checkoutBreakdown(booking, booking.bookingServices, paidAtCheckout);
+    return {
+      checkout,
+      booking,
+      breakdown
+    };
+  },
+
   async getOrCreateCheckout(bookingId: string, client?: Prisma.TransactionClient) {
     if (!client) await ensureServiceTables();
     const run = async (tx: Prisma.TransactionClient) => {
@@ -172,6 +201,15 @@ export const checkoutRepository = {
       if (isCompleted) {
         await settlementService.settleForBooking(checkout.bookingId, tx);
         await settlementService.chargePartnerCollected(checkout.bookingId, tx);
+        // Cancel any lingering unpaid QR payment for this standalone booking so a later expiry sweep cannot overwrite COMPLETED.
+        await tx.payment.updateMany({
+          where: {
+            bookingId: checkout.bookingId,
+            bookingOrderId: null,
+            status: { in: ["PENDING", "UNPAID"] }
+          },
+          data: { status: "CANCELLED" }
+        });
         await tx.booking.update({
           where: { id: checkout.bookingId },
           data: {

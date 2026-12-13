@@ -1,7 +1,9 @@
 import { prisma } from "../../config/db.js";
 import { env } from "../../config/env.js";
 import { bookingRepository } from "../bookings/booking.repository.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { announceCourtAvailability } from "../realtime/courtAvailability.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
 import { realtimeService } from "../realtime/realtime.service.js";
 import { commissionableCourtAmount, settlementService } from "../settlements/settlement.service.js";
@@ -43,7 +45,17 @@ export const bookingOverdueService = {
         if (!booking || !(OPEN_BOOKING_STATUSES as readonly string[]).includes(booking.bookingStatus)) return null;
         const onlinePaid = await bookingRepository.onlineCollectedAmount(tx, booking);
         const courtDue = commissionableCourtAmount(booking);
-        const status = autoFinishStatus({ bookingStatus: booking.bookingStatus, checkedInAt: booking.checkedInAt, onlinePaid, courtDue });
+        const counterFullyPaid =
+          booking.paymentStatus === "PAID" &&
+          Number(booking.depositAmount ?? 0) >= courtDue &&
+          courtDue > 0;
+        const status = autoFinishStatus({
+          bookingStatus: booking.bookingStatus,
+          checkedInAt: booking.checkedInAt,
+          onlinePaid,
+          courtDue,
+          counterFullyPaid
+        });
         if (!(await bookingOverdueRepository.markAutoFinished(id, booking.bookingStatus, status, tx))) return null;
         const finished = { ...booking, bookingStatus: status };
         const settlement = await settlementService.finishBooking(finished, status, tx);
@@ -108,6 +120,12 @@ export const bookingOverdueService = {
         console.error("[BookingOverdue] Customer notification failed:", error);
       }
     }
+    if (finished.length > 0) {
+      for (const courtId of byCourt(finished).keys()) {
+        announceCourtAvailability(courtId);
+      }
+      await liveSyncService.bump(["bookings", "courts", "finance", "inventory", "notifications"], { action: "BOOKING_AUTO_FINISHED" });
+    }
     return finished.length;
   },
 
@@ -122,6 +140,9 @@ export const bookingOverdueService = {
         type: "BOOKING_OVERDUE",
         metadata: { courtId, bookingIds: rows.map((row) => row.id) }
       });
+    }
+    if (reminded.length > 0) {
+      await liveSyncService.bump(["bookings", "notifications"], { action: "BOOKING_OVERDUE_REMINDED" });
     }
     return reminded.length;
   },

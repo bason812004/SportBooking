@@ -32,12 +32,41 @@ export function SessionPayment({ booking, onPaid, onRefreshTotals, onError }: {
   const [reference, setReference] = useState("");
   const [processing, setProcessing] = useState(false);
   const [amountNotice, setAmountNotice] = useState<string | null>(null);
+  const [bankTransfer, setBankTransfer] = useState<{
+    bankName: string;
+    accountNumber: string;
+    accountHolder: string | null;
+    paymentReference: string;
+    qrCodeUrl: string | null;
+  } | null>(null);
+  const [bankLoading, setBankLoading] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
   // Shown when the session ends, below the bill: bring it into view.
   useEffect(() => {
     rootRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, []);
+
+  // Load real partner/platform bank transfer info from the backend checkout API when transfer/QR is chosen.
+  useEffect(() => {
+    if (method !== "BANK_TRANSFER" && method !== "QR_TRANSFER") return;
+    let active = true;
+    setBankLoading(true);
+    void checkoutApi
+      .getCheckoutByBooking(booking.id)
+      .then((data) => {
+        if (active) setBankTransfer(data.bankTransfer ?? null);
+      })
+      .catch(() => {
+        if (active) setBankTransfer(null);
+      })
+      .finally(() => {
+        if (active) setBankLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [booking.id, due, method]);
 
   async function pay() {
     setProcessing(true);
@@ -127,12 +156,20 @@ export function SessionPayment({ booking, onPaid, onRefreshTotals, onError }: {
 
       {method === "BANK_TRANSFER" && (
         <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-[11px]">
-          <div className="space-y-0.5 rounded-lg border border-slate-200 bg-white p-2.5">
-            <p>Ngân hàng: <strong>MB Bank (Ngân hàng Quân Đội)</strong></p>
-            <p>Số tài khoản: <strong className="font-mono text-sm text-blue-700">0396445585</strong></p>
-            <p>Chủ tài khoản: <strong>SPORTS BOOKING SYSTEM</strong></p>
-            <p>Nội dung CK: <strong className="font-mono text-[#02712a]">BK {booking.bookingCode}</strong></p>
-          </div>
+          {bankLoading ? (
+            <p className="py-2 text-center text-slate-500">Đang tải thông tin tài khoản nhận chuyển khoản...</p>
+          ) : bankTransfer ? (
+            <div className="space-y-0.5 rounded-lg border border-slate-200 bg-white p-2.5">
+              <p>Ngân hàng: <strong>{bankTransfer.bankName}</strong></p>
+              <p>Số tài khoản: <strong className="font-mono text-sm text-blue-700">{bankTransfer.accountNumber}</strong></p>
+              <p>Chủ tài khoản: <strong>{bankTransfer.accountHolder ?? "—"}</strong></p>
+              <p>Nội dung CK: <strong className="font-mono text-[#02712a]">{bankTransfer.paymentReference || `BK ${booking.bookingCode}`}</strong></p>
+            </div>
+          ) : (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-amber-800">
+              Cơ sở chưa cấu hình tài khoản ngân hàng nhận chuyển khoản. Vui lòng cập nhật trong Hồ sơ đối tác hoặc thu tiền mặt.
+            </div>
+          )}
           <label className="block font-bold text-slate-700">
             Mã giao dịch / ghi chú (nếu có)
             <Input placeholder="VD: MB12345678..." value={reference} onChange={(event) => setReference(event.target.value)} className="mt-1" />
@@ -142,14 +179,27 @@ export function SessionPayment({ booking, onPaid, onRefreshTotals, onError }: {
 
       {method === "QR_TRANSFER" && (
         <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-center">
-          <img
-            src={`https://img.vietqr.io/image/970422-0396445585-compact2.png?amount=${due}&addInfo=${encodeURIComponent(booking.bookingCode)}&accountName=SPORTS%20BOOKING%20SYSTEM`}
-            alt="Mã VietQR"
-            className="mx-auto h-40 w-40 rounded-xl border border-slate-300 bg-white object-contain p-1"
-          />
-          <p className="text-[11px] text-slate-500">
-            Số tiền <strong>{formatMoney(due)}</strong> · Nội dung <strong>{booking.bookingCode}</strong>
-          </p>
+          {bankLoading ? (
+            <div className="mx-auto h-40 w-40 animate-pulse rounded-xl bg-slate-200" />
+          ) : bankTransfer?.qrCodeUrl ? (
+            <>
+              <img
+                src={bankTransfer.qrCodeUrl}
+                alt="Mã VietQR"
+                className="mx-auto h-40 w-40 rounded-xl border border-slate-300 bg-white object-contain p-1"
+              />
+              <p className="text-[11px] text-slate-600">
+                {bankTransfer.bankName} · <strong className="font-mono">{bankTransfer.accountNumber}</strong>
+              </p>
+              <p className="text-[11px] text-slate-500">
+                Số tiền <strong>{formatMoney(due)}</strong> · Nội dung <strong>{bankTransfer.paymentReference || booking.bookingCode}</strong>
+              </p>
+            </>
+          ) : (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-800">
+              Chưa có mã VietQR cho cơ sở này. Hãy cấu hình tài khoản ngân hàng trong Hồ sơ đối tác.
+            </div>
+          )}
         </div>
       )}
 

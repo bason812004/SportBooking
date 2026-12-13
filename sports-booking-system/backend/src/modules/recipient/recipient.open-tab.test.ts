@@ -130,7 +130,13 @@ function setup(overrides: Setup = {}) {
       findMany: async () => overrides.blocks ?? [],
       create: async ({ data }: any) => { blocksCreated.push(data); return data; }
     },
-    bookingSlot: { create: async ({ data }: any) => { slots.push(data); return data; }, updateMany: async () => ({ count: 1 }) },
+    bookingSlot: {
+      findFirst: async () => null,
+      findMany: async () => [],
+      create: async ({ data }: any) => { slots.push(data); return data; },
+      updateMany: async () => ({ count: 1 }),
+      deleteMany: async () => ({ count: 0 })
+    },
     bookingOrder: { create: async ({ data }: any) => data },
     bookingSeries: { create: async ({ data }: any) => data },
     // Read-only on purpose: open tabs must not write a payment, and staff must never update one directly.

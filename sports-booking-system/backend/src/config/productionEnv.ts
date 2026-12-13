@@ -1,7 +1,7 @@
 type RawEnv = Record<string, string | undefined>;
 
-/** Variables hosting platforms set on their servers (Render, Railway, Fly.io, Heroku, Cloud Run). */
-const HOSTING_MARKERS = ["RENDER", "RAILWAY_ENVIRONMENT", "FLY_APP_NAME", "DYNO", "K_SERVICE"];
+/** Variables hosting platforms set on their servers (Render, Railway, Fly.io, Heroku, Cloud Run, Vercel). */
+const HOSTING_MARKERS = ["RENDER", "RAILWAY_ENVIRONMENT", "FLY_APP_NAME", "DYNO", "K_SERVICE", "VERCEL"];
 
 const isSet = (raw: RawEnv, key: string) => Boolean(raw[key]?.trim());
 const isLocalUrl = (value?: string) => !value?.trim() || /\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)([:/]|$)/i.test(value);

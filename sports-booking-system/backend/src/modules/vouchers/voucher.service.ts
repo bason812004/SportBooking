@@ -17,27 +17,28 @@ import {
   type VoucherLike
 } from "./voucher.eligibility.js";
 
-let activeVouchersCache: VoucherRow[] | null = null;
-let activeVouchersCacheTime = 0;
-let activeVouchersCacheVersion: string | undefined = undefined;
+const activeVouchersCache = new Map<string, { data: VoucherRow[]; ts: number }>();
+const ACTIVE_VOUCHERS_TTL_MS = 30_000;
 
 export const voucherService = {
   async list(versionTag?: string) {
+    const key = versionTag ?? "__default__";
     const now = Date.now();
-    const versionMatches = !versionTag || activeVouchersCacheVersion === versionTag;
-    if (activeVouchersCache && versionMatches && now - activeVouchersCacheTime < 30000) {
-      return activeVouchersCache;
+    const cached = activeVouchersCache.get(key);
+    if (cached && now - cached.ts < ACTIVE_VOUCHERS_TTL_MS) {
+      return cached.data;
     }
     const data = await voucherRepository.listActive();
-    activeVouchersCache = data;
-    activeVouchersCacheTime = now;
-    activeVouchersCacheVersion = versionTag;
+    if (activeVouchersCache.size >= 8) {
+      const oldestKey = activeVouchersCache.keys().next().value;
+      if (oldestKey !== undefined) activeVouchersCache.delete(oldestKey);
+    }
+    activeVouchersCache.set(key, { data, ts: now });
     return data;
   },
 
   invalidateListCache() {
-    activeVouchersCache = null;
-    activeVouchersCacheVersion = undefined;
+    activeVouchersCache.clear();
   },
 
   async detail(id: string) {
@@ -70,6 +71,7 @@ export const voucherService = {
       entityId: voucherId
     }).catch(() => undefined);
     realtimeService.toPublic(realtimeEvents.voucherClaimed, { id: voucherId, usedCount: voucher.usedCount });
+    await liveSyncService.bump(["vouchers"], { entityId: voucherId, action: "VOUCHER_CLAIMED" });
     return claimed;
   },
 
@@ -119,6 +121,10 @@ export const voucherService = {
           }).catch(() => undefined)
         )
       );
+      if (claimed.length > 0) {
+        realtimeService.toUser(userId, realtimeEvents.voucherClaimed, { count: claimed.length });
+        await liveSyncService.bump(["vouchers"], { action: "VOUCHERS_CLAIMED_ALL_PLATFORM" });
+      }
     }
 
     return {
@@ -183,6 +189,10 @@ export const voucherService = {
           }).catch(() => undefined)
         )
       );
+      if (claimed.length > 0) {
+        realtimeService.toUser(userId, realtimeEvents.voucherClaimed, { count: claimed.length });
+        await liveSyncService.bump(["vouchers"], { action: "VOUCHERS_CLAIMED_ALL" });
+      }
     }
 
     return {
@@ -560,6 +570,7 @@ export const voucherService = {
   async createForPartner(partnerId: string, input: PartnerVoucherInput) {
     const terms = await partnerVoucherTerms(partnerId, input);
     const created = await withVoucherCodeGuard(() => voucherRepository.createForPartner(partnerId, terms));
+    await liveSyncService.bump(["vouchers"], { entityId: created.id, action: "PARTNER_VOUCHER_CREATED" });
     return this.detailForPartner(partnerId, created.id);
   },
 
@@ -571,6 +582,7 @@ export const voucherService = {
       if (!(await withVoucherCodeGuard(() => voucherRepository.updateForPartner(id, partnerId, terms)))) {
         throw new ConflictError("Voucher vừa được kích hoạt, hãy tải lại trang");
       }
+      await liveSyncService.bump(["vouchers"], { entityId: id, action: "PARTNER_VOUCHER_DRAFT_UPDATED" });
     } else {
       const changes = runningVoucherChanges(current, input);
       if (Object.keys(changes).length && !(await voucherRepository.updateRunning(id, changes, partnerId))) {
@@ -617,6 +629,7 @@ export const voucherService = {
     await this.detailForPartner(partnerId, id);
     const deleted = await voucherRepository.deleteDraft(id, partnerId);
     if (!deleted) throw new ValidationError("Chỉ có thể xóa voucher nháp chưa được sử dụng");
+    await liveSyncService.bump(["vouchers"], { entityId: id, action: "PARTNER_VOUCHER_DELETED" });
     return { id };
   },
 

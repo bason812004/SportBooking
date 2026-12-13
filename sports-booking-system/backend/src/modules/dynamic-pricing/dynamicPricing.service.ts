@@ -5,6 +5,8 @@ import { timeToDate, timeToMinutes } from "../../shared/utils/time.js";
 import { logger } from "../../shared/utils/logger.js";
 import { trackEvent } from "../analytics/analytics.service.js";
 import { holidayRepository } from "../holidays/holiday.repository.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
+import { announceCourtAvailability } from "../realtime/courtAvailability.js";
 import { invalidateWeeklyScheduleCache } from "../weekly-schedule/weeklySchedule.service.js";
 import { dynamicPricingRepository } from "./dynamicPricing.repository.js";
 import { pricingRuleProblem } from "./dynamicPricing.rules.js";
@@ -24,9 +26,16 @@ function assertRuleShape(rule: Parameters<typeof pricingRuleProblem>[0]) {
   if (problem) throw new ValidationError(problem);
 }
 
-function overlapsWindow(ruleStart: Date | null, ruleEnd: Date | null, startTime: string, endTime: string) {
+function endMinutesOf(time: string) {
+  const mins = timeToMinutes(time);
+  return mins === 0 ? 24 * 60 : mins;
+}
+
+function overlapsWindow(ruleStart: Date | null, ruleEnd: Date | null, pieceStartMins: number, pieceEndMins: number) {
   if (!ruleStart || !ruleEnd) return true;
-  return timeToMinutes(dbTime(ruleStart)!) <= timeToMinutes(startTime) && timeToMinutes(dbTime(ruleEnd)!) >= timeToMinutes(endTime);
+  const rs = timeToMinutes(dbTime(ruleStart)!);
+  const re = endMinutesOf(dbTime(ruleEnd)!);
+  return rs <= pieceStartMins && re >= pieceEndMins;
 }
 
 async function partnerProfile(userId: string) {
@@ -62,30 +71,50 @@ export const dynamicPricingService = {
    * refuses the whole booking.
    */
   resolveFromPrefetched(prefetched: PricingPrefetch, input: { date: string; startTime: string; endTime: string }) {
-    if (timeToMinutes(input.startTime) >= timeToMinutes(input.endTime)) throw new ValidationError("Giờ bắt đầu phải nhỏ hơn giờ kết thúc");
-    const { court, rules, holidays } = prefetched;
     const startMins = timeToMinutes(input.startTime);
-    const endMins = timeToMinutes(input.endTime);
+    const endMins = endMinutesOf(input.endTime);
+    if (startMins >= endMins) throw new ValidationError("Giờ bắt đầu phải nhỏ hơn giờ kết thúc");
+    const { court, rules, holidays } = prefetched;
     const bands = priceBands([
       ...court.basePrices.map((row) => ({ ...row, price: row.basePrice })),
       ...court.prices
     ]);
-    const pieces = priceOrThrow(bands, input.date, startMins, endMins, holidays);
+    const basePieces = priceOrThrow(bands, input.date, startMins, endMins, holidays);
     const dayTypes = priceDayTypes(input.date, holidays);
+    const dayRules = rules.filter((rule) => !rule.dayType || dayTypes.includes(rule.dayType));
+
+    // Cut each base-price piece at active dynamic-rule boundaries so multi-hour slots (e.g. 17:00-19:00)
+    // apply peak rules (e.g. 18:00-21:00) identically to hourly slots on weekly-schedule.
+    const ruleBoundaries = new Set<number>();
+    for (const rule of dayRules) {
+      if (rule.startTime && rule.endTime) {
+        ruleBoundaries.add(timeToMinutes(dbTime(rule.startTime)!));
+        ruleBoundaries.add(endMinutesOf(dbTime(rule.endTime)!));
+      }
+    }
+    const pieces: Array<{ start: number; end: number; price: number }> = [];
+    for (const piece of basePieces) {
+      const cuts = [
+        piece.start,
+        ...[...ruleBoundaries].filter((b) => b > piece.start && b < piece.end).sort((a, b) => a - b),
+        piece.end
+      ];
+      for (let i = 0; i < cuts.length - 1; i++) {
+        pieces.push({ start: cuts[i], end: cuts[i + 1], price: piece.price });
+      }
+    }
 
     let base = 0;
     let final = 0;
     const adjustments: ReturnType<typeof calculateDynamicPrice>["adjustments"] = [];
     for (const piece of pieces) {
       const hours = (piece.end - piece.start) / 60;
-      const pieceStart = minutesClock(piece.start);
-      const pieceEnd = minutesClock(piece.end);
       let finalPrice = piece.price;
       try {
         const result = calculateDynamicPrice({
           basePrice: piece.price,
-          rules: rules
-            .filter((rule) => (!rule.dayType || dayTypes.includes(rule.dayType)) && overlapsWindow(rule.startTime, rule.endTime, pieceStart, pieceEnd))
+          rules: dayRules
+            .filter((rule) => overlapsWindow(rule.startTime, rule.endTime, piece.start, piece.end))
             .map((rule) => ({
               ruleName: rule.name,
               type: rule.priceAdjustmentType,
@@ -120,17 +149,7 @@ export const dynamicPricingService = {
 
   async calculate(courtId: string, input: { date: string; startTime: string; endTime: string }) {
     const prefetched = await this.prefetch(courtId);
-    const result = this.resolveFromPrefetched(prefetched, input);
-
-    await trackEvent({
-      partnerId: prefetched.court.partnerId,
-      eventType: "DYNAMIC_PRICE_CALCULATED",
-      entityType: "COURT",
-      entityId: courtId,
-      metadataJson: { date: input.date, startTime: input.startTime, endTime: input.endTime, finalPrice: result.finalPrice }
-    });
-
-    return result;
+    return this.resolveFromPrefetched(prefetched, input);
   },
 
   async listRules(userId: string) {
@@ -227,6 +246,8 @@ export const dynamicPricingService = {
       status: input.status
     });
     invalidateWeeklyScheduleCache(rule.courtId);
+    announceCourtAvailability(rule.courtId);
+    await liveSyncService.bump(["courts"], { entityId: rule.courtId, action: "DYNAMIC_PRICING_CREATED" });
     return rule;
   },
 
@@ -254,7 +275,12 @@ export const dynamicPricingService = {
       endTime: timeField(input.endTime)
     });
     invalidateWeeklyScheduleCache(existing.courtId);
-    if (rule.courtId !== existing.courtId) invalidateWeeklyScheduleCache(rule.courtId);
+    announceCourtAvailability(existing.courtId);
+    if (rule.courtId !== existing.courtId) {
+      invalidateWeeklyScheduleCache(rule.courtId);
+      announceCourtAvailability(rule.courtId);
+    }
+    await liveSyncService.bump(["courts"], { entityId: rule.courtId, action: "DYNAMIC_PRICING_UPDATED" });
     return rule;
   },
 
@@ -262,6 +288,8 @@ export const dynamicPricingService = {
     const rule = await this.getRule(userId, id);
     const deleted = await dynamicPricingRepository.deleteRule(id);
     invalidateWeeklyScheduleCache(rule.courtId);
+    announceCourtAvailability(rule.courtId);
+    await liveSyncService.bump(["courts"], { entityId: rule.courtId, action: "DYNAMIC_PRICING_DELETED" });
     return deleted;
   },
 
@@ -269,6 +297,8 @@ export const dynamicPricingService = {
     const rule = await this.getRule(userId, id);
     const updated = await dynamicPricingRepository.updateRule(id, { status });
     invalidateWeeklyScheduleCache(rule.courtId);
+    announceCourtAvailability(rule.courtId);
+    await liveSyncService.bump(["courts"], { entityId: rule.courtId, action: "DYNAMIC_PRICING_STATUS" });
     return updated;
   }
 };

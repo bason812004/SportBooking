@@ -49,11 +49,11 @@ beforeEach(() => {
   env.BOOKING_REMINDER_ENABLED = false;
 });
 
-test("runAll runs every job once, expiring QR holds first", async () => {
+test("runAll runs every job once, polling the provider before expiring QR holds", async () => {
   const { scheduledJobsService } = await loadService();
   const result = await scheduledJobsService.runAll();
 
-  assert.deepEqual(calls, ["expire:all", "poll", "outbox", "overdue"]);
+  assert.deepEqual(calls, ["poll", "expire:all", "outbox", "overdue"]);
   assert.deepEqual(result.expiredPayments, { ...result.expiredPayments, ok: true, result: 2 });
   assert.deepEqual(result.patternReminders, { ok: true, skipped: "BOOKING_REMINDER_ENABLED is off" });
 });
@@ -64,7 +64,7 @@ test("one failing job does not stop the others", async () => {
   const { scheduledJobsService } = await loadService();
   const result = await scheduledJobsService.runAll();
 
-  assert.deepEqual(calls, ["expire:all", "poll", "outbox", "overdue"]);
+  assert.deepEqual(calls, ["poll", "expire:all", "outbox", "overdue"]);
   assert.equal(result.expiredPayments.ok, false);
   assert.equal(result.overdueBookings.ok, false);
   assert.equal(result.adminNotifications.ok, true);

@@ -37,7 +37,7 @@ export type QrPaymentPanelData = {
   bankTransfer?: { bankName: string; accountNumber: string; accountHolder: string | null } | null;
 };
 
-export function QrPaymentPanel({ payment }: { payment: QrPaymentPanelData }) {
+export function QrPaymentPanel({ payment, onExpired }: { payment: QrPaymentPanelData; onExpired?: () => void }) {
   const { t } = useTranslation("booking");
   const [timeLeft, setTimeLeft] = useState<number>(0);
   const [payosQrDataUrl, setPayosQrDataUrl] = useState<string>("");
@@ -49,14 +49,22 @@ export function QrPaymentPanel({ payment }: { payment: QrPaymentPanelData }) {
 
   useEffect(() => {
     const calculateSecondsLeft = () => Math.max(0, Math.floor((new Date(payment.expiresAt).getTime() - Date.now()) / 1000));
-    setTimeLeft(calculateSecondsLeft());
+    const initial = calculateSecondsLeft();
+    setTimeLeft(initial);
+    if (initial <= 0) {
+      onExpired?.();
+      return;
+    }
     const interval = setInterval(() => {
       const sec = calculateSecondsLeft();
       setTimeLeft(sec);
-      if (sec <= 0) clearInterval(interval);
+      if (sec <= 0) {
+        clearInterval(interval);
+        onExpired?.();
+      }
     }, 1000);
     return () => clearInterval(interval);
-  }, [payment.expiresAt]);
+  }, [payment.expiresAt, onExpired]);
 
   useEffect(() => {
     let active = true;

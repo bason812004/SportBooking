@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { ConflictError, NotFoundError } from "../../shared/errors/AppError.js";
 import { courtRepository } from "../courts/court.repository.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { reportRepository } from "./report.repository.js";
 import { REPORT_NOTICES, REPORT_REPLY_LIMIT, buildThread, excerpt, unansweredReplies } from "./report.thread.js";
@@ -23,7 +24,9 @@ export const reportService = {
     if (!court) throw new NotFoundError("Không tìm thấy sân");
     if (await reportRepository.pendingByUser(userId, input.courtId)) throw new ConflictError(ALREADY_REPORTED, "ALREADY_REPORTED");
     try {
-      return await reportRepository.create({ ...input, description: input.description || undefined, userId });
+      const created = await reportRepository.create({ ...input, description: input.description || undefined, userId });
+      await liveSyncService.bump(["reports"], { entityId: created.id, action: "REPORT_CREATED" });
+      return created;
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new ConflictError(ALREADY_REPORTED, "ALREADY_REPORTED");
       throw error;
@@ -76,6 +79,7 @@ export const reportService = {
     } catch (error) {
       console.error("[Reports] Admin notification failed:", error);
     }
+    await liveSyncService.bump(["reports", "notifications"], { entityId: id, action: "REPORT_USER_REPLIED" });
     return {
       id: message.id,
       kind: "MESSAGE" as const,

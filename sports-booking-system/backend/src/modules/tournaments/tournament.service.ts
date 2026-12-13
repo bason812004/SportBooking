@@ -2,6 +2,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { isTournamentRegistrationAllowed } from "../../shared/utils/businessRules.js";
 import { uniqueSlug } from "../../shared/utils/slug.js";
 import { trackEvent } from "../analytics/analytics.service.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { tournamentRepository } from "./tournament.repository.js";
 
@@ -80,6 +81,7 @@ export const tournamentService = {
     const registration = await tournamentRepository.register({ tournamentId: id, userId, ...input });
     if (!registration) throw new ConflictError("Giải đấu vừa đủ người hoặc đã hết hạn đăng ký", "TOURNAMENT_FULL");
     await trackEvent({ userId, partnerId: tournament.partnerId, eventType: "TOURNAMENT_REGISTERED", entityType: "TOURNAMENT", entityId: id });
+    await liveSyncService.bump(["tournaments"], { entityId: id, action: "TOURNAMENT_REGISTERED" });
     return registration;
   },
 
@@ -99,6 +101,7 @@ export const tournamentService = {
     const tournament = await tournamentRepository.createPartner(profile.id, uniqueSlug(input.title), input);
     await trackEvent({ partnerId: profile.id, eventType: "TOURNAMENT_CREATED", entityType: "TOURNAMENT", entityId: tournament.id });
     // Admin review notification is queued by the database transaction.
+    await liveSyncService.bump(["tournaments"], { entityId: tournament.id, action: "TOURNAMENT_CREATED" });
     return tournament;
   },
 
@@ -128,6 +131,7 @@ export const tournamentService = {
       throw new ValidationError(`Đã có ${tournament.currentParticipants} người đăng ký nên số người tối đa không được nhỏ hơn`);
     }
     const updated = await tournamentRepository.updatePartner(id, input, tournament.status === "REJECTED" ? "PENDING" : undefined);
+    await liveSyncService.bump(["tournaments"], { entityId: id, action: "TOURNAMENT_UPDATED" });
     return { ...updated, status: shownStatus(updated), entryFee: Number(updated.entryFee) };
   },
 
@@ -147,6 +151,7 @@ export const tournamentService = {
         id
       );
     }
+    await liveSyncService.bump(registrants.length ? ["tournaments", "notifications"] : ["tournaments"], { entityId: id, action: "TOURNAMENT_CANCELLED" });
     return { id, status: "CANCELLED", notified: registrants.length };
   },
 
@@ -172,6 +177,7 @@ export const tournamentService = {
         status === "APPROVED" ? "TOURNAMENT_REGISTRATION_APPROVED" : "TOURNAMENT_REGISTRATION_REJECTED",
         result.tournamentId
       );
+      await liveSyncService.bump(["tournaments", "notifications"], { entityId: result.tournamentId, action: `TOURNAMENT_REG_${status}` });
     }
     return { id, status: result.status };
   }

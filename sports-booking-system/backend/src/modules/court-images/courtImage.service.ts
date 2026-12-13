@@ -16,13 +16,19 @@ export const courtImageService = {
     const imageUrl = uploaded?.imageUrl ?? input.imageUrl;
     if (!imageUrl) throw new ValidationError("Cần chọn ảnh để gửi duyệt");
     try {
-      return await courtImageRepository.submit({ ...input, courtId, imageUrl, publicId: uploaded?.publicId });
+      const submitted = await courtImageRepository.submit({ ...input, courtId, imageUrl, publicId: uploaded?.publicId });
+      await liveSyncService.bump(["courts"], { entityId: courtId, action: "COURT_IMAGE_SUBMITTED" });
+      return submitted;
     } catch (error) {
       if (uploaded?.publicId) await cloudinaryService.deleteImage(uploaded.publicId).catch(() => undefined);
       throw error;
     }
   },
-  cancel(userId: string, id: string) { return courtImageRepository.cancel(id, userId); },
+  async cancel(userId: string, id: string) {
+    const cancelled = await courtImageRepository.cancel(id, userId);
+    await liveSyncService.bump(["courts"], { entityId: id, action: "COURT_IMAGE_CANCELLED" });
+    return cancelled;
+  },
   async review(userId: string, id: string, decision: "APPROVED" | "REJECTED", reason?: string) {
     const result = await courtImageRepository.review(id, userId, decision, reason);
     invalidateCourtsCache();

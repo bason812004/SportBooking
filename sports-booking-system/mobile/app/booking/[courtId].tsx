@@ -1,9 +1,10 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useRef, useState, useEffect } from "react";
 import { Alert, StyleSheet, Text, View, ScrollView, TouchableOpacity } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { bookingApi, type BookingSlotPayload } from "../../src/api/bookings";
 import { courtApi } from "../../src/api/courts";
+import { subscribeMobileSupabaseTopic } from "../../src/api/liveSync";
 import { queryKeys } from "../../src/api/queryKeys";
 import type { AvailabilitySlot } from "../../src/api/types";
 import { Button, Chip } from "../../src/components/Buttons";
@@ -26,14 +27,26 @@ export default function BookingScreen() {
   const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
   const { t } = useLanguageStore();
-  const params = useLocalSearchParams<{ courtId: string; date?: string; surfaceId?: string }>();
+  const params = useLocalSearchParams<{ courtId: string; date?: string; surfaceId?: string; voucherId?: string; voucherCode?: string }>();
   const courtId = Array.isArray(params.courtId) ? params.courtId[0] : params.courtId;
+  const paramVoucherId = Array.isArray(params.voucherId) ? params.voucherId[0] : params.voucherId;
+  const paramVoucherCode = Array.isArray(params.voucherCode) ? params.voucherCode[0] : params.voucherCode;
 
   const [date, setDate] = useState(params.date ?? todayKey());
   const [pickedSurfaceId, setPickedSurfaceId] = useState<string | null>(params.surfaceId ?? null);
   const [serviceQuantities, setServiceQuantities] = useState<Record<string, number>>({});
-  const [voucherCodeInput, setVoucherCodeInput] = useState("");
-  const [voucherCode, setVoucherCode] = useState<string | undefined>(undefined);
+  const [voucherCodeInput, setVoucherCodeInput] = useState(paramVoucherCode ?? "");
+  const [voucherCode, setVoucherCode] = useState<string | undefined>(paramVoucherCode || undefined);
+  const [voucherId, setVoucherId] = useState<string | undefined>(paramVoucherId || undefined);
+  const holdSessionIdRef = useRef(`mob-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+
+  useEffect(() => {
+    if (paramVoucherId) setVoucherId(paramVoucherId);
+    if (paramVoucherCode) {
+      setVoucherCodeInput(paramVoucherCode);
+      setVoucherCode(paramVoucherCode);
+    }
+  }, [paramVoucherId, paramVoucherCode]);
 
   const {
     selectedSlots,
@@ -57,6 +70,38 @@ export default function BookingScreen() {
     enabled: Boolean(courtId),
     staleTime: 2 * 60 * 1000
   });
+
+  const courtServices = useQuery({
+    queryKey: ["court-services", courtId],
+    queryFn: () => courtApi.services(courtId),
+    enabled: Boolean(courtId),
+    staleTime: 60 * 1000
+  });
+  const availableServices = (courtServices.data && courtServices.data.length > 0 ? courtServices.data : court.data?.services) ?? [];
+
+  // Subscribe to court-level instant availability / hold broadcasts on Mobile.
+  useEffect(() => {
+    if (!courtId) return;
+    return subscribeMobileSupabaseTopic(`sportbooking:court:${courtId}`, () => {
+      void queryClient.invalidateQueries({ queryKey: ["court-availability", courtId] });
+      void queryClient.invalidateQueries({ queryKey: ["booking-quote"] });
+    });
+  }, [courtId, queryClient]);
+
+  // Sync live customer slot selection holds so receptionists see mobile selections immediately.
+  useEffect(() => {
+    if (!courtId) return;
+    const courtSlots = selectedSlots.filter((s) => s.courtId === courtId);
+    void courtApi.syncSlotHolds(courtId, holdSessionIdRef.current, courtSlots).catch(() => undefined);
+  }, [courtId, selectedSlots]);
+
+  useEffect(() => {
+    const cid = courtId;
+    const sid = holdSessionIdRef.current;
+    return () => {
+      if (cid) void courtApi.syncSlotHolds(cid, sid, []).catch(() => undefined);
+    };
+  }, [courtId]);
 
   // Until the customer picks one, the first surface (sân con) is the one the backend books by default.
   const surfaces = court.data?.surfaces ?? [];
@@ -89,9 +134,10 @@ export default function BookingScreen() {
       courtId,
       days: daysPayload,
       services,
-      voucherCode
+      ...(voucherId ? { voucherId } : {}),
+      ...(voucherCode ? { voucherCode } : {})
     }),
-    [courtId, daysPayload, services, voucherCode]
+    [courtId, daysPayload, services, voucherId, voucherCode]
   );
 
   const quote = useQuery({
@@ -113,9 +159,12 @@ export default function BookingScreen() {
     onSuccess: async (result) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.bookings }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.myVouchers }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.vouchers }),
         // Every selected day changed, not just the one on screen.
         queryClient.invalidateQueries({ queryKey: ["court-availability", courtId] })
       ]);
+      void courtApi.syncSlotHolds(courtId, holdSessionIdRef.current, []).catch(() => undefined);
       clearSlots();
       if (result.paymentId) {
         router.replace(`/payment/${result.paymentId}`);
@@ -213,10 +262,10 @@ export default function BookingScreen() {
           </>
         )}
 
-        {court.data?.services?.length ? (
+        {availableServices.length ? (
           <>
             <SectionHeader title="Dịch vụ đi kèm" />
-            {court.data.services.map((service) => (
+            {availableServices.map((service) => (
               <Card key={service.id}>
                 <View style={styles.rowBetween}>
                   <View style={{ flex: 1 }}>
@@ -239,14 +288,28 @@ export default function BookingScreen() {
           <FormInput
             label="Nhập mã Voucher"
             value={voucherCodeInput}
-            onChangeText={setVoucherCodeInput}
+            onChangeText={(text) => {
+              setVoucherCodeInput(text);
+              setVoucherId(undefined);
+            }}
             autoCapitalize="characters"
           />
           <View style={styles.actions}>
-            <Button variant="secondary" onPress={() => setVoucherCode(voucherCodeInput.trim() || undefined)}>
+            <Button variant="secondary" onPress={() => { setVoucherId(undefined); setVoucherCode(voucherCodeInput.trim() || undefined); }}>
               {t.common.apply}
             </Button>
+            <Button
+              variant="ghost"
+              onPress={() => router.push({ pathname: "/vouchers/select", params: { courtId, date } })}
+            >
+              Chọn từ kho voucher
+            </Button>
           </View>
+          {quote.data?.voucherIssue?.message ? (
+            <Text style={{ color: "#b45309", fontSize: typography.small, fontWeight: "700" }}>
+              {quote.data.voucherIssue.message}
+            </Text>
+          ) : null}
         </Card>
 
         <SectionHeader title={t.booking.paymentMethod} />

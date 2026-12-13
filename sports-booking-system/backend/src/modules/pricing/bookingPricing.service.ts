@@ -1,7 +1,7 @@
 import { prisma } from "../../config/db.js";
 import { NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
 import { partnerAccountActive } from "../../shared/utils/publicCourt.js";
-import { durationHours } from "../../shared/utils/time.js";
+import { durationHours, timeToMinutes } from "../../shared/utils/time.js";
 import { dynamicPricingService } from "../dynamic-pricing/dynamicPricing.service.js";
 import { voucherService } from "../vouchers/voucher.service.js";
 
@@ -102,9 +102,13 @@ export async function calculateBookingPrice(input: CalculateBookingPriceInput): 
 
   // Prefetch dynamic pricing rules and base prices once
   const prefetchedPricing = await dynamicPricingService.prefetch(input.courtId);
+  const surfaceById = new Map(court.surfaces.map((s) => [s.id, s]));
   const surfaceMap = new Map(court.surfaces.map((s) => [s.id, s.name]));
-  const defaultSurfaceId = court.surfaces[0]?.id ?? null;
-  const defaultSurfaceName = court.surfaces[0]?.name ?? court.name;
+  const defaultSurface = court.surfaces[0] ?? null;
+  const defaultSurfaceId = defaultSurface?.id ?? null;
+  const defaultSurfaceName = defaultSurface?.name ?? court.name;
+
+  const dbClock = (value: Date) => value.toISOString().slice(11, 16);
 
   let courtSubtotal = 0;
   const pricedSlots: PricedSlotItem[] = [];
@@ -118,7 +122,23 @@ export async function calculateBookingPrice(input: CalculateBookingPriceInput): 
       throw new ValidationError("Sân con không thuộc sân này hoặc đang tạm ngưng");
     }
     const surfaceId = requestedSurfaceId || defaultSurfaceId;
+    const surfaceObj = surfaceId ? surfaceById.get(surfaceId) ?? defaultSurface : defaultSurface;
     const surfaceName = surfaceId ? surfaceMap.get(surfaceId) || defaultSurfaceName : defaultSurfaceName;
+
+    // Validate slot stays within court/surface opening & closing hours when configured.
+    const openRaw = surfaceObj?.openingTime ?? court.openingTime;
+    const closeRaw = surfaceObj?.closingTime ?? court.closingTime;
+    if (openRaw instanceof Date && closeRaw instanceof Date) {
+      const openClock = dbClock(openRaw);
+      const closeClock = dbClock(closeRaw);
+      const openMins = timeToMinutes(openClock);
+      const closeMins = timeToMinutes(closeClock) || 24 * 60;
+      const slotStartMins = timeToMinutes(startTime);
+      const slotEndMins = timeToMinutes(endTime) || 24 * 60;
+      if (slotStartMins < openMins || slotEndMins > closeMins || slotStartMins >= slotEndMins) {
+        throw new ValidationError(`Khung giờ ${startTime}-${endTime} nằm ngoài giờ hoạt động của sân (${openClock}-${closeClock})`);
+      }
+    }
 
     // Pure pricing resolution for this date & time slot
     const priceRes = dynamicPricingService.resolveFromPrefetched(prefetchedPricing, {

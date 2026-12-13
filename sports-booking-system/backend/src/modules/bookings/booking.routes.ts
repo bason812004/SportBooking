@@ -7,7 +7,9 @@ import { bookingController } from "./booking.controller.js";
 import {
   addBookingServiceSchema,
   bookingCheckoutSchema,
+  bookingIdParamsSchema,
   bookingQuoteSchema,
+  bookingServiceParamsSchema,
   cancelBookingSchema,
   createBookingSchema,
   updateBookingServiceSchema
@@ -27,6 +29,6 @@ bookingRoutes.get("/:id/bill", bookingController.getBill);
 bookingRoutes.get("/:id/services", bookingController.getServices);
 bookingRoutes.post("/:id/services", validate(addBookingServiceSchema), bookingController.addService);
 bookingRoutes.patch("/:id/services/:serviceId", validate(updateBookingServiceSchema), bookingController.updateService);
-bookingRoutes.delete("/:id/services/:serviceId", bookingController.removeService);
-bookingRoutes.post("/:id/checkout", bookingController.checkoutBooking);
+bookingRoutes.delete("/:id/services/:serviceId", validate(bookingServiceParamsSchema), bookingController.removeService);
+bookingRoutes.post("/:id/checkout", validate(bookingIdParamsSchema), bookingController.checkoutBooking);
 

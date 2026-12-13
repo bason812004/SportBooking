@@ -41,12 +41,10 @@ export async function authMiddleware(req: Request, _res: Response, next: NextFun
 }
 
 /**
- * Optional auth middleware — attaches user if a valid token is present,
- * but succeeds even when no token or an expired token is provided.
- * Use this for logout and other operations that should work regardless
- * of token validity.
+ * Optional auth middleware — attaches user if a valid, active, non-revoked token is present,
+ * and silently treats missing, expired, locked, or revoked tokens as anonymous.
  */
-export function optionalAuthMiddleware(req: Request, _res: Response, next: NextFunction) {
+export async function optionalAuthMiddleware(req: Request, _res: Response, next: NextFunction) {
   const header = req.headers.authorization;
   const token = header?.startsWith("Bearer ") ? header.slice(7) : undefined;
 
@@ -56,9 +54,34 @@ export function optionalAuthMiddleware(req: Request, _res: Response, next: NextF
 
   try {
     const payload = verifyAccessToken(token) as JwtPayload;
-    req.user = { id: payload.sub, role: payload.role };
+    const refusal = await sessionRefusal(payload.sub, payload.iat);
+    if (!refusal) {
+      req.user = { id: payload.sub, role: payload.role };
+    }
   } catch {
-    // Expired or invalid token — proceed anyway (e.g. logout should succeed)
+    // Expired, invalid, or unavailable — proceed as anonymous
+  }
+
+  return next();
+}
+
+/**
+ * Live-sync auth middleware — parses a valid JWT without failing the request on LOCKED/REVOKED
+ * so GET /api/realtime/sync can still report `{ locked, revoked }` to kick the client out immediately,
+ * while hiding notification payloads whenever the session is no longer valid.
+ */
+export function liveSyncAuthMiddleware(req: Request, _res: Response, next: NextFunction) {
+  const header = req.headers.authorization;
+  const token = header?.startsWith("Bearer ") ? header.slice(7) : undefined;
+
+  if (!token) return next();
+
+  try {
+    const payload = verifyAccessToken(token) as JwtPayload;
+    req.user = { id: payload.sub, role: payload.role };
+    (req as Request & { tokenIat?: number }).tokenIat = payload.iat;
+  } catch {
+    // Expired or invalid token — proceed as anonymous
   }
 
   return next();

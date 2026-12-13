@@ -17,6 +17,12 @@ function sign(payload: unknown, secret: string) {
   return crypto.createHmac("sha256", secret).update(stableStringify(payload)).digest("hex");
 }
 
+function safeSecretEqual(actual: string, expected: string) {
+  const actualHash = crypto.createHash("sha256").update(actual).digest();
+  const expectedHash = crypto.createHash("sha256").update(expected).digest();
+  return crypto.timingSafeEqual(actualHash, expectedHash);
+}
+
 export class QrPaymentProvider implements PaymentProvider {
   async createQrPayment(input: CreateQrPaymentInput): Promise<CreateQrPaymentResult> {
     const provider = env.PAYMENT_PROVIDER;
@@ -137,14 +143,34 @@ export class QrPaymentProvider implements PaymentProvider {
         throw new ForbiddenError("Chưa cấu hình mật mã bảo mật webhook (PAYMENT_WEBHOOK_SECRET)");
       }
 
+function safeSecretEqual(provided: string, expected: string): boolean {
+  const a = crypto.createHash("sha256").update(provided).digest();
+  const b = crypto.createHash("sha256").update(expected).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+function serializePayosValue(val: unknown): string {
+  if (val === null || val === undefined || val === "null" || val === "undefined") return "";
+  if (Array.isArray(val)) {
+    return JSON.stringify(
+      val.map((item) =>
+        item && typeof item === "object" && !Array.isArray(item)
+          ? Object.fromEntries(Object.keys(item as Record<string, unknown>).sort().map((k) => [k, (item as Record<string, unknown>)[k]]))
+          : item
+      )
+    );
+  }
+  if (typeof val === "object") {
+    const sorted = Object.fromEntries(
+      Object.keys(val as Record<string, unknown>).sort().map((k) => [k, (val as Record<string, unknown>)[k]])
+    );
+    return JSON.stringify(sorted);
+  }
+  return String(val);
+}
+
       const sortedKeys = Object.keys(data).sort();
-      const signString = sortedKeys
-        .map((k) => {
-          const val = data[k];
-          const strVal = typeof val === "object" && val !== null ? JSON.stringify(val) : String(val);
-          return `${k}=${strVal}`;
-        })
-        .join("&");
+      const signString = sortedKeys.map((k) => `${k}=${serializePayosValue(data[k])}`).join("&");
 
       const signature = crypto.createHmac("sha256", env.PAYMENT_WEBHOOK_SECRET).update(signString).digest("hex");
       if (typeof body.signature !== "string" || !/^[a-f0-9]{64}$/i.test(body.signature) || !crypto.timingSafeEqual(Buffer.from(signature, "hex"), Buffer.from(body.signature, "hex"))) {
@@ -173,7 +199,7 @@ export class QrPaymentProvider implements PaymentProvider {
       if (!env.PAYMENT_WEBHOOK_SECRET) {
         throw new ForbiddenError("Chưa cấu hình mật mã bảo mật webhook (PAYMENT_WEBHOOK_SECRET)");
       }
-      if (token !== env.PAYMENT_WEBHOOK_SECRET) {
+      if (typeof token !== "string" || !safeSecretEqual(token, env.PAYMENT_WEBHOOK_SECRET)) {
         throw new ForbiddenError("Bearer token SePay không hợp lệ");
       }
 
@@ -199,7 +225,7 @@ export class QrPaymentProvider implements PaymentProvider {
 
     if (!env.PAYMENT_WEBHOOK_SECRET) throw new ForbiddenError("Chua cau hinh bi mat webhook thanh toan");
     const signature = headers["x-payment-signature"];
-    if (typeof signature !== "string" || signature !== sign(payload, env.PAYMENT_WEBHOOK_SECRET)) {
+    if (typeof signature !== "string" || !safeSecretEqual(signature, sign(payload, env.PAYMENT_WEBHOOK_SECRET))) {
       throw new ForbiddenError("Chu ky webhook thanh toan khong hop le");
     }
 

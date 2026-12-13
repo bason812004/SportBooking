@@ -15,6 +15,8 @@ import { courtDayAvailabilityQuery, courtDayHoldsQuery } from "../hooks/courtDay
 import { SLOT_HOLD_BROADCAST_CHANNEL } from "../../bookings/api/slotHoldApi";
 import { useAuth } from "../../auth/hooks/useAuth";
 import { getSocket } from "../../../lib/socket";
+import { subscribeDomainUpdated } from "../../../lib/liveSync";
+import { subscribeSupabaseTopic } from "../../../lib/supabaseRealtime";
 import type { useWalkInBooking } from "./WalkInBookingForm";
 import type { ServiceTarget } from "./StaffScheduleGrid";
 import { SlotManageModal } from "./SlotManageModal";
@@ -208,10 +210,14 @@ export function CourtTimelineBoard({
         socket.off("court:availability:updated", refreshLive);
       };
     }
+    const unsubSupabase = activeCourtId ? subscribeSupabaseTopic(`sportbooking:court:${activeCourtId}`, refreshLive) : null;
+    const unsubHolds = subscribeDomainUpdated("slot-holds", refreshLive);
 
     return () => {
       channel?.close();
       socketCleanup?.();
+      unsubSupabase?.();
+      unsubHolds();
     };
   }, [bookingDate, courtId, dayHolds.data?.courtId, queryClient, token]);
 

@@ -226,7 +226,7 @@ export const courtRepository = {
       where: {
         courtId,
         bookingDate: Array.isArray(dates) ? { in: dates } : dates,
-        bookingStatus: { notIn: [BookingStatus.CANCELLED, BookingStatus.NO_SHOW] }
+        bookingStatus: { notIn: [BookingStatus.CANCELLED, BookingStatus.NO_SHOW, BookingStatus.EXPIRED, BookingStatus.REJECTED] }
       },
       select: { id: true, bookingCode: true, bookingDate: true, startTime: true, endTime: true, bookingStatus: true, payments: { select: { expiresAt: true, status: true } } },
       orderBy: { startTime: "asc" }
@@ -240,7 +240,7 @@ export const courtRepository = {
         courtId,
         bookingDate: Array.isArray(dates) ? { in: dates } : dates,
         booking: {
-          bookingStatus: { notIn: [BookingStatus.CANCELLED, BookingStatus.NO_SHOW] }
+          bookingStatus: { notIn: [BookingStatus.CANCELLED, BookingStatus.NO_SHOW, BookingStatus.EXPIRED, BookingStatus.REJECTED] }
         }
       },
       select: {
@@ -270,7 +270,7 @@ export const courtRepository = {
       where: {
         courtId,
         bookingDate: toDbDate(date),
-        bookingStatus: { notIn: [BookingStatus.CANCELLED, BookingStatus.NO_SHOW] },
+        bookingStatus: { notIn: [BookingStatus.CANCELLED, BookingStatus.NO_SHOW, BookingStatus.EXPIRED, BookingStatus.REJECTED] },
         startTime: { lt: timeToDate(endTime) },
         endTime: { gt: timeToDate(startTime) }
       },

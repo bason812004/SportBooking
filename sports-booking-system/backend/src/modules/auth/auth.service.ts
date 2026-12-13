@@ -248,7 +248,10 @@ export const authService = {
   },
 
   async google(input: { credential: string; accountType?: "USER" | "PARTNER" }) {
-    const clientId = env.GOOGLE_CLIENT_ID || DEFAULT_GOOGLE_CLIENT_ID;
+    const clientId = env.GOOGLE_CLIENT_ID || (env.NODE_ENV === "production" ? "" : DEFAULT_GOOGLE_CLIENT_ID);
+    if (!clientId) {
+      throw new ValidationError("Chưa cấu hình đăng nhập Google trên máy chủ");
+    }
 
     const ticket = await googleClient.verifyIdToken({
       idToken: input.credential,
@@ -285,16 +288,29 @@ export const authService = {
     const payload = verifyRefreshToken(refreshToken);
     if (payload.tokenType !== "refresh") throw new AuthError("Phiên đăng nhập không hợp lệ, vui lòng đăng nhập lại");
 
-    const stored = await authRepository.findRefreshToken(hashToken(refreshToken));
+    const tokenHash = hashToken(refreshToken);
+    const stored = typeof authRepository.consumeRefreshToken === "function"
+      ? await authRepository.consumeRefreshToken(tokenHash)
+      : await authRepository.findRefreshToken(tokenHash);
     if (!stored || stored.userId !== payload.sub) throw new AuthError("Phiên đăng nhập không hợp lệ, vui lòng đăng nhập lại");
     assertActive(stored.user.status);
 
-    await authRepository.revokeRefreshToken(hashToken(refreshToken));
+    if (typeof authRepository.consumeRefreshToken !== "function") {
+      await authRepository.revokeRefreshToken(tokenHash);
+    }
     return { user: omitPassword(stored.user), ...(await createSession(stored.user)) };
   },
 
   async logout(refreshToken?: string) {
-    if (refreshToken) await authRepository.revokeRefreshToken(hashToken(refreshToken));
+    if (refreshToken) {
+      await authRepository.revokeRefreshToken(hashToken(refreshToken));
+      try {
+        const payload = verifyRefreshToken(refreshToken);
+        if (payload?.sub) realtimeService.disconnectUser?.(payload.sub);
+      } catch {
+        // Already expired or invalid refresh token; revocation above is enough.
+      }
+    }
     return { message: "Đăng xuất thành công" };
   },
 

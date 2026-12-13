@@ -19,6 +19,7 @@ import {
 import { BookingSummary, RecurringOccurrences, WeeklyCalendarSection, formatYmd } from "../../features/bookings/components/BookingCalendar";
 import type { WeeklyScheduleSlot, WeeklyScheduleVoucher } from "../../types/api";
 import { getSocket } from "../../lib/socket";
+import { subscribeSupabaseTopic } from "../../lib/supabaseRealtime";
 import { useBookingContext } from "../../context/BookingContext";
 import { BookingServiceSelector } from "../../features/services/components/BookingServiceSelector";
 import type { ServiceItem } from "../../features/services/api/serviceApi";
@@ -255,17 +256,30 @@ export function BookingPage() {
 
   // ── Realtime invalidation ───────────────────────────────────────
   useEffect(() => {
-    if (!courtId || !token) return;
+    if (!courtId) return;
+    const refresh = () => {
+      void queryClient.invalidateQueries({ queryKey: ["weekly-schedule", courtId] });
+      void queryClient.invalidateQueries({ queryKey: ["booking-quote"] });
+    };
+
+    const unsubSupabase = subscribeSupabaseTopic(`sportbooking:court:${courtId}`, refresh);
+    if (!token) {
+      return () => {
+        unsubSupabase();
+      };
+    }
+
     const socket = getSocket(token);
     socket.emit("court:subscribe", courtId);
-    const refresh = () =>
-      queryClient.invalidateQueries({ queryKey: ["weekly-schedule", courtId] });
+    socket.on("court:availability-updated", refresh);
     socket.on("court:availability:updated", refresh);
     socket.on("booking:created", refresh);
     socket.on("booking:cancelled", refresh);
     socket.on("booking:confirmed", refresh);
     return () => {
+      unsubSupabase();
       socket.emit("court:unsubscribe", courtId);
+      socket.off("court:availability-updated", refresh);
       socket.off("court:availability:updated", refresh);
       socket.off("booking:created", refresh);
       socket.off("booking:cancelled", refresh);

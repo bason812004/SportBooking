@@ -16,7 +16,7 @@ const server = http.createServer(app);
 initRealtime(server);
 
 server.listen(env.PORT, "0.0.0.0", async () => {
-  console.log(`API listening on http://0.0.0.0:${env.PORT} (LAN: http://192.168.1.12:${env.PORT})`);
+  console.log(`API listening on http://0.0.0.0:${env.PORT}`);
   try {
     await Promise.all([
       ensureTeamChatTables().catch((e) => console.warn("[DB Init] teamChat:", e?.message)),
@@ -40,25 +40,6 @@ process.on("SIGINT", async () => {
   await prisma.$disconnect();
   server.close(() => process.exit(0));
 });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 

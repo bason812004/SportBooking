@@ -1,6 +1,7 @@
 import { env } from "../../config/env.js";
 import { paginationMeta } from "../../shared/utils/response.js";
 import { parseLimit, parsePage } from "../../shared/utils/time.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { bookingReminderRepository, type CandidatePattern } from "./bookingReminder.repository.js";
 
@@ -83,6 +84,9 @@ export const bookingReminderService = {
       sent += 1;
     }
 
+    if (sent > 0) {
+      await liveSyncService.bump(env.BOOKING_REMINDER_VOUCHER_ID ? ["notifications", "vouchers"] : ["notifications"], { action: "BOOKING_REMINDERS_SENT" });
+    }
     return { candidates: candidates.length, sent };
   },
 

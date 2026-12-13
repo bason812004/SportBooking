@@ -3,6 +3,7 @@ import { prisma } from "../../config/db.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
 import { checkoutAccessRepository, type CheckoutActor } from "../checkout/checkout.access.js";
 import { assertNothingOwed } from "../checkout/checkout.balance.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
 import { realtimeService } from "../realtime/realtime.service.js";
 import { settlementService } from "../settlements/settlement.service.js";
@@ -29,6 +30,7 @@ export const cashierService = {
     await checkoutAccessRepository.assertBooking(bookingId, actor, true);
     const result = await cashierRepository.setInvoiceLock(bookingId, locked ? actor.id : null);
     realtimeService.toBooking(bookingId, "booking:invoice-lock", { bookingId, locked, lockedAt: result.invoiceLockedAt });
+    await liveSyncService.bump(["bookings"], { entityId: bookingId, action: locked ? "INVOICE_LOCKED" : "INVOICE_UNLOCKED" });
     return result;
   },
 
@@ -59,13 +61,14 @@ export const cashierService = {
     });
 
     realtimeService.toBooking(bookingId, "booking:status-changed", { bookingId, status: "COMPLETED" });
-    realtimeService.toCourt(booking.courtId, "court:booking-updated", { bookingId, isCompleted: true, status: "COMPLETED" });
+    realtimeService.toCourtOps?.(booking.courtId, "court:booking-updated", { bookingId, isCompleted: true, status: "COMPLETED" });
     if (settlement) {
       realtimeService.toPartner(settlement.partnerId, realtimeEvents.settlementUpdated, settlement);
       realtimeService.toAdmin(realtimeEvents.settlementUpdated, settlement);
       realtimeService.toPartner(settlement.partnerId, realtimeEvents.walletUpdated, { partnerId: settlement.partnerId });
       realtimeService.toAdmin(realtimeEvents.walletUpdated, { partnerId: settlement.partnerId });
     }
+    await liveSyncService.bump(["bookings", "courts", "finance"], { entityId: booking.id, action: "SESSION_COMPLETED" });
     return { id: booking.id, bookingStatus: "COMPLETED" as const };
   },
 
@@ -79,6 +82,12 @@ export const cashierService = {
 
   async addServiceToBooking(bookingId: string, input: AddServiceToBookingInput, addedBy: string, actor: CheckoutActor) {
     await checkoutAccessRepository.assertBooking(bookingId, actor);
+    if (actor.role === "USER") {
+      const bookingRow = await prisma.booking.findUnique({ where: { id: bookingId }, select: { bookingStatus: true } });
+      if (bookingRow?.bookingStatus === "COMPLETED") {
+        throw new ValidationError("Đơn đặt sân đã hoàn thành, vui lòng liên hệ quầy lễ tân nếu cần thêm dịch vụ");
+      }
+    }
     // Products this sale took to their reorder level: the partner hears once the sale has committed.
     const alerts: StockAlert[] = [];
     const result = await cashierRepository.addServiceToBooking(bookingId, input, addedBy, alerts);
@@ -107,9 +116,9 @@ export const cashierService = {
     });
 
     if (detail.booking?.courtId) {
-      // Court rooms are joined by public court pages: no invoice amounts (they go to the booking room).
-      realtimeService.toCourt(detail.booking.courtId, "court:booking-updated", { bookingId });
+      realtimeService.toCourtOps?.(detail.booking.courtId, "court:booking-updated", { bookingId });
     }
+    await liveSyncService.bump(["bookings", "services", "inventory"], { entityId: bookingId, action: "BOOKING_SERVICE_ADDED" });
 
     return { result, totals: detail };
   },
@@ -141,9 +150,9 @@ export const cashierService = {
     });
 
     if (detail.booking?.courtId) {
-      // Court rooms are joined by public court pages: no invoice amounts (they go to the booking room).
-      realtimeService.toCourt(detail.booking.courtId, "court:booking-updated", { bookingId });
+      realtimeService.toCourtOps?.(detail.booking.courtId, "court:booking-updated", { bookingId });
     }
+    await liveSyncService.bump(["bookings", "services", "inventory"], { entityId: bookingId, action: "BOOKING_SERVICE_UPDATED" });
 
     return { result, totals: detail };
   },
@@ -172,9 +181,9 @@ export const cashierService = {
     });
 
     if (detail.booking?.courtId) {
-      // Court rooms are joined by public court pages: no invoice amounts (they go to the booking room).
-      realtimeService.toCourt(detail.booking.courtId, "court:booking-updated", { bookingId });
+      realtimeService.toCourtOps?.(detail.booking.courtId, "court:booking-updated", { bookingId });
     }
+    await liveSyncService.bump(["bookings", "services", "inventory"], { entityId: bookingId, action: "BOOKING_SERVICE_REMOVED" });
 
     return { result, totals: detail };
   },
@@ -184,6 +193,9 @@ export const cashierService = {
     const bookingId = await cashierRepository.rentalItemBooking(input.rentalItemId);
     if (!bookingId) throw new NotFoundError("Thiết bị thuê không tồn tại");
     await checkoutAccessRepository.assertBooking(bookingId, actor, true);
-    return cashierRepository.returnRentalItem(input);
+    const returned = await cashierRepository.returnRentalItem(input);
+    realtimeService.toBooking(bookingId, "booking:service-updated", { bookingId });
+    await liveSyncService.bump(["bookings", "inventory"], { entityId: bookingId, action: "RENTAL_RETURNED" });
+    return returned;
   }
 };

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
     "test": "tsx --experimental-test-module-mocks --test src/**/*.test.ts",
     "check:integrations": "tsx src/scripts/check_integrations.ts",
     "start": "node dist/server.js",
@@ -17,7 +18,7 @@
     "seed:services": "tsx src/scripts/seed_all_services.ts",
     "seed:inventory": "tsx src/scripts/seed_inventory_data.ts",
     "seed:demand-history": "tsx src/scripts/seed_demand_history.ts",
-    "db:migrate": "node migrate_db.cjs"
+    "db:migrate": "node -e \"console.error('Use: npx prisma db execute --schema prisma/schema.prisma --file ../database/<file>.sql'); process.exit(1)\""
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

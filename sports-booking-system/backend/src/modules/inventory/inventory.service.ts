@@ -1,4 +1,6 @@
 import { ForbiddenError, ValidationError } from "../../shared/errors/AppError.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
+import { realtimeService } from "../realtime/realtime.service.js";
 import { inventoryRepository } from "./inventory.repository.js";
 import { vietnamNow } from "../../shared/utils/time.js";
 import { historyRange, likePattern, pageOf, paginationOf, type RentalHistoryStatus } from "./inventory.history.js";
@@ -53,12 +55,15 @@ function assertPartner(actor: InventoryActor) {
   if (actor.role !== "PARTNER") throw new ForbiddenError("Nhập hàng do đối tác thực hiện; nhân viên chỉ xem tồn kho");
 }
 
-function transition(actor: InventoryActor, id: string, name: keyof typeof PURCHASE_ORDER_TRANSITIONS, receipt?: ReceivePurchaseOrderInput) {
+async function transition(actor: InventoryActor, id: string, name: keyof typeof PURCHASE_ORDER_TRANSITIONS, receipt?: ReceivePurchaseOrderInput) {
   assertPartner(actor);
   const rule = PURCHASE_ORDER_TRANSITIONS[name];
   const from = rule.from[actor.role];
   if (from.length === 0) throw new ForbiddenError("Chỉ đối tác mới được duyệt đặt hàng");
-  return inventoryRepository.transitionPurchaseOrder(actor, id, from, rule.to, rule.action[actor.role], receipt);
+  const result = await inventoryRepository.transitionPurchaseOrder(actor, id, from, rule.to, rule.action[actor.role], receipt);
+  realtimeService.toPartner(actor.partnerId, "inventory:updated", { partnerId: actor.partnerId, purchaseOrderId: id, action: name });
+  await liveSyncService.bump(name === "receive" ? ["inventory", "services"] : ["inventory"], { entityId: id, action: `PO_${name.toUpperCase()}` });
+  return result;
 }
 
 export const inventoryService = {
@@ -79,7 +84,10 @@ export const inventoryService = {
 
   async adjustStock(partnerId: string, data: AdjustStockInput) {
     if (data.quantity < 0) throw new ValidationError("Số lượng không được âm");
-    return inventoryRepository.adjustStock(partnerId, data);
+    const result = await inventoryRepository.adjustStock(partnerId, data);
+    realtimeService.toPartner(partnerId, "inventory:updated", { partnerId, serviceId: data.serviceId });
+    await liveSyncService.bump(["inventory", "services"], { entityId: data.serviceId, action: "STOCK_ADJUSTED" });
+    return result;
   },
 
   /** One page of the partner's stock ledger (their own products only), with optional filters. */
@@ -141,13 +149,17 @@ export const inventoryService = {
   },
 
   async createSupplier(partnerId: string, data: CreateSupplierInput) {
-    return inventoryRepository.createSupplier(partnerId, data);
+    const result = await inventoryRepository.createSupplier(partnerId, data);
+    await liveSyncService.bump(["inventory"], { action: "SUPPLIER_CREATED" });
+    return result;
   },
 
   // A receptionist can only propose a draft for their own court; approving and ordering is the partner's call.
   async createPurchaseOrder(actor: InventoryActor, data: CreatePurchaseOrderInput) {
     assertPartner(actor);
-    return inventoryRepository.createPurchaseOrder(actor.partnerId, actor.userId, data);
+    const result = await inventoryRepository.createPurchaseOrder(actor.partnerId, actor.userId, data);
+    await liveSyncService.bump(["inventory"], { action: "PO_CREATED" });
+    return result;
   },
 
   /** Gathers every reorder suggestion of one court into a single draft for a person to review and order. */
@@ -157,17 +169,21 @@ export const inventoryService = {
     if (!targetCourtId) throw new ValidationError("Vui lòng chọn cụm sân cần tạo đơn nhập");
     const suggestions = await inventoryRepository.getReorderSuggestions(actor.partnerId, { courtId: targetCourtId });
     if (suggestions.length === 0) throw new ValidationError("Cụm sân này chưa có mặt hàng nào cần nhập thêm");
-    return inventoryRepository.createPurchaseOrder(actor.partnerId, actor.userId, {
+    const result = await inventoryRepository.createPurchaseOrder(actor.partnerId, actor.userId, {
       courtId: targetCourtId,
       status: "DRAFT",
       note: "Tạo từ gợi ý nhập hàng",
       items: suggestions.map((s) => ({ serviceId: s.serviceId, quantity: s.suggestedQuantity, unitCost: s.costPrice }))
     });
+    await liveSyncService.bump(["inventory"], { action: "PO_DRAFT_CREATED" });
+    return result;
   },
 
   async updatePurchaseOrder(actor: InventoryActor, id: string, data: UpdatePurchaseOrderInput) {
     assertPartner(actor);
-    return inventoryRepository.updatePurchaseOrder(actor, id, data);
+    const result = await inventoryRepository.updatePurchaseOrder(actor, id, data);
+    await liveSyncService.bump(["inventory"], { entityId: id, action: "PO_UPDATED" });
+    return result;
   },
 
   async orderPurchaseOrder(actor: InventoryActor, id: string) {

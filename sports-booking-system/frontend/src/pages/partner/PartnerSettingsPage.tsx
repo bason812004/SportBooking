@@ -128,7 +128,7 @@ export function PartnerSettingsPage() {
     try {
       const result = await uploadApi.uploadAvatar(file);
       form.setValue("avatarUrl", result.url);
-      if (auth.user && auth.token) auth.setSession({ ...auth.user, avatarUrl: result.url }, auth.token, auth.refreshToken ?? undefined);
+      if (auth.user) auth.updateUser({ ...auth.user, avatarUrl: result.url });
       await queryClient.invalidateQueries({ queryKey: ["partner-profile"] });
       toast.success("Đã cập nhật ảnh đại diện");
     } catch (error: any) {

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Banknote,
   BarChart3,
@@ -104,6 +104,7 @@ const menus = {
 
 export function DashboardLayout() {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
   // Where pages put their own top-bar buttons (TopBarActions), left of the bell.
   const [topBarSlot, setTopBarSlot] = useState<HTMLElement | null>(null);
   const { t } = useLanguage();
@@ -131,7 +132,13 @@ export function DashboardLayout() {
           <p className="hidden truncate text-3xl font-extrabold leading-tight text-[#02712a] group-hover:block">{portalTitle}</p>
           <p className="mt-2 hidden truncate font-semibold tracking-widest group-hover:block">{portalSubtitle}</p>
           <div className="mt-8 flex items-center justify-center gap-4 rounded-lg p-0 group-hover:justify-start group-hover:bg-white/45 group-hover:p-4">
-            <img className="h-12 w-12 shrink-0 rounded-full object-cover group-hover:h-14 group-hover:w-14" src="https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=200&q=80" alt="Profile" />
+            {user?.avatarUrl ? (
+              <img className="h-12 w-12 shrink-0 rounded-full object-cover group-hover:h-14 group-hover:w-14" src={user.avatarUrl} alt={profileName} />
+            ) : (
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-lg font-extrabold text-white group-hover:h-14 group-hover:w-14">
+                {profileName.charAt(0).toUpperCase()}
+              </div>
+            )}
             <div className="hidden min-w-0 group-hover:block">
               <p className="truncate font-bold">{profileName}</p>
               <p className="truncate text-sm text-slate-600">{profileRole}</p>
@@ -166,7 +173,7 @@ export function DashboardLayout() {
 
         <div className="shrink-0 border-t border-[#c8d8c3] bg-[#eaf3e7] p-4">
           {!isAdmin && !isRecipient && (
-            <Button className="mb-3 h-12 w-full rounded-lg bg-[#24c866] text-base text-[#05270e] hover:bg-[#16a34a]" title={t("Thêm sân mới")} onClick={() => window.location.assign("/partner/courts/create")}>
+            <Button className="mb-3 h-12 w-full rounded-lg bg-[#24c866] text-base text-[#05270e] hover:bg-[#16a34a]" title={t("Thêm sân mới")} onClick={() => navigate("/partner/courts/create")}>
               <Plus className="h-5 w-5 shrink-0" />
               <span className="hidden truncate group-hover:inline">{t("Thêm sân mới")}</span>
             </Button>

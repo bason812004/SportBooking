@@ -350,6 +350,7 @@ model User {
   reviews                                                             Review[]
   team_post_members                                                   team_post_members[]
   team_post_messages                                                  team_post_messages[]
+  teamPostMessageReactions                                            TeamPostMessageReaction[]
   team_recruitment_posts                                              team_recruitment_posts[]
   tournamentRegistrations                                             TournamentRegistration[]
   userVouchers                                                        UserVoucher[]
@@ -1613,11 +1614,13 @@ model team_post_members {
   post_id                String                 @db.VarChar(20)
   user_id                String                 @db.VarChar(20)
   role                   String                 @default("MEMBER") @db.VarChar(20)
+  status                 String                 @default("ACTIVE") @db.VarChar(20)
   joined_at              DateTime               @default(now()) @db.Timestamptz(6)
+  left_at                DateTime?              @db.Timestamptz(6)
+  updated_at             DateTime?              @default(now()) @db.Timestamptz(6)
   team_recruitment_posts team_recruitment_posts @relation(fields: [post_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   users                  User                   @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
-  @@unique([post_id, user_id])
   @@unique([post_id, user_id], map: "ux_team_post_members_post_user")
   @@index([post_id], map: "idx_team_post_members_post_id")
   @@index([user_id], map: "idx_team_post_members_user_id")
@@ -1625,16 +1628,37 @@ model team_post_members {
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model team_post_messages {
-  id                     String                 @id @default(dbgenerated("('tmsg'::text || lpad((nextval('seq_team_post_messages'::regclass))::text, 4, '0'::text))")) @db.VarChar(20)
-  post_id                String                 @db.VarChar(20)
-  user_id                String                 @db.VarChar(20)
-  content                String
-  created_at             DateTime               @default(now()) @db.Timestamptz(6)
-  updated_at             DateTime               @default(now()) @db.Timestamptz(6)
-  team_recruitment_posts team_recruitment_posts @relation(fields: [post_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  users                  User                   @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  id                     String                    @id @default(dbgenerated("('tmsg'::text || lpad((nextval('seq_team_post_messages'::regclass))::text, 4, '0'::text))")) @db.VarChar(20)
+  post_id                String                    @db.VarChar(20)
+  user_id                String                    @db.VarChar(20)
+  content                String?
+  message_type           String                    @default("TEXT") @db.VarChar(20)
+  attachment_url         String?
+  attachment_name        String?                   @db.VarChar(255)
+  attachment_size        Int?
+  thumbnail_url          String?
+  mime_type              String?                   @db.VarChar(80)
+  created_at             DateTime                  @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime                  @default(now()) @db.Timestamptz(6)
+  team_recruitment_posts team_recruitment_posts    @relation(fields: [post_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users                  User                      @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  reactions              TeamPostMessageReaction[]
 
   @@index([post_id, created_at(sort: Desc)], map: "idx_team_post_messages_post_created")
+}
+
+model TeamPostMessageReaction {
+  id        String             @id @default(dbgenerated("('tmr'::text || lpad((nextval('seq_team_post_message_reactions'::regclass))::text, 6, '0'::text))")) @db.VarChar(24)
+  messageId String             @map("message_id") @db.VarChar(20)
+  userId    String             @map("user_id") @db.VarChar(20)
+  reaction  String             @db.VarChar(16)
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  message   team_post_messages @relation(fields: [messageId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([messageId, userId], map: "ux_team_post_message_reactions_msg_user")
+  @@index([messageId], map: "idx_team_post_message_reactions_message")
+  @@map("team_post_message_reactions")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -1921,4 +1945,14 @@ model SlotSelectionHold {
   @@index([courtId, bookingDate, expiresAt], map: "idx_slot_holds_court_date_expires")
   @@index([sessionId, courtId], map: "idx_slot_holds_session_court")
   @@map("slot_selection_holds")
+}
+
+model LiveSyncVersion {
+  domain       String   @id @db.VarChar(64)
+  version      BigInt   @default(1)
+  lastEntityId String?  @map("last_entity_id") @db.VarChar(100)
+  lastAction   String?  @map("last_action") @db.VarChar(80)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("live_sync_versions")
 }

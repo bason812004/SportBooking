@@ -30,12 +30,17 @@ export const notificationService = {
     const court = await prisma.court.findUnique({
       where: { id: courtId },
       select: {
-        partner: { select: { userId: true } },
-        recipients: { where: { role: "RECIPIENT" }, select: { id: true } }
+        partner: { select: { userId: true, user: { select: { status: true } } } },
+        recipients: { where: { role: "RECIPIENT", status: "ACTIVE" }, select: { id: true } }
       }
     });
     if (!court) return;
-    const targetUserIds = [court.partner.userId, ...court.recipients.map((recipient) => recipient.id)];
+    const partnerActive = !court.partner.user || court.partner.user.status === "ACTIVE";
+    const targetUserIds = [
+      ...(partnerActive ? [court.partner.userId] : []),
+      ...court.recipients.map((recipient) => recipient.id)
+    ];
+    if (targetUserIds.length === 0) return;
     await Promise.all(targetUserIds.map((userId) => this.create({ userId, ...input })));
   },
 

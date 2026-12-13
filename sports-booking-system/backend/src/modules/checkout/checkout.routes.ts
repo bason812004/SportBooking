@@ -1,4 +1,5 @@
 import { validate } from "../../middlewares/validate.middleware.js";
+import { bookingParamsSchema } from "../cashier/cashier.validation.js";
 import { checkoutPaymentSchema, checkoutPaymentByIdSchema } from "./checkout.validation.js";
 import { Router } from "express";
 import { UserRole } from "@prisma/client";
@@ -12,6 +13,6 @@ export const checkoutRoutes = Router();
 checkoutRoutes.use(authMiddleware);
 
 // POST only: opening the bill creates or recalculates its checkout row, and a GET must never write booking data.
-checkoutRoutes.post("/booking/:bookingId", asyncHandler(checkoutController.getCheckoutByBooking));
+checkoutRoutes.post("/booking/:bookingId", validate(bookingParamsSchema), asyncHandler(checkoutController.getCheckoutByBooking));
 checkoutRoutes.post("/:checkoutId/payment", requireRole(UserRole.PARTNER, UserRole.RECIPIENT, UserRole.ADMIN), validate(checkoutPaymentByIdSchema), asyncHandler(checkoutController.processPayment));
 checkoutRoutes.post("/payment", requireRole(UserRole.PARTNER, UserRole.RECIPIENT, UserRole.ADMIN), validate(checkoutPaymentSchema), asyncHandler(checkoutController.processPayment));

@@ -61,7 +61,22 @@ export const chatbotRepository = {
     return prisma.pendingBooking.findFirst({ where: { id: pendingBookingId, userId } });
   },
 
-  async markPendingBookingStatus(id: string, status: "CONFIRMED" | "EXPIRED" | "CANCELLED") {
+  async claimPendingBookingForConfirm(id: string, userId: string): Promise<boolean> {
+    const result = await prisma.pendingBooking.updateMany({
+      where: { id, userId, status: "PENDING" },
+      data: { status: "CONFIRMING" }
+    });
+    return result.count === 1;
+  },
+
+  async releasePendingBookingClaim(id: string) {
+    await prisma.pendingBooking.updateMany({
+      where: { id, status: "CONFIRMING" },
+      data: { status: "PENDING" }
+    });
+  },
+
+  async markPendingBookingStatus(id: string, status: "PENDING" | "CONFIRMING" | "CONFIRMED" | "EXPIRED" | "CANCELLED") {
     await prisma.pendingBooking.update({ where: { id }, data: { status } });
   }
 };

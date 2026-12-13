@@ -1,9 +1,10 @@
 import { useTranslation } from "react-i18next";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { CreditCard, CheckCircle2, QrCode, DollarSign, ArrowLeft, ShieldCheck, Clock, MapPin, Receipt, Sparkles, Coffee } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { checkoutApi, type CheckoutData } from "../../features/checkout/api/checkoutApi";
+import { subscribeDomainUpdated } from "../../lib/liveSync";
 import { getSocket } from "../../lib/socket";
 import { useAuth } from "../../features/auth/hooks/useAuth";
 import { formatMoney } from "../../utils/formatters";
@@ -38,27 +39,36 @@ export function BookingCheckoutPage() {
     fetchCheckout();
   }, [bookingId]);
 
-  // Realtime Socket listener
+  // Stable QR expiry per booking mount so re-renders never reset the countdown timer.
+  const qrExpiresAt = useMemo(() => new Date(Date.now() + 15 * 60 * 1000).toISOString(), [bookingId]);
+
+  // Realtime Socket + Live-Sync listener
   useEffect(() => {
     if (!bookingId) return;
-
-    const socket = getSocket(token || "");
-    socket.emit("booking:subscribe", bookingId);
-
-    const handlePaymentCompleted = (payload: any) => {
-      console.log("Payment completed event received:", payload);
-      fetchCheckout();
+    const handleRefresh = () => {
+      void fetchCheckout();
     };
+    const unsubDomain = subscribeDomainUpdated("bookings", handleRefresh);
+    if (!token) {
+      return () => {
+        unsubDomain();
+      };
+    }
 
-    socket.on("booking:payment-completed", handlePaymentCompleted);
-    socket.on("booking:checkout-ready", handlePaymentCompleted);
-    socket.on("booking:total-updated", handlePaymentCompleted);
+    const socket = getSocket(token);
+    socket.emit("booking:subscribe", bookingId);
+    socket.on("booking:payment-completed", handleRefresh);
+    socket.on("booking:checkout-ready", handleRefresh);
+    socket.on("booking:total-updated", handleRefresh);
+    socket.on("booking:status-changed", handleRefresh);
 
     return () => {
+      unsubDomain();
       socket.emit("booking:unsubscribe", bookingId);
-      socket.off("booking:payment-completed", handlePaymentCompleted);
-      socket.off("booking:checkout-ready", handlePaymentCompleted);
-      socket.off("booking:total-updated", handlePaymentCompleted);
+      socket.off("booking:payment-completed", handleRefresh);
+      socket.off("booking:checkout-ready", handleRefresh);
+      socket.off("booking:total-updated", handleRefresh);
+      socket.off("booking:status-changed", handleRefresh);
     };
   }, [token, bookingId]);
 
@@ -302,7 +312,7 @@ export function BookingCheckoutPage() {
                       bankTransfer: checkoutData.bankTransfer,
                       paymentReference: checkoutData.bankTransfer?.paymentReference ?? `SPPAY${booking.bookingCode.replace(/[^A-Z0-9]/gi, "")}`,
                       amount: breakdown.remainingAmount,
-                      expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString()
+                      expiresAt: qrExpiresAt
                     }}
                   />
                   <p className="text-[11px] text-slate-500 font-semibold mt-2">

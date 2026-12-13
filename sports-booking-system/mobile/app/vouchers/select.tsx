@@ -27,7 +27,18 @@ export default function SelectVoucherScreen() {
           renderItem={({ item }) => (
             <VoucherCard
               voucher={item}
-              onClaim={() => router.replace({ pathname: "/booking/[courtId]", params: { courtId: params.courtId, date: params.date, slots: params.slots, voucherId: item.id } })}
+              onClaim={() =>
+                router.replace({
+                  pathname: "/booking/[courtId]",
+                  params: {
+                    courtId: params.courtId ?? "",
+                    date: params.date,
+                    slots: params.slots,
+                    voucherId: item.id,
+                    voucherCode: item.code
+                  }
+                })
+              }
             />
           )}
           ItemSeparatorComponent={() => <View style={{ height: spacing.md }} />}

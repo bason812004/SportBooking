@@ -6,6 +6,10 @@ export type LiveSyncDomain =
   | "tournaments"
   | "reviews"
   | "bookings"
+  | "slot-holds"
+  | "services"
+  | "inventory"
+  | "team-posts"
   | "notifications"
   | "reports"
   | "partners"
@@ -20,6 +24,7 @@ export type LiveSyncDomainMeta = {
 
 export type LiveSyncUserState = {
   locked: boolean;
+  revoked?: boolean;
   unreadCount: number;
   latestNotification: {
     id: string;
@@ -69,15 +74,28 @@ export function getDomainVersion(domain: LiveSyncDomain): number | undefined {
 export function getPublicGetVersionTag(rawUrl?: string): string | undefined {
   if (!rawUrl) return undefined;
   const path = rawUrl.split("?")[0];
-  if (path.startsWith("/realtime/sync") || path.startsWith("/admin/") || path.startsWith("/partner/")) {
+  if (
+    path.startsWith("/realtime/sync") ||
+    path.startsWith("/admin/") ||
+    path.startsWith("/partner/") ||
+    path.startsWith("/recipient/")
+  ) {
     return undefined;
   }
   if (/^\/courts\/[^/]+\/weekly-schedule$/.test(path)) {
     const cv = domainVersions.courts ?? 0;
     const vv = domainVersions.vouchers ?? 0;
     const bv = domainVersions.bookings ?? 0;
-    if (cv === 0 && vv === 0 && bv === 0) return undefined;
-    return `${cv}-${vv}-${bv}`;
+    const hv = domainVersions["slot-holds"] ?? 0;
+    if (cv === 0 && vv === 0 && bv === 0 && hv === 0) return undefined;
+    return `${cv}-${vv}-${bv}-${hv}`;
+  }
+  if (/^\/courts\/[^/]+\/availability$/.test(path)) {
+    const cv = domainVersions.courts ?? 0;
+    const bv = domainVersions.bookings ?? 0;
+    const hv = domainVersions["slot-holds"] ?? 0;
+    if (cv === 0 && bv === 0 && hv === 0) return undefined;
+    return `${cv}-${bv}-${hv}`;
   }
   const domain = resolvePublicGetDomain(rawUrl);
   const version = domain ? domainVersions[domain] : undefined;
@@ -86,29 +104,41 @@ export function getPublicGetVersionTag(rawUrl?: string): string | undefined {
 
 /**
  * Maps public GET endpoints to their live-sync domain so Axios can append `_v=<version>`
- * and cleanly bust Vercel Edge CDN + backend in-memory caches the moment an admin updates data.
+ * and cleanly bust Vercel Edge CDN + backend in-memory caches the moment data changes.
  */
 export function resolvePublicGetDomain(rawUrl?: string): LiveSyncDomain | null {
   if (!rawUrl) return null;
   const path = rawUrl.split("?")[0];
-  if (path.startsWith("/realtime/sync") || path.startsWith("/admin/") || path.startsWith("/partner/")) {
+  if (
+    path.startsWith("/realtime/sync") ||
+    path.startsWith("/admin/") ||
+    path.startsWith("/partner/") ||
+    path.startsWith("/recipient/")
+  ) {
     return null;
   }
+  if (/^\/courts\/[^/]+\/reviews/.test(path)) return "reviews";
   if (path === "/vouchers" || path.startsWith("/vouchers/")) return "vouchers";
   if (path === "/courts" || path.startsWith("/courts/")) return "courts";
   if (path === "/categories" || path.startsWith("/categories/") || path === "/sport-types") return "categories";
   if (path === "/blogs" || path.startsWith("/blogs/")) return "blogs";
   if (path === "/tournaments" || path.startsWith("/tournaments/")) return "tournaments";
+  if (path === "/team-posts" || path.startsWith("/team-posts/")) return "team-posts";
+  if (path === "/services" || path.startsWith("/services/")) return "services";
   return null;
 }
 
-/** Broadcasts an immediate cross-tab sync ping when an admin or partner mutation succeeds. */
+/** Broadcasts an immediate cross-tab sync ping when any mutation succeeds (deduped: uses BroadcastChannel or storage fallback). */
 export function notifyLiveSyncMutation(url?: string) {
   const payload = { type: "mutation", url: url ?? "", ts: Date.now() };
-  try {
-    getChannel()?.postMessage(payload);
-  } catch {
-    // Ignore channel errors
+  const channel = getChannel();
+  if (channel) {
+    try {
+      channel.postMessage(payload);
+      return;
+    } catch {
+      // Fall through to localStorage fallback
+    }
   }
   try {
     localStorage.setItem(STORAGE_PING_KEY, String(payload.ts));
@@ -119,8 +149,13 @@ export function notifyLiveSyncMutation(url?: string) {
 
 export function subscribeLiveSyncPing(callback: () => void) {
   const channel = getChannel();
-  const handleChannelMessage = () => callback();
-  channel?.addEventListener("message", handleChannelMessage);
+  if (channel) {
+    const handleChannelMessage = () => callback();
+    channel.addEventListener("message", handleChannelMessage);
+    return () => {
+      channel.removeEventListener("message", handleChannelMessage);
+    };
+  }
 
   const handleStorage = (event: StorageEvent) => {
     if (event.key === STORAGE_PING_KEY) callback();
@@ -128,9 +163,7 @@ export function subscribeLiveSyncPing(callback: () => void) {
   if (typeof window !== "undefined") {
     window.addEventListener("storage", handleStorage);
   }
-
   return () => {
-    channel?.removeEventListener("message", handleChannelMessage);
     if (typeof window !== "undefined") {
       window.removeEventListener("storage", handleStorage);
     }

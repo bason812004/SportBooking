@@ -13,9 +13,16 @@ export const AUTO_NO_SHOW_CORRECTION_DAYS = 7;
  *  - not checked in but the court fully paid online: nothing is left to collect, so completing it costs nobody;
  *  - otherwise: a no-show, so no commission is charged on money that was never collected.
  */
-export function autoFinishStatus(booking: { bookingStatus: string; checkedInAt: Date | null; onlinePaid: number; courtDue: number }) {
+export function autoFinishStatus(booking: {
+  bookingStatus: string;
+  checkedInAt: Date | null;
+  onlinePaid: number;
+  courtDue: number;
+  counterFullyPaid?: boolean;
+}) {
   if (CHECKED_IN_STATUSES.includes(booking.bookingStatus) || booking.checkedInAt) return "COMPLETED" as const;
-  if (booking.onlinePaid >= booking.courtDue) return "COMPLETED" as const;
+  if (booking.counterFullyPaid) return "COMPLETED" as const;
+  if (booking.courtDue > 0 && booking.onlinePaid >= booking.courtDue) return "COMPLETED" as const;
   return "NO_SHOW" as const;
 }
 

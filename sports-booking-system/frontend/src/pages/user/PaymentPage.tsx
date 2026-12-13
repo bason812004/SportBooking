@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Link, useLocation, useParams, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, QrCode, XCircle } from "lucide-react";
 import { LoadingState, ErrorState } from "../../components/common/States";
 import { QrPaymentPanel } from "../../components/payment/QrPaymentPanel";
@@ -22,6 +22,7 @@ function dayText(date: string) {
 export function PaymentPage() {
   const { paymentId } = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { t } = useTranslation("booking");
   const handedOver = (useLocation().state as PaymentPageState) ?? null;
   const orderBookings = handedOver?.bookings ?? [];
@@ -46,9 +47,12 @@ export function PaymentPage() {
 
   useEffect(() => {
     if (paid && payment.data?.bookingId) {
+      void queryClient.invalidateQueries({ queryKey: ["my-bookings"] });
+      void queryClient.invalidateQueries({ queryKey: ["booking"] });
+      void queryClient.invalidateQueries({ queryKey: ["weekly-schedule"] });
       navigate(`/user/bookings/${payment.data.bookingId}`);
     }
-  }, [paid, payment.data?.bookingId, navigate]);
+  }, [paid, payment.data?.bookingId, navigate, queryClient]);
 
   if (payment.isLoading) return <LoadingState />;
   if (payment.isError) return <ErrorState message={payment.error.message} />;
@@ -115,6 +119,10 @@ export function PaymentPage() {
               paymentReference: payment.data.paymentReference,
               amount,
               expiresAt: targetTime ?? payment.data.expiresAt
+            }}
+            onExpired={() => {
+              void status.refetch();
+              void payment.refetch();
             }}
           />
         )}

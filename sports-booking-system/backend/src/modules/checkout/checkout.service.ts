@@ -1,5 +1,7 @@
 import { prisma } from "../../config/db.js";
 import { checkoutAccessRepository, type CheckoutActor } from "./checkout.access.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
+import { realtimeEvents } from "../realtime/realtime.events.js";
 import { realtimeService } from "../realtime/realtime.service.js";
 import { checkoutRepository } from "./checkout.repository.js";
 import type { ProcessCheckoutPaymentInput } from "./checkout.types.js";
@@ -43,14 +45,28 @@ export const checkoutService = {
       });
     }
 
-    const booking = await prisma.booking.findUnique({ where: { id: bookingId }, select: { courtId: true } });
+    const booking = await prisma.booking.findUnique({
+      where: { id: bookingId },
+      select: { courtId: true, court: { select: { partnerId: true } } }
+    });
     if (booking?.courtId) {
-      realtimeService.toCourt(booking.courtId, "court:booking-updated", {
+      realtimeService.toCourtOps?.(booking.courtId, "court:booking-updated", {
         bookingId,
         isCompleted: data.isCompleted,
         status: data.isCompleted ? "COMPLETED" : "CHECKOUT_PENDING"
       });
     }
+    if (data.isCompleted && booking?.court?.partnerId) {
+      const partnerId = booking.court.partnerId;
+      realtimeService.toPartner(partnerId, realtimeEvents.settlementUpdated, { bookingId, partnerId });
+      realtimeService.toAdmin(realtimeEvents.settlementUpdated, { bookingId, partnerId });
+      realtimeService.toPartner(partnerId, realtimeEvents.walletUpdated, { partnerId });
+      realtimeService.toAdmin(realtimeEvents.walletUpdated, { partnerId });
+    }
+    await liveSyncService.bump(
+      data.isCompleted ? ["bookings", "courts", "finance"] : ["bookings"],
+      { entityId: bookingId, action: data.isCompleted ? "CHECKOUT_COMPLETED" : "CHECKOUT_PARTIAL_PAID" }
+    );
 
     return data;
   }

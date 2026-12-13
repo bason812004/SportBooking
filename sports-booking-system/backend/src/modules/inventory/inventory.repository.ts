@@ -119,15 +119,15 @@ function countedQuantities(items: Array<{ id: string; quantity: number }>, count
   );
 }
 
-// Writes must follow the same scoping rule as the stock list: a partner with its own tracked
-// services may only touch those; one without (demo data) sees and edits the shared pool.
+// Strict tenant scoping: every partner may only modify services belonging to their own partnerId.
 async function assertServicesOwned(tx: Prisma.TransactionClient, partnerId: string, serviceIds: string[]) {
   const ids = [...new Set(serviceIds)];
-  const services = await tx.service.findMany({ where: { id: { in: ids } }, select: { id: true, partnerId: true, unit: true } });
-  const restrictToPartner = await hasOwnServicesCached(partnerId);
-  const allowed = services.filter((service) => !restrictToPartner || service.partnerId === partnerId);
-  if (allowed.length !== ids.length) throw new NotFoundError("Sản phẩm không hợp lệ hoặc không thuộc cơ sở của bạn");
-  return new Map(allowed.map((service) => [service.id, service]));
+  const services = await tx.service.findMany({
+    where: { id: { in: ids }, partnerId },
+    select: { id: true, partnerId: true, unit: true }
+  });
+  if (services.length !== ids.length) throw new NotFoundError("Sản phẩm không hợp lệ hoặc không thuộc cơ sở của bạn");
+  return new Map(services.map((service) => [service.id, service]));
 }
 
 async function assertSupplierOwned(tx: Prisma.TransactionClient, partnerId: string, supplierId?: string) {
@@ -200,17 +200,9 @@ export const inventoryRepository = {
     const sortDirection = options.sortOrder === "desc" ? "DESC" : "ASC";
 
     try {
-      // partnerId scope: if this partner genuinely has no tracked products yet, fall back to
-      // showing all trackInventory services system-wide (dev/demo safety net) — same fallback
-      // as before, just now paginated instead of dumping everything at once.
-      const hasOwnServices = await hasOwnServicesCached(partnerId);
-
-      const params: unknown[] = [];
-      const conditions = ["s.track_inventory = true"];
-      if (hasOwnServices) {
-        params.push(partnerId);
-        conditions.push(`s.partner_id = $${params.length}`);
-      }
+      // Always enforce strict partner tenant isolation — never expose other partners' inventory.
+      const params: unknown[] = [partnerId];
+      const conditions = ["s.track_inventory = true", "s.partner_id = $1"];
       if (options.search) {
         params.push(`%${options.search}%`);
         conditions.push(`s.name ILIKE $${params.length}`);
@@ -400,13 +392,12 @@ export const inventoryRepository = {
   // most urgent low/out-of-stock items, ordered out-of-stock first then lowest quantity first.
   async getLowStockAlerts(partnerId: string, limit = 5, courtId?: string) {
     await ensureServiceTables();
-    const hasOwnServices = await hasOwnServicesCached(partnerId);
-    const params: unknown[] = [];
-    const conditions = ["s.track_inventory = true", "COALESCE(si.quantity, 0) <= COALESCE(si.minimum_stock, 5)"];
-    if (hasOwnServices) {
-      params.push(partnerId);
-      conditions.push(`s.partner_id = $${params.length}`);
-    }
+    const params: unknown[] = [partnerId];
+    const conditions = [
+      "s.track_inventory = true",
+      "s.partner_id = $1",
+      "COALESCE(si.quantity, 0) <= COALESCE(si.minimum_stock, 5)"
+    ];
     if (courtId) {
       params.push(courtId);
       conditions.push(`s.court_id = $${params.length}`);
@@ -452,13 +443,8 @@ export const inventoryRepository = {
     const MIN_SALE_COUNT = 3;
     const MIN_OBSERVED_DAYS = 7;
 
-    const hasOwnServices = await hasOwnServicesCached(partnerId);
-    const params: unknown[] = [windowDays];
-    const conditions = ["s.track_inventory = true"];
-    if (hasOwnServices) {
-      params.push(partnerId);
-      conditions.push(`s.partner_id = $${params.length}`);
-    }
+    const params: unknown[] = [windowDays, partnerId];
+    const conditions = ["s.track_inventory = true", "s.partner_id = $2"];
     // Each court (cụm sân) restocks on its own, so suggestions are per court row.
     if (options.courtId) {
       params.push(options.courtId);

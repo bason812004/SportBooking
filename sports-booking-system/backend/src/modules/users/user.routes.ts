@@ -9,7 +9,7 @@ import { cancelBookingSchema } from "../bookings/booking.validation.js";
 
 export const userRoutes = Router();
 
-userRoutes.use(authMiddleware, requireRole(UserRole.USER, UserRole.PARTNER, UserRole.ADMIN));
+userRoutes.use(authMiddleware, requireRole(UserRole.USER, UserRole.PARTNER, UserRole.ADMIN, UserRole.RECIPIENT));
 userRoutes.get("/me", userController.me);
 userRoutes.put("/me", validate(updateMeSchema), userController.updateMe);
 userRoutes.get("/me/bookings", requireRole(UserRole.USER), validate(myBookingsQuerySchema), userController.bookings);

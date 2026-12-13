@@ -47,6 +47,7 @@ export const tournamentRepository = {
         ) as "court"
       from tournaments t
       join partner_profiles p on p.id = t.partner_id
+      join users pu on pu.id = p.user_id
       join courts c on c.id = t.court_id
       left join lateral (
         select image_url
@@ -57,6 +58,10 @@ export const tournamentRepository = {
       ) ci on true
       where t.status in ('OPEN'::tournament_status, 'APPROVED'::tournament_status)
         and t.end_date >= now()
+        and p.approval_status = 'APPROVED'::approval_status
+        and pu.status = 'ACTIVE'::account_status
+        and c.approval_status = 'APPROVED'::approval_status
+        and c.active_status = 'ACTIVE'::court_active_status
       order by t.start_date asc
       limit 30
     `;
@@ -89,6 +94,7 @@ export const tournamentRepository = {
         ) as "court"
       from tournaments t
       join partner_profiles p on p.id = t.partner_id
+      join users pu on pu.id = p.user_id
       join courts c on c.id = t.court_id
       left join lateral (
         select image_url
@@ -99,12 +105,23 @@ export const tournamentRepository = {
       ) ci on true
       where t.slug = ${slug}
         and t.status in ('OPEN'::tournament_status, 'APPROVED'::tournament_status)
+        and p.approval_status = 'APPROVED'::approval_status
+        and pu.status = 'ACTIVE'::account_status
+        and c.approval_status = 'APPROVED'::approval_status
+        and c.active_status = 'ACTIVE'::court_active_status
       limit 1
     `;
   },
 
   findPublicById(id: string) {
-    return prisma.tournament.findFirst({ where: { id, status: { in: ["OPEN", "APPROVED"] } } });
+    return prisma.tournament.findFirst({
+      where: {
+        id,
+        status: { in: ["OPEN", "APPROVED"] },
+        partner: { approvalStatus: "APPROVED", user: { status: "ACTIVE" } },
+        court: { approvalStatus: "APPROVED", activeStatus: "ACTIVE" }
+      }
+    });
   },
 
   registration(tournamentId: string, userId: string) {
@@ -118,11 +135,19 @@ export const tournamentRepository = {
   register(input: { tournamentId: string; userId: string; teamName?: string; contactPhone: string; note?: string }) {
     return prisma.$transaction(async (tx) => {
       const taken = await tx.$executeRaw`
-        update tournaments set current_participants = current_participants + 1
-        where id = ${input.tournamentId}
-          and current_participants < max_participants
-          and status in ('OPEN'::tournament_status, 'APPROVED'::tournament_status)
-          and registration_deadline >= now()
+        update tournaments t set current_participants = t.current_participants + 1
+        from partner_profiles p
+        join users pu on pu.id = p.user_id
+        join courts c on c.id = t.court_id
+        where t.id = ${input.tournamentId}
+          and p.id = t.partner_id
+          and t.current_participants < t.max_participants
+          and t.status in ('OPEN'::tournament_status, 'APPROVED'::tournament_status)
+          and t.registration_deadline >= now()
+          and p.approval_status = 'APPROVED'::approval_status
+          and pu.status = 'ACTIVE'::account_status
+          and c.approval_status = 'APPROVED'::approval_status
+          and c.active_status = 'ACTIVE'::court_active_status
       `;
       if (!taken) return null;
       return tx.tournamentRegistration.create({ data: input });

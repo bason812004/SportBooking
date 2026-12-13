@@ -2,6 +2,7 @@ import { env } from "../../config/env.js";
 import { prisma } from "../../config/db.js";
 import { paymentRepository } from "./payment.repository.js";
 import { notifyRefundsOwed } from "./payment.service.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
 import { realtimeService } from "../realtime/realtime.service.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
 import { announceCourtAvailability } from "../realtime/courtAvailability.js";
@@ -80,12 +81,13 @@ export async function syncPaymentWithProvider(payment: PendingPayment) {
         if (payosStatus === "PAID") {
           console.log(`[Poller] Payment ${payment.id} verified as PAID via PayOS API`);
 
+          const paidAmount = Number(resData.data.amountPaid ?? resData.data.amount ?? 0);
           const result = await paymentRepository.applyWebhook({
             provider: "PAYOS",
             externalOrderId: payment.externalOrderId,
-            externalTransactionId: resData.data.transactions?.[0]?.reference || `PAYOS_POLL_${Date.now()}`,
+            externalTransactionId: resData.data.transactions?.[0]?.reference || `PAYOS_ORDER_${payment.externalOrderId}`,
             status: "PAID",
-            amount: Number(payment.amount),
+            amount: paidAmount,
             rawPayload: resData.data
           });
 
@@ -93,13 +95,17 @@ export async function syncPaymentWithProvider(payment: PendingPayment) {
             const updatedPayment = result.payment;
             realtimeService.toUser(updatedPayment.userId, realtimeEvents.paymentPaid, updatedPayment);
             realtimeService.toBooking(updatedPayment.bookingId, realtimeEvents.paymentPaid, updatedPayment);
-            realtimeService.toCourt(updatedPayment.booking.courtId, realtimeEvents.courtAvailabilityUpdated, { courtId: updatedPayment.booking.courtId });
+            announceCourtAvailability(updatedPayment.booking.courtId);
             await notifyRefundsOwed(result);
+            if (!result.idempotent) {
+              await liveSyncService.bump(["bookings", "courts", "finance", "notifications"], { entityId: updatedPayment.id, action: "PAYMENT_PAID_POLL" });
+            }
           }
         } else if (payosStatus === "CANCELLED" || payosStatus === "EXPIRED") {
           console.log(`[Poller] Payment ${payment.id} cancelled/expired on PayOS`);
           await paymentRepository.cancelPendingPayment(payment.id);
           releaseCourtSlots(payment.booking.courtId);
+          await liveSyncService.bump(["bookings", "courts", "vouchers", "inventory"], { entityId: payment.id, action: "PAYMENT_CANCELLED_POLL" });
         }
       }
     } catch (err) {
@@ -141,8 +147,11 @@ export async function syncPaymentWithProvider(payment: PendingPayment) {
             const updatedPayment = result.payment;
             realtimeService.toUser(updatedPayment.userId, realtimeEvents.paymentPaid, updatedPayment);
             realtimeService.toBooking(updatedPayment.bookingId, realtimeEvents.paymentPaid, updatedPayment);
-            realtimeService.toCourt(updatedPayment.booking.courtId, realtimeEvents.courtAvailabilityUpdated, { courtId: updatedPayment.booking.courtId });
+            announceCourtAvailability(updatedPayment.booking.courtId);
             await notifyRefundsOwed(result);
+            if (!result.idempotent) {
+              await liveSyncService.bump(["bookings", "courts", "finance", "notifications"], { entityId: updatedPayment.id, action: "PAYMENT_PAID_POLL" });
+            }
           }
         }
       }

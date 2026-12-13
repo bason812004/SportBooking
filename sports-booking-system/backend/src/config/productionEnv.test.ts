@@ -50,6 +50,8 @@ describe("production settings", () => {
   test("a hosted server must run in production mode; a developer's machine need not", () => {
     assert.equal(deployedWithoutProductionMode({ RENDER: "true" }), true);
     assert.equal(deployedWithoutProductionMode({ RENDER: "true", NODE_ENV: "development" }), true);
+    assert.equal(deployedWithoutProductionMode({ VERCEL: "1", NODE_ENV: "development" }), true);
+    assert.equal(deployedWithoutProductionMode({ VERCEL: "1", NODE_ENV: "production" }), false);
     assert.equal(deployedWithoutProductionMode({ RAILWAY_ENVIRONMENT: "production", NODE_ENV: "production" }), false);
     assert.equal(deployedWithoutProductionMode({ NODE_ENV: "development" }), false);
   });

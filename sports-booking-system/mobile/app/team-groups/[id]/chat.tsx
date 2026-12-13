@@ -1,3 +1,4 @@
+import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ArrowLeft, Info, LogOut, Send, Smile, Users, MapPin, CalendarDays, Clock, UsersRound } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
@@ -5,6 +6,7 @@ import {
   Alert,
   FlatList,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -15,6 +17,7 @@ import {
 } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { contentApi } from "../../../src/api/content";
+import { isMobileSupabaseRealtimeConnected, subscribeMobileSupabaseTopic } from "../../../src/api/liveSync";
 import { queryKeys } from "../../../src/api/queryKeys";
 import type { TeamPostMessage } from "../../../src/api/types";
 import { Button } from "../../../src/components/Buttons";
@@ -46,6 +49,7 @@ export default function TeamGroupChatScreen() {
   const [inputMessage, setInputMessage] = useState("");
   const [infoModalOpen, setInfoModalOpen] = useState(false);
   const [leaveMutationPending, setLeaveMutationPending] = useState(false);
+  const [reactingMessageId, setReactingMessageId] = useState<string | null>(null);
   const flatListRef = useRef<FlatList<TeamPostMessage>>(null);
 
   const post = useQuery({
@@ -55,7 +59,7 @@ export default function TeamGroupChatScreen() {
   });
 
   const membership = useTeamMembership(id, user?.id);
-  const isMember = Boolean(user && membership.data?.isMember && !membership.isError && !membership.isFetching && !leaveMutationPending);
+  const isMember = Boolean(user && membership.data?.isMember && !membership.isError && !membership.isLoading && !leaveMutationPending);
 
   const members = useQuery({
     queryKey: [...queryKeys.teamPostMembers(id), user?.id],
@@ -69,14 +73,34 @@ export default function TeamGroupChatScreen() {
     queryFn: () => contentApi.teamPostMessages(id),
     enabled: Boolean(id) && isMember && !members.isError,
     retry: false,
-    refetchInterval: (query) => query.state.status === "error" ? false : 4000
+    refetchInterval: (query) => (query.state.status === "error" || isMobileSupabaseRealtimeConnected() ? false : 4000)
   });
+
+  useEffect(() => {
+    if (!id || !isMember) return;
+    return subscribeMobileSupabaseTopic(`sportbooking:team-post:${id}`, (_event, payload) => {
+      const kind = String(payload?.kind ?? "");
+      if (kind === "disbanded") {
+        Alert.alert("Nhóm đã đóng", "Nhóm tìm đồng đội đã giải tán hoặc bị gỡ.");
+        void queryClient.invalidateQueries({ queryKey: queryKeys.joinedTeamPosts });
+        router.replace("/(tabs)/teammates");
+        return;
+      }
+      void queryClient.invalidateQueries({ queryKey: [...queryKeys.teamPostMessages(id), user?.id] });
+      if (kind.startsWith("member") || kind.includes("admin")) {
+        void queryClient.invalidateQueries({ queryKey: [...queryKeys.teamPostMembers(id), user?.id] });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.teamPost(id) });
+      }
+    });
+  }, [id, isMember, queryClient, router, user?.id]);
 
   const sendMutation = useMutation({
     mutationFn: (text: string) => contentApi.createTeamPostMessage(id, { content: text, messageType: "TEXT" }),
     onSuccess: (newMessage) => {
       setInputMessage("");
-      queryClient.setQueryData<TeamPostMessage[]>([...queryKeys.teamPostMessages(id), user?.id], (old = []) => [...old, newMessage]);
+      queryClient.setQueryData<TeamPostMessage[]>([...queryKeys.teamPostMessages(id), user?.id], (old = []) =>
+        old.some((m) => m.id === newMessage.id) ? old : [...old, newMessage]
+      );
       setTimeout(() => {
         flatListRef.current?.scrollToEnd({ animated: true });
       }, 100);
@@ -88,7 +112,8 @@ export default function TeamGroupChatScreen() {
     mutationFn: ({ messageId, reaction }: { messageId: string; reaction: string }) =>
       contentApi.reactToMessage(id, { messageId, reaction }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.teamPostMessages(id) });
+      setReactingMessageId(null);
+      void queryClient.invalidateQueries({ queryKey: [...queryKeys.teamPostMessages(id), user?.id] });
     }
   });
 
@@ -137,7 +162,7 @@ export default function TeamGroupChatScreen() {
   if (post.isError) return <ErrorState message={post.error.message} onRetry={() => void post.refetch()} />;
   if (!post.data) return <ErrorState message="Không tìm thấy nhóm chat." />;
   if (leaveMutationPending) return <LoadingState label="Đang rời nhóm..." />;
-  if (membership.isFetching) return <LoadingState label="Đang kiểm tra tư cách thành viên..." />;
+  if (membership.isLoading) return <LoadingState label="Đang kiểm tra tư cách thành viên..." />;
   if (membership.isError) return <ErrorState message={membership.error.message} onRetry={() => void membership.refetch()} />;
   if (!isMember) return <EmptyState title="Chưa tham gia nhóm" message="Bạn cần tham gia nhóm để vào phòng chat." actionLabel="Xem thông tin nhóm" onAction={() => router.replace(`/teammates/${id}`)} />;
   if (members.isError || messages.isError) return <ErrorState message={members.error?.message ?? messages.error?.message ?? "Không thể tải phòng chat."} onRetry={() => {
@@ -192,13 +217,56 @@ export default function TeamGroupChatScreen() {
                   </Text>
                 </View>
               )}
-              <View style={[styles.bubble, isMe ? styles.myBubble : styles.otherBubble]}>
+              <Pressable
+                onLongPress={() => setReactingMessageId((prev) => (prev === item.id ? null : item.id))}
+                style={[styles.bubble, isMe ? styles.myBubble : styles.otherBubble]}
+              >
                 {!isMe && (
                   <Text style={styles.senderName}>{item.sender?.fullName || "Thành viên"}</Text>
                 )}
-                <Text style={[styles.messageText, isMe ? styles.myMessageText : styles.otherMessageText]}>
-                  {item.content}
-                </Text>
+                {item.messageType === "IMAGE" && item.attachmentUrl ? (
+                  <Pressable onPress={() => Linking.openURL(item.attachmentUrl!).catch(() => undefined)}>
+                    <Image
+                      source={{ uri: item.attachmentUrl }}
+                      style={{ width: 210, height: 150, borderRadius: 12, marginBottom: item.content ? 6 : 2 }}
+                      contentFit="cover"
+                    />
+                  </Pressable>
+                ) : null}
+                {item.messageType === "VIDEO" && item.attachmentUrl ? (
+                  <Pressable
+                    onPress={() => Linking.openURL(item.attachmentUrl!).catch(() => undefined)}
+                    style={{
+                      paddingVertical: 8,
+                      paddingHorizontal: 12,
+                      borderRadius: 10,
+                      backgroundColor: isMe ? "rgba(255,255,255,0.18)" : "#e2e8f0",
+                      marginBottom: item.content ? 6 : 2
+                    }}
+                  >
+                    <Text style={[styles.messageText, isMe ? styles.myMessageText : styles.otherMessageText, { fontWeight: "700" }]}>
+                      ▶ Mở video đính kèm{item.attachmentName ? `: ${item.attachmentName}` : ""}
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {item.content ? (
+                  <Text style={[styles.messageText, isMe ? styles.myMessageText : styles.otherMessageText]}>
+                    {item.content}
+                  </Text>
+                ) : null}
+                {reactingMessageId === item.id ? (
+                  <View style={{ flexDirection: "row", gap: 8, marginTop: 6, paddingVertical: 4 }}>
+                    {Object.entries(REACTION_EMOJI).map(([code, emoji]) => (
+                      <Pressable
+                        key={code}
+                        onPress={() => reactMutation.mutate({ messageId: item.id, reaction: code })}
+                        style={{ padding: 4 }}
+                      >
+                        <Text style={{ fontSize: 18 }}>{emoji}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
                 <View style={styles.bubbleFooter}>
                   <Text style={[styles.timeText, isMe && styles.myTimeText]}>
                     {formatClock(item.createdAt)}
@@ -212,7 +280,7 @@ export default function TeamGroupChatScreen() {
                     </View>
                   )}
                 </View>
-              </View>
+              </Pressable>
             </View>
           );
         }}

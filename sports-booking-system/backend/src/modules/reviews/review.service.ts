@@ -2,7 +2,10 @@ import { prisma } from "../../config/db.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
 import { courtRepository } from "../courts/court.repository.js";
 import { invalidateCourtsCache } from "../courts/court.service.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
 import { notificationService } from "../notifications/notification.service.js";
+import { realtimeEvents } from "../realtime/realtime.events.js";
+import { realtimeService } from "../realtime/realtime.service.js";
 import { reviewRepository } from "./review.repository.js";
 
 type CreateReviewBody = {
@@ -108,16 +111,23 @@ export const reviewService = {
     }
     if (!created) throw new NotFoundError("Không thể tạo đánh giá");
 
+    invalidateCourtsCache(input.courtId);
     const fullName = await customerContact(userId);
     const commentPreview = input.comment && input.comment.trim() ? `: "${input.comment.trim().slice(0, 100)}"` : ".";
-    await notificationService.notifyCourtStaff(input.courtId, {
-      title: `Đánh giá mới - ${court.name}`,
-      content: `${fullName} đánh giá ${input.rating} sao${commentPreview}`,
-      type: "REVIEW_CREATED",
-      metadata: { reviewId: created.id, courtId: input.courtId, rating: input.rating }
-    });
+    try {
+      await notificationService.notifyCourtStaff(input.courtId, {
+        title: `Đánh giá mới - ${court.name}`,
+        content: `${fullName} đánh giá ${input.rating} sao${commentPreview}`,
+        type: "REVIEW_CREATED",
+        metadata: { reviewId: created.id, courtId: input.courtId, rating: input.rating }
+      });
+    } catch (error) {
+      console.error("[Review] Court staff notification failed:", error);
+    }
 
-    invalidateCourtsCache(input.courtId);
+    realtimeService.toCourt(input.courtId, realtimeEvents.reviewCreated, { courtId: input.courtId, reviewId: created.id, rating: input.rating });
+    realtimeService.toPublic(realtimeEvents.reviewCreated, { courtId: input.courtId, reviewId: created.id, rating: input.rating });
+    await liveSyncService.bump(["reviews", "courts", "notifications"], { entityId: input.courtId, action: "REVIEW_CREATED" });
     return created;
   },
 
@@ -130,6 +140,8 @@ export const reviewService = {
     const [updated] = await reviewRepository.update(id, input);
     if (!updated) throw new NotFoundError("Không thể cập nhật đánh giá");
     invalidateCourtsCache(review.courtId);
+    realtimeService.toCourt(review.courtId, realtimeEvents.reviewCreated, { courtId: review.courtId, reviewId: id });
+    await liveSyncService.bump(["reviews", "courts"], { entityId: review.courtId, action: "REVIEW_UPDATED" });
     return updated;
   },
 
@@ -141,6 +153,8 @@ export const reviewService = {
 
     await reviewRepository.delete(id);
     invalidateCourtsCache(review.courtId);
+    realtimeService.toCourt(review.courtId, realtimeEvents.reviewCreated, { courtId: review.courtId, reviewId: id, deleted: true });
+    await liveSyncService.bump(["reviews", "courts"], { entityId: review.courtId, action: "REVIEW_DELETED" });
     return { deleted: true };
   }
 };

@@ -17,8 +17,10 @@ export function buildSystemPrompt(params: { isAuthenticated: boolean; userName?:
     ? `Nguoi dung hien da dang nhap${params.userName ? ` (ten: ${params.userName})` : ""}. Ban co the tra cuu lich su dat san cua ho va de xuat dat san giup ho.`
     : "Nguoi dung hien la khach vang lai, chua dang nhap. Ban KHONG duoc tra loi bat ky cau hoi nao ve du lieu ca nhan (lich dat san, thanh toan...) — hay giai thich ho can dang nhap truoc. Khong goi cong cu nao ngoai tim kiem san/kiem tra tinh trang san.";
 
-  const todayIso = params.currentDate.toISOString().slice(0, 10);
-  const weekday = WEEKDAY_NAMES_VI[params.currentDate.getUTCDay()];
+  // Convert to Vietnam time (UTC+7) so relative dates ("hom nay", "ngay mai") match local calendar day.
+  const vnTime = new Date(params.currentDate.getTime() + 7 * 60 * 60 * 1000);
+  const todayIso = vnTime.toISOString().slice(0, 10);
+  const weekday = WEEKDAY_NAMES_VI[vnTime.getUTCDay()];
 
   return `Ban la tro ly ao (chatbot) cua he thong dat san the thao. Tra loi ngan gon, than thien, bang tieng Viet.
 

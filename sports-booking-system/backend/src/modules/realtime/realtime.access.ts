@@ -19,3 +19,24 @@ export async function canWatchBooking(user: SocketUser, bookingId: unknown) {
   const staff = await prisma.user.findUnique({ where: { id: user.id }, select: { managedCourtId: true } });
   return staff?.managedCourtId === booking.courtId;
 }
+
+/**
+ * Operational court rooms carry booking IDs, counter status changes and invoice updates,
+ * so only admins, the court's partner owner, or the recipient assigned to that court may join.
+ */
+export async function canWatchCourtOps(user: SocketUser, courtId: unknown) {
+  if (typeof courtId !== "string" || !courtId) return false;
+  if (user.role === "ADMIN") return true;
+  if (user.role === "PARTNER") {
+    const court = await prisma.court.findUnique({
+      where: { id: courtId },
+      select: { partner: { select: { userId: true } } }
+    });
+    return court?.partner.userId === user.id;
+  }
+  if (user.role === "RECIPIENT") {
+    const staff = await prisma.user.findUnique({ where: { id: user.id }, select: { managedCourtId: true } });
+    return staff?.managedCourtId === courtId;
+  }
+  return false;
+}

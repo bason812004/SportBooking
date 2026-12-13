@@ -66,6 +66,33 @@ export const courtApi = {
   async reviews(id: string) {
     const { data } = await api.get<ApiResponse<NonNullable<Court["reviews"]>>>(`/courts/${id}/reviews`);
     return data.data;
+  },
+  async services(courtId: string) {
+    const { data } = await api.get<ApiResponse<Array<{
+      id: string;
+      name: string;
+      description?: string | null;
+      price: number;
+      unit?: string | null;
+      status?: string;
+      inventory?: { quantity: number } | null;
+    }>>>(`/services/courts/${courtId}`);
+    return (data.data ?? []).filter((item) => !item.status || item.status === "ACTIVE");
+  },
+  async syncSlotHolds(
+    courtId: string,
+    sessionId: string,
+    slots: Array<{ date: string; startTime: string; endTime: string; courtSurfaceId?: string | null }>
+  ) {
+    await api.put(`/courts/${courtId}/slot-holds`, {
+      sessionId,
+      slots: slots.map((s) => ({
+        date: s.date.slice(0, 10),
+        startTime: s.startTime.slice(0, 5),
+        endTime: s.endTime.slice(0, 5),
+        courtSurfaceId: s.courtSurfaceId || null
+      }))
+    });
   }
 };
 

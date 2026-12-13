@@ -38,7 +38,7 @@ export const vi = {
     phone: "Số điện thoại",
     role: "Loại tài khoản",
     customer: "Khách hàng",
-    partner: "Đối tác sân sân",
+    partner: "Đối tác sân",
     loginButton: "Đăng nhập",
     registerButton: "Tạo tài khoản",
     noAccount: "Chưa có tài khoản?",

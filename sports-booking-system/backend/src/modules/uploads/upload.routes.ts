@@ -5,10 +5,11 @@ import { authMiddleware } from "../../middlewares/auth.middleware.js";
 import { requireRole } from "../../middlewares/role.middleware.js";
 import { asyncHandler } from "../../shared/utils/asyncHandler.js";
 import { sendSuccess } from "../../shared/utils/response.js";
-import { cloudinaryService } from "../../shared/services/cloudinary.service.js";
+import { cloudinaryService, verifyMagicBytes } from "../../shared/services/cloudinary.service.js";
 import { ValidationError } from "../../shared/errors/AppError.js";
 import { userRepository } from "../users/user.repository.js";
 import { teamPostRepository } from "../team-posts/teamPost.repository.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
 import { realtimeService } from "../realtime/realtime.service.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
 
@@ -34,7 +35,7 @@ uploadRoutes.post(
   imageUpload.single("image"),
   asyncHandler(async (req, res) => {
     if (!req.file) throw new ValidationError("Vui lòng chọn một file ảnh");
-    if (!ALLOWED_IMAGE_TYPES.has(req.file.mimetype)) {
+    if (!ALLOWED_IMAGE_TYPES.has(req.file.mimetype) || !verifyMagicBytes(req.file.buffer, req.file.mimetype)) {
       throw new ValidationError("Chi chap nhan anh JPEG, PNG hoac WebP");
     }
 
@@ -42,7 +43,11 @@ uploadRoutes.post(
     await userRepository.updateAvatar(req.user!.id, result.imageUrl);
     const refreshed = await userRepository.findByIdForAvatar(req.user!.id);
 
-    realtimeService.toUser(req.user!.id, realtimeEvents.userAvatarUpdated, { url: result.imageUrl });
+    realtimeService.toUser(req.user!.id, realtimeEvents.userAvatarUpdated, {
+      url: result.imageUrl,
+      avatarUrl: result.imageUrl
+    });
+    await liveSyncService.bump(["users"], { entityId: req.user!.id, action: "AVATAR_UPDATED" });
 
     sendSuccess(res, {
       url: result.imageUrl,
@@ -52,14 +57,15 @@ uploadRoutes.post(
   })
 );
 
-// Blog cover image - existing route kept.
+// Blog cover image - authors only (USER, PARTNER, ADMIN).
 uploadRoutes.post(
   "/blogs/cover",
   authMiddleware,
+  requireRole(UserRole.USER, UserRole.PARTNER, UserRole.ADMIN),
   imageUpload.single("image"),
   asyncHandler(async (req, res) => {
     if (!req.file) throw new ValidationError("Vui lòng chọn một file ảnh");
-    if (!ALLOWED_IMAGE_TYPES.has(req.file.mimetype)) {
+    if (!ALLOWED_IMAGE_TYPES.has(req.file.mimetype) || !verifyMagicBytes(req.file.buffer, req.file.mimetype)) {
       throw new ValidationError("Chi chap nhan anh JPEG, PNG hoac WebP");
     }
     const result = await cloudinaryService.uploadBlogCover(req.file);
@@ -81,7 +87,7 @@ uploadRoutes.post(
   imageUpload.single("image"),
   asyncHandler(async (req, res) => {
     if (!req.file) throw new ValidationError("Vui lòng chọn một file ảnh");
-    if (!ALLOWED_IMAGE_TYPES.has(req.file.mimetype)) {
+    if (!ALLOWED_IMAGE_TYPES.has(req.file.mimetype) || !verifyMagicBytes(req.file.buffer, req.file.mimetype)) {
       throw new ValidationError("Chi chap nhan anh JPEG, PNG hoac WebP");
     }
 
@@ -108,7 +114,7 @@ uploadRoutes.post(
   videoUpload.single("video"),
   asyncHandler(async (req, res) => {
     if (!req.file) throw new ValidationError("Vui lòng chọn một file video");
-    if (!ALLOWED_VIDEO_TYPES.has(req.file.mimetype)) {
+    if (!ALLOWED_VIDEO_TYPES.has(req.file.mimetype) || !verifyMagicBytes(req.file.buffer, req.file.mimetype)) {
       throw new ValidationError("Chi chap nhan video MP4, WebM hoac MOV");
     }
 

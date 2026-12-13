@@ -74,12 +74,12 @@ function parseFilters(query: SettlementListQuery, partnerId?: string) {
 /** Bookings whose online money may be released by hand: played, or the customer did not come. */
 const FINISHED_BOOKING_STATUSES = ["COMPLETED", "NO_SHOW"];
 
-function emitSettlementUpdated(settlement: { partnerId: string } & Record<string, unknown>) {
+async function emitSettlementUpdated(settlement: { partnerId: string } & Record<string, unknown>, action = "SETTLEMENT_UPDATED") {
   realtimeService.toPartner(settlement.partnerId, realtimeEvents.settlementUpdated, settlement);
   realtimeService.toAdmin(realtimeEvents.settlementUpdated, settlement);
   realtimeService.toPartner(settlement.partnerId, realtimeEvents.walletUpdated, { partnerId: settlement.partnerId });
   realtimeService.toAdmin(realtimeEvents.walletUpdated, { partnerId: settlement.partnerId });
-  void liveSyncService.bump(["finance", "notifications"], { action: "SETTLEMENT_UPDATED" });
+  await liveSyncService.bump(["finance", "notifications"], { entityId: settlement.partnerId, action });
 }
 
 /** Tells the partner a settlement of theirs was cancelled or taken back, and why; a failed notice only logs. */
@@ -185,6 +185,9 @@ export const settlementService = {
    * (commission included, as if no voucher was used) and is credited to the wallet, kept as platformDiscount.
    */
   async chargePartnerCollected(bookingId: string, tx: DbClient) {
+    if (typeof (tx as { $queryRaw?: unknown }).$queryRaw === "function") {
+      await tx.$queryRaw`SELECT id FROM bookings WHERE id = ${bookingId} FOR UPDATE`;
+    }
     const booking = await settlementRepository.bookingForCollection(bookingId, tx);
     if (!booking) throw new NotFoundError("Booking không tồn tại");
     const platform = await settlementRepository.byBookingId(bookingId, tx);
@@ -237,9 +240,18 @@ export const settlementService = {
     status: "COMPLETED" | "NO_SHOW",
     tx: DbClient
   ) {
-    await commissionService.createEarning(booking, status, tx);
     const settlement = await this.settleForBooking(booking.id, tx);
-    if (status === "COMPLETED") await this.chargePartnerCollected(booking.id, tx);
+    if (status === "COMPLETED") {
+      // chargePartnerCollected computes the exact court-only commissionable total (excluding counter services
+      // and including platform-funded voucher share) and writes the commission earning / adjustment atomically.
+      await this.chargePartnerCollected(booking.id, tx);
+    } else {
+      // For NO_SHOW, only money actually paid ahead is earned (never raw depositAmount on an UNPAID booking).
+      const paidDeposit = ["UNPAID", "FAILED", "REFUNDED"].includes(booking.paymentStatus)
+        ? 0
+        : asNumber(booking.depositAmount);
+      await commissionService.createEarning(booking, status, tx, paidDeposit);
+    }
     return settlement;
   },
 
@@ -360,7 +372,7 @@ export const settlementService = {
     });
 
     const updated = await settlementRepository.byId(id);
-    emitSettlementUpdated(updated!);
+    await emitSettlementUpdated(updated!, "SETTLEMENT_COMPLETED");
     return toDto(updated!);
   },
 
@@ -400,8 +412,8 @@ export const settlementService = {
       }, tx);
     });
     const updated = await settlementRepository.byId(id);
-    emitSettlementUpdated(updated!);
     await notifyPartnerOfCancellation(settlement, reason);
+    await emitSettlementUpdated(updated!, "SETTLEMENT_CANCELLED");
     return toDto(updated!);
   },
 

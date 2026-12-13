@@ -5,6 +5,7 @@ import { paginationMeta } from "../../shared/utils/response.js";
 import { parseLimit, parsePage } from "../../shared/utils/time.js";
 import { recordAdminAction } from "../admin/admin.audit.js";
 import { commissionService } from "../commission/commission.service.js";
+import { liveSyncService } from "../live-sync/liveSync.service.js";
 import { notificationService } from "../notifications/notification.service.js";
 import { partnerRepository } from "../partner/partner.repository.js";
 import { realtimeEvents } from "../realtime/realtime.events.js";
@@ -69,11 +70,23 @@ export const walletService = {
   async myWallet(userId: string) {
     const profile = await getPartnerProfileByUser(userId);
     const [wallet, commissionRate, debtPayments] = await Promise.all([
-      walletRepository.ensure(profile.id),
+      walletRepository.byPartnerId(profile.id),
       commissionService.effectiveRate(profile, prisma),
       walletRepository.debtPayments(profile.id)
     ]);
-    const dto = toWalletDto(wallet);
+    const dto = wallet
+      ? toWalletDto(wallet)
+      : {
+          id: "",
+          partnerId: profile.id,
+          availableBalance: 0,
+          pendingBalance: 0,
+          totalEarned: 0,
+          totalWithdrawn: 0,
+          commissionDebt: 0,
+          currency: "VND",
+          updatedAt: profile.updatedAt ?? new Date(0)
+        };
     return {
       ...dto,
       bankName: profile.bankName,
@@ -153,6 +166,7 @@ export const walletService = {
     }
     realtimeService.toPartner(partnerId, realtimeEvents.walletUpdated, { partnerId });
     realtimeService.toAdmin(realtimeEvents.walletUpdated, { partnerId });
+    await liveSyncService.bump(["finance", "notifications"], { entityId: partnerId, action: "COMMISSION_DEBT_PAID" });
     return walletService.adminDetail(partnerId);
   }
 };
