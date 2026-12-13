@@ -3,7 +3,7 @@
   "version": 2,
   "framework": null,
   "regions": ["syd1"],
-  "installCommand": "npm install",
+  "installCommand": "npm install --include=dev",
   "buildCommand": "npm run vercel-build",
   "outputDirectory": "public",
   "functions": {
