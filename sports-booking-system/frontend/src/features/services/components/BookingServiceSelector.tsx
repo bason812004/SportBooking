@@ -45,7 +45,7 @@ export function BookingServiceSelector({
   collapsible = false
 }: BookingServiceSelectorProps) {
   const [activeTab, setActiveTab] = useState<string>("ALL");
-  const [hidden, setHidden] = useState(false);
+  const [hidden, setHidden] = useState(collapsible);
 
   // Fetch categories
   const categoriesQuery = useQuery({

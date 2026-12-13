@@ -1,9 +1,29 @@
 import { prisma } from "../../config/db.js";
-import type { ChatHistoryTurn, ChatRole } from "./chatbot.types.js";
+import type { ChatbotUsageEntry, ChatHistoryTurn, ChatRole } from "./chatbot.types.js";
 
 const MAX_HISTORY_MESSAGES = 40;
 
 export const chatbotRepository = {
+  /** Adds one reply's token use to today's row (Vietnam date) in chatbot_usage_daily (database/46). */
+  async recordUsage(entry: ChatbotUsageEntry) {
+    await prisma.$executeRaw`
+      INSERT INTO chatbot_usage_daily
+        (usage_date, provider, model, replies, llm_calls, input_tokens, output_tokens, thinking_tokens, quota_errors)
+      VALUES (
+        (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, ${entry.provider}, ${entry.model}, ${entry.replies}, ${entry.llmCalls},
+        ${entry.inputTokens}, ${entry.outputTokens}, ${entry.thinkingTokens}, ${entry.quotaErrors}
+      )
+      ON CONFLICT (usage_date, provider, model) DO UPDATE SET
+        replies = chatbot_usage_daily.replies + EXCLUDED.replies,
+        llm_calls = chatbot_usage_daily.llm_calls + EXCLUDED.llm_calls,
+        input_tokens = chatbot_usage_daily.input_tokens + EXCLUDED.input_tokens,
+        output_tokens = chatbot_usage_daily.output_tokens + EXCLUDED.output_tokens,
+        thinking_tokens = chatbot_usage_daily.thinking_tokens + EXCLUDED.thinking_tokens,
+        quota_errors = chatbot_usage_daily.quota_errors + EXCLUDED.quota_errors,
+        updated_at = now()
+    `;
+  },
+
   async createConversation(userId: string, title?: string) {
     return prisma.chatConversation.create({ data: { userId, title } });
   },

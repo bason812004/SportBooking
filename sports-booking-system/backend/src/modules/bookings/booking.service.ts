@@ -2,6 +2,7 @@ import { BookingStatus, type PaymentStatus } from "@prisma/client";
 import { env } from "../../config/env.js";
 import { prisma } from "../../config/db.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
+import { generateBookingCode } from "../../shared/utils/bookingCodes.js";
 import { paginationMeta } from "../../shared/utils/response.js";
 import {
   bookingStartsAt,
@@ -38,8 +39,7 @@ import { cashierRepository } from "../cashier/cashier.repository.js";
 import { checkoutRepository } from "../checkout/checkout.repository.js";
 
 function bookingCode() {
-  const stamp = new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
-  return `BK${stamp}${Math.floor(Math.random() * 900 + 100)}`;
+  return generateBookingCode("BK");
 }
 
 function assertSlotsNotStarted(slots: Array<{ date: string; startTime: string }>) {

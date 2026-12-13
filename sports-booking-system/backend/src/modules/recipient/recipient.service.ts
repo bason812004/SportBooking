@@ -4,6 +4,8 @@ import { env } from "../../config/env.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../shared/errors/AppError.js";
 import { paginationMeta } from "../../shared/utils/response.js";
 import { bookingBillInclude, bookingBillSelect, normalizeBookingServices } from "../../shared/utils/bookingServices.js";
+import { generateBookingCode } from "../../shared/utils/bookingCodes.js";
+import { bookingQueueKey, retrySerializable } from "../../shared/utils/transactionRetry.js";
 import {
   addWeeks,
   bookingStartsAt,
@@ -68,8 +70,7 @@ import { notifyBookingDecision, notifyCourtChange } from "../bookings/bookingNot
 import { slotHoldRepository } from "../slot-holds/slotHold.repository.js";
 
 function bookingCode() {
-  const stamp = new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
-  return `WI${stamp}${Math.floor(Math.random() * 900 + 100)}`;
+  return generateBookingCode("WI");
 }
 
 function paymentReference() {
@@ -1413,7 +1414,7 @@ export const recipientService = {
 
     // Products this booking's services take to their reorder level: the partner hears once it has committed.
     const alerts: StockAlert[] = [];
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await retrySerializable(() => prisma.$transaction(async (tx) => {
       assertNoWalkInSlotProblems(await walkInSlotProblems(tx, courtId, plan.entries), plan.entries);
       // Inside the transaction: a booking that fails leaves no empty walk-in account behind.
       const { customer, summary } = await resolveWalkInCustomer(tx, input.customerName, input.customerPhone);
@@ -1422,7 +1423,7 @@ export const recipientService = {
         ? await tx.payment.create({ data: walkInPaymentData(qr, { bookingId: booking.id, userId: customer.id, amount: plan.collectNow, deposit: plan.wantsDeposit }) })
         : null;
       return { booking, payment, customer: summary };
-    }, SERIALIZABLE).catch(walkInSerializationConflict);
+    }, SERIALIZABLE), { beforeRetry: () => alerts.splice(0), queueKey: bookingQueueKey(courtId) }).catch(walkInSerializationConflict);
     void notifyStockAlerts(alerts);
     announceCourtAvailability(courtId);
     await liveSyncService.bump(["bookings", "courts", "slot-holds", "inventory"], { entityId: result.booking.id, action: "WALK_IN_CREATED" });
@@ -1444,7 +1445,7 @@ export const recipientService = {
     const qr = plan.needsQr ? await createWalkInQr(plan.collectNow, plan.wantsDeposit ? "Dat coc san tai quay" : "Thanh toan dat san tai quay") : null;
 
     const alerts: StockAlert[] = [];
-    const { bookings, payment, customer } = await prisma.$transaction(async (tx) => {
+    const { bookings, payment, customer } = await retrySerializable(() => prisma.$transaction(async (tx) => {
       assertNoWalkInSlotProblems(await walkInSlotProblems(tx, courtId, plan.entries), plan.entries);
       const { customer, summary } = await resolveWalkInCustomer(tx, input.customerName, input.customerPhone);
       await tx.bookingOrder.create({
@@ -1466,7 +1467,7 @@ export const recipientService = {
           })
         : null;
       return { bookings, payment, customer: summary };
-    }, SERIALIZABLE).catch(walkInSerializationConflict);
+    }, SERIALIZABLE), { beforeRetry: () => alerts.splice(0), queueKey: bookingQueueKey(courtId) }).catch(walkInSerializationConflict);
     void notifyStockAlerts(alerts);
     announceCourtAvailability(courtId);
     await liveSyncService.bump(["bookings", "courts", "slot-holds", "inventory"], { entityId: orderId, action: "WALK_IN_ORDER_CREATED" });
@@ -1493,7 +1494,7 @@ export const recipientService = {
     const skipped = [...plan.skipped];
 
     const alerts: StockAlert[] = [];
-    const { created, customer, series, payment } = await prisma.$transaction(async (tx) => {
+    const { created, customer, series, payment } = await retrySerializable(() => prisma.$transaction(async (tx) => {
       // Checked again inside the transaction: an occurrence booked since is skipped too, unless money was fixed for it
       // (the cash staff counted, or the QR's amount): then the series is made again with the new figure.
       const late = await walkInSlotProblems(tx, courtId, plan.entries);
@@ -1555,7 +1556,14 @@ export const recipientService = {
             })
           : null;
       return { created, customer: summary, series: templates.map((templateIndex) => ({ id: seriesIds[templateIndex] })), payment };
-    }, SERIALIZABLE).catch(walkInSerializationConflict);
+    }, SERIALIZABLE), {
+      // An aborted run may have noted late occurrences and stock alerts: the next run notes them again from scratch.
+      beforeRetry: () => {
+        alerts.splice(0);
+        skipped.splice(0, skipped.length, ...plan.skipped);
+      },
+      queueKey: bookingQueueKey(courtId)
+    }).catch(walkInSerializationConflict);
     void notifyStockAlerts(alerts);
     announceCourtAvailability(courtId);
     await liveSyncService.bump(["bookings", "courts", "slot-holds", "inventory"], { entityId: courtId, action: "WALK_IN_RECURRING_CREATED" });

@@ -30,3 +30,15 @@ export type SendMessageResult = {
   reply: string;
   pendingBooking: PendingBookingSummary | null;
 };
+
+/** One sendMessage's share of a day's row in chatbot_usage_daily. */
+export type ChatbotUsageEntry = {
+  provider: string;
+  model: string;
+  replies: number;
+  llmCalls: number;
+  inputTokens: number;
+  outputTokens: number;
+  thinkingTokens: number;
+  quotaErrors: number;
+};

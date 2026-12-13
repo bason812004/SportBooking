@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../../config/db.js";
+import { addColumnIfMissingSql, dropConstraintIfPresentSql, runStartupDdl } from "../../shared/utils/startupDdl.js";
 import type { CreateServiceCategoryInput, CreateServiceInput, UpdateServiceInput } from "./service.types.js";
 import { pricesChanged, type PriceHistoryKind, type PriceHistoryRow } from "./service.priceHistory.js";
 
@@ -61,8 +62,8 @@ async function runServiceTableInit() {
   try {
     const statements = [
       `CREATE EXTENSION IF NOT EXISTS "pgcrypto";`,
-      `ALTER TABLE courts ADD COLUMN IF NOT EXISTS require_deposit BOOLEAN DEFAULT FALSE;`,
-      `ALTER TABLE services ADD COLUMN IF NOT EXISTS court_id VARCHAR(50);`,
+      addColumnIfMissingSql("courts", "require_deposit", "BOOLEAN DEFAULT FALSE"),
+      addColumnIfMissingSql("services", "court_id", "VARCHAR(50)"),
       `CREATE SEQUENCE IF NOT EXISTS seq_services;`,
       `CREATE TABLE IF NOT EXISTS service_categories (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -128,7 +129,7 @@ async function runServiceTableInit() {
            ALTER TABLE booking_services ALTER COLUMN court_service_id TYPE VARCHAR(100);
          END IF;
        END $$;`,
-      `ALTER TABLE booking_services DROP CONSTRAINT IF EXISTS booking_services_service_id_fkey;`,
+      dropConstraintIfPresentSql("booking_services", "booking_services_service_id_fkey"),
       // When a service's sale or cost price was set, from what and by whom (service.priceHistory.ts). Append-only:
       // a row is never edited, except that the person who made the change is cleared if their account is deleted.
       // database/39_service_price_history.sql adds the same and records each existing service's starting price.
@@ -170,7 +171,7 @@ async function runServiceTableInit() {
     ];
 
     for (const statement of statements) {
-      await prisma.$executeRawUnsafe(statement);
+      await runStartupDdl(statement);
     }
 
     console.log("[ServiceRepository] Schema & categories checked/initialized.");

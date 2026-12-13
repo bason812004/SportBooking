@@ -6,6 +6,7 @@
   "sending": "Đang gửi...",
   "guestBanner": "Bạn đang ở chế độ khách. Đăng nhập để xem lịch đặt sân và được hỗ trợ đặt sân tự động.",
   "errorGeneric": "Có lỗi xảy ra, vui lòng thử lại.",
+  "errorQuota": "Chatbot đã hết lượt dùng, vui lòng thử lại sau.",
   "suggestions": {
     "hours": "Giờ mở cửa sân thế nào?",
     "cancelPolicy": "Chính sách hủy sân ra sao?",

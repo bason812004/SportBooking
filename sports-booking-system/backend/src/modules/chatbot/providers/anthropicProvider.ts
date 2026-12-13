@@ -2,7 +2,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { env } from "../../../config/env.js";
 import { AppError } from "../../../shared/errors/AppError.js";
 import type { ChatHistoryTurn } from "../chatbot.types.js";
-import type { LlmConversationState, LlmProvider, LlmToolResultInput, LlmTurnResult } from "./llmProvider.types.js";
+import type { LlmConversationState, LlmProvider, LlmToolResultInput, LlmTurnResult, LlmUsage } from "./llmProvider.types.js";
+import { toChatbotProviderError } from "./llmProviderErrors.js";
 
 let anthropicClient: Anthropic | null = null;
 
@@ -45,17 +46,30 @@ export const anthropicProvider: LlmProvider = {
     const s = state as AnthropicConversationState;
     const client = getClient();
 
-    const response = await client.messages.create({
-      model: env.ANTHROPIC_MODEL,
-      max_tokens: env.CHATBOT_MAX_OUTPUT_TOKENS,
-      system: s.system,
-      messages: s.messages,
-      tools: tools.map((tool) => ({
-        name: tool.name,
-        description: tool.description,
-        input_schema: tool.input_schema as Anthropic.Tool.InputSchema
-      }))
-    });
+    let response;
+    try {
+      response = await client.messages.create({
+        model: env.ANTHROPIC_MODEL,
+        max_tokens: env.CHATBOT_MAX_OUTPUT_TOKENS,
+        system: s.system,
+        messages: s.messages,
+        tools: tools.map((tool) => ({
+          name: tool.name,
+          description: tool.description,
+          input_schema: tool.input_schema as Anthropic.Tool.InputSchema
+        }))
+      });
+    } catch (error) {
+      throw toChatbotProviderError(error);
+    }
+
+    // Cached prompt tokens are still input the key pays for; Anthropic counts thinking inside output_tokens.
+    const usage: LlmUsage = {
+      inputTokens:
+        response.usage.input_tokens + (response.usage.cache_creation_input_tokens ?? 0) + (response.usage.cache_read_input_tokens ?? 0),
+      outputTokens: response.usage.output_tokens,
+      thinkingTokens: 0
+    };
 
     s.messages.push({ role: "assistant", content: response.content });
 
@@ -65,13 +79,14 @@ export const anthropicProvider: LlmProvider = {
         .map((block) => block.text)
         .join("\n")
         .trim();
-      return { type: "text", text };
+      return { type: "text", text, usage };
     }
 
     const toolUseBlocks = response.content.filter((block): block is Anthropic.ToolUseBlock => block.type === "tool_use");
     return {
       type: "tool_calls",
-      calls: toolUseBlocks.map((block) => ({ id: block.id, name: block.name, input: block.input }))
+      calls: toolUseBlocks.map((block) => ({ id: block.id, name: block.name, input: block.input })),
+      usage
     };
   }
 };

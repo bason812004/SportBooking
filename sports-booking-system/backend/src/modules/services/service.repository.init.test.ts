@@ -11,6 +11,10 @@ const fakePrisma = {
       throw new Error("schema init failed");
     }
     return 0;
+  },
+  // Startup statements run as a batch transaction (shared/utils/startupDdl.ts): lock_timeout, then the statement.
+  async $transaction(items: Promise<unknown>[]) {
+    return Promise.all(items);
   }
 };
 

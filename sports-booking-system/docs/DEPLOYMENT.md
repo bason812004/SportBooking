@@ -33,13 +33,16 @@ Làm theo thứ tự: chuẩn bị bảo mật, backend, frontend, rồi kiểm 
 `server.ts` không bao giờ được gọi, và các tác vụ nền của nó (hết hạn QR, hỏi lại payOS, nhắc và tự kết thúc đơn quá
 giờ, hàng đợi thông báo admin, nhắc lịch định kỳ) chạy theo hai đường (`backend/src/modules/scheduled-jobs`):
 
-- **Theo request, không cần cài gì:** mỗi instance, tối đa 1 lần/phút, trước khi xử lý request sẽ nhả QR đã hết hạn
-  và gửi thông báo admin đang chờ. QR bỏ dở vì vậy chỉ giữ giờ thêm tối đa khoảng 1 phút khi site có người dùng.
+- **Theo request, không cần cài gì:** mỗi instance, tối đa 1 lần/phút, trước khi xử lý request sẽ nhả QR đã hết hạn,
+  hỏi payOS về 5 thanh toán đang chờ mới nhất và gửi thông báo admin đang chờ. QR bỏ dở vì vậy chỉ giữ giờ thêm tối đa
+  khoảng 1 phút khi site có người dùng; tiền đã chuyển mà webhook không tới vẫn được ghi nhận trong khoảng 1 phút, vì
+  trang thanh toán của khách tự gọi API liên tục trong lúc chờ.
 - **Endpoint cho bộ lập lịch:** `GET` hoặc `POST /api/internal/jobs/run` với header
   `Authorization: Bearer <CRON_SECRET>` chạy mọi tác vụ một lượt, chạy lại an toàn. Đặt `CRON_SECRET` (ít nhất 16 ký
   tự ngẫu nhiên) trong Environment Variables của project backend; thiếu biến này endpoint từ chối mọi lời gọi.
   `vercel.json` đã có Vercel Cron gọi endpoint mỗi ngày lúc 00:00 UTC (gói Hobby chỉ cho cron 1 lần/ngày). Muốn nhắc
-  đơn quá giờ sau 2 giờ, tự kết thúc đúng 48 giờ và có payOS dự phòng khi webhook trượt, cần gọi mỗi phút: dùng gói
+  đơn quá giờ sau 2 giờ, tự kết thúc đúng 48 giờ và hỏi payOS mọi thanh toán đang chờ cả khi site vắng người, cần gọi
+  mỗi phút: dùng gói
   Vercel Pro (đổi `schedule` thành `* * * * *`), hoặc pg_cron của Supabase (miễn phí). Với Supabase, chạy một lần trong
   SQL Editor, thay `<backend>` và `<CRON_SECRET>`:
 
