@@ -21,3 +21,15 @@ next-env.d.ts
 .agentsroom/handoff-transcript-*.txt
 .agentsroom/handoff-summary-*.md
 *.zip
+
+# Local IDE & AI agent tooling
+.vscode/
+**/.vscode/
+.agents/
+**/.agents/
+.codex/
+.claude/
+AGENTS.md
+CLAUDE.md
+skills-lock.json
+**/skills-lock.json
