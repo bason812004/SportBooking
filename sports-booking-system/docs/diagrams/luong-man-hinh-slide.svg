@@ -1,232 +1,317 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1620 744" width="1620" height="744" role="img" aria-label="Screen flow of the sports court booking web app. A guest browses the public site without an account (browse courts, court details and free slots, vouchers, find teammates, blog and tournaments, partner sign-up, chatbot) or signs up and logs in. Customers, partners, receptionists and admins pass through one login page (/login for customers and admins, /partner/login for partners and receptionists), which redirects each role to its own area: customer pages (9 screens), partner portal (13), receptionist portal (8) and admin portal (14). Every portal is protected by a role-based route guard.">
-<title>Screen flow</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1620 744" width="1620" height="744" role="img" aria-label="Luồng màn hình của ứng dụng web đặt sân. Khách vãng lai xem trang chủ công khai không cần tài khoản (khám phá sân, chi tiết sân và lịch trống, voucher, tìm đồng đội, blog và giải đấu, đăng ký đối tác, trợ lý ảo) hoặc đăng ký, đăng nhập. Khách hàng, đối tác, nhân viên quầy và quản trị viên qua một cổng đăng nhập chung (/login cho khách hàng và quản trị viên, /partner/login cho đối tác và nhân viên quầy), hệ thống tự chuyển mỗi vai trò về cổng của mình: trang khách hàng (9 màn hình), cổng đối tác (13), cổng nhân viên (8), cổng quản trị (14). Mỗi cổng có bộ chặn theo vai trò.">
+<title>Luồng màn hình</title>
+<defs><linearGradient id="g-gate" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#16244A"/><stop offset="1" stop-color="#2A3D6E"/></linearGradient><linearGradient id="g-chip-guest" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5C6A7E"/><stop offset="1" stop-color="#8593A8"/></linearGradient><linearGradient id="g-chip-customer" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1F5BC4"/><stop offset="1" stop-color="#4F86E6"/></linearGradient><linearGradient id="g-chip-partner" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6A3FC8"/><stop offset="1" stop-color="#9068E2"/></linearGradient><linearGradient id="g-chip-staff" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#13795B"/><stop offset="1" stop-color="#2FA47F"/></linearGradient><linearGradient id="g-chip-admin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C0283F"/><stop offset="1" stop-color="#E2556B"/></linearGradient><linearGradient id="g-head-guest" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5C6A7E"/><stop offset="1" stop-color="#8593A8"/></linearGradient><linearGradient id="g-head-customer" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1F5BC4"/><stop offset="1" stop-color="#4F86E6"/></linearGradient><linearGradient id="g-head-partner" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6A3FC8"/><stop offset="1" stop-color="#9068E2"/></linearGradient><linearGradient id="g-head-staff" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#13795B"/><stop offset="1" stop-color="#2FA47F"/></linearGradient><linearGradient id="g-head-admin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C0283F"/><stop offset="1" stop-color="#E2556B"/></linearGradient></defs>
 <rect x="0" y="0" width="1620" height="744" fill="#FFFFFF"/>
-<rect x="68" y="8" width="188" height="36" rx="18" fill="#5C6A7E"/>
-<text x="173" y="32" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="600" fill="#FFFFFF" text-anchor="middle">Guest</text>
-<g transform="translate(123.8 16)"><g transform="scale(0.8332999999999999)"><g fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 19.5c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6"/></g></g></g>
-<rect x="392" y="8" width="188" height="36" rx="18" fill="#1F5BC4"/>
-<text x="497" y="32" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="600" fill="#FFFFFF" text-anchor="middle">Customer</text>
-<g transform="translate(432 16)"><g transform="scale(0.8332999999999999)"><g fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 19.5c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6"/></g></g></g>
-<rect x="716" y="8" width="188" height="36" rx="18" fill="#6A3FC8"/>
-<text x="821" y="32" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="600" fill="#FFFFFF" text-anchor="middle">Partner</text>
-<g transform="translate(765.8 16)"><g transform="scale(0.8332999999999999)"><g fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 19.5c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6"/></g></g></g>
-<rect x="1040" y="8" width="188" height="36" rx="18" fill="#13795B"/>
-<text x="1145" y="32" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="600" fill="#FFFFFF" text-anchor="middle">Receptionist</text>
-<g transform="translate(1069.6 16)"><g transform="scale(0.8332999999999999)"><g fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 19.5c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6"/></g></g></g>
-<rect x="1364" y="8" width="188" height="36" rx="18" fill="#C0283F"/>
-<text x="1469" y="32" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="600" fill="#FFFFFF" text-anchor="middle">Admin</text>
-<g transform="translate(1416.6 16)"><g transform="scale(0.8332999999999999)"><g fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 19.5c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6"/></g></g></g>
-<rect x="336" y="82" width="1272" height="48" rx="10" fill="#16244A" fill-opacity="0.08"/>
-<rect x="336" y="80" width="1272" height="48" rx="10" fill="#16244A"/>
-<text x="510.4" y="110.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif"><tspan font-size="19.5" font-weight="700" fill="#FFFFFF">Log in</tspan><tspan dx="12.2" font-size="15" fill="#D6DEEC">one login page:  /login  for customers and admins,  /partner/login  for partners and receptionists   ·   redirects each role to its portal</tspan></text>
-<g transform="translate(480.4 93)"><g transform="scale(0.9167000000000001)"><g fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.2"/><path d="M8.2 10.5V7.8a3.8 3.8 0 0 1 7.6 0v2.7"/><path d="M12 14.5v2.2"/></g></g></g>
-<rect x="12" y="158" width="300" height="54" rx="10" fill="#16244A" fill-opacity="0.05"/>
-<rect x="12" y="156" width="300" height="54" rx="10" fill="#EEF1F5" stroke="#5C6A7E" stroke-width="1.6"/>
-<text x="162" y="180" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="19.5" font-weight="700" fill="#5C6A7E" text-anchor="middle">Public site</text>
-<text x="162" y="200" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" fill="#5C6A7E" text-anchor="middle">no account needed</text>
-<path d="M28,210 V445.2" fill="none" stroke="#C9D1DC" stroke-width="1.6"/>
-<path d="M28,240 H42" fill="none" stroke="#C9D1DC" stroke-width="1.6"/>
-<rect x="42" y="226" width="270" height="28" rx="6" fill="#EEF1F5" stroke="#C9D1DC" stroke-width="1.1"/>
-<text x="54" y="245.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Browse courts</text>
-<path d="M28,274.2 H42" fill="none" stroke="#C9D1DC" stroke-width="1.6"/>
-<rect x="42" y="260.2" width="270" height="28" rx="6" fill="#EEF1F5" stroke="#C9D1DC" stroke-width="1.1"/>
-<text x="54" y="279.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Court details, free slots</text>
-<path d="M28,308.4 H42" fill="none" stroke="#C9D1DC" stroke-width="1.6"/>
-<rect x="42" y="294.4" width="270" height="28" rx="6" fill="#EEF1F5" stroke="#C9D1DC" stroke-width="1.1"/>
-<text x="54" y="313.7" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Vouchers</text>
-<path d="M28,342.6 H42" fill="none" stroke="#C9D1DC" stroke-width="1.6"/>
-<rect x="42" y="328.6" width="270" height="28" rx="6" fill="#EEF1F5" stroke="#C9D1DC" stroke-width="1.1"/>
-<text x="54" y="347.9" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Find teammates</text>
-<path d="M28,376.8 H42" fill="none" stroke="#C9D1DC" stroke-width="1.6"/>
-<rect x="42" y="362.8" width="270" height="28" rx="6" fill="#EEF1F5" stroke="#C9D1DC" stroke-width="1.1"/>
-<text x="54" y="382.1" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Blog, tournaments</text>
-<path d="M28,411 H42" fill="none" stroke="#C9D1DC" stroke-width="1.6"/>
-<rect x="42" y="397" width="270" height="28" rx="6" fill="#EEF1F5" stroke="#C9D1DC" stroke-width="1.1"/>
-<text x="54" y="416.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Partner sign-up</text>
-<path d="M28,445.2 H42" fill="none" stroke="#C9D1DC" stroke-width="1.6"/>
-<rect x="42" y="431.2" width="270" height="28" rx="6" fill="#EEF1F5" stroke="#C9D1DC" stroke-width="1.1"/>
-<text x="54" y="450.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Chatbot assistant</text>
-<rect x="336" y="158" width="300" height="54" rx="10" fill="#16244A" fill-opacity="0.05"/>
-<rect x="336" y="156" width="300" height="54" rx="10" fill="#E9F0FD" stroke="#1F5BC4" stroke-width="1.6"/>
-<text x="486" y="180" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="19.5" font-weight="700" fill="#1F5BC4" text-anchor="middle">Customer pages</text>
-<text x="486" y="200" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" fill="#5C6A7E" text-anchor="middle">lands on: Browse courts</text>
-<path d="M352,210 V513.6" fill="none" stroke="#B3CBF3" stroke-width="1.6"/>
-<path d="M352,240 H366" fill="none" stroke="#B3CBF3" stroke-width="1.6"/>
-<rect x="366" y="226" width="270" height="28" rx="6" fill="#E9F0FD" stroke="#B3CBF3" stroke-width="1.1"/>
-<text x="378" y="245.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Book a court</text>
-<path d="M352,274.2 H366" fill="none" stroke="#B3CBF3" stroke-width="1.6"/>
-<rect x="366" y="260.2" width="270" height="28" rx="6" fill="#E9F0FD" stroke="#B3CBF3" stroke-width="1.1"/>
-<text x="378" y="279.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">QR payment</text>
-<path d="M352,308.4 H366" fill="none" stroke="#B3CBF3" stroke-width="1.6"/>
-<rect x="366" y="294.4" width="270" height="28" rx="6" fill="#E9F0FD" stroke="#B3CBF3" stroke-width="1.1"/>
-<text x="378" y="313.7" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Booking history, details</text>
-<path d="M352,342.6 H366" fill="none" stroke="#B3CBF3" stroke-width="1.6"/>
-<rect x="366" y="328.6" width="270" height="28" rx="6" fill="#E9F0FD" stroke="#B3CBF3" stroke-width="1.1"/>
-<text x="378" y="347.9" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">My vouchers</text>
-<path d="M352,376.8 H366" fill="none" stroke="#B3CBF3" stroke-width="1.6"/>
-<rect x="366" y="362.8" width="270" height="28" rx="6" fill="#E9F0FD" stroke="#B3CBF3" stroke-width="1.1"/>
-<text x="378" y="382.1" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">My team groups</text>
-<path d="M352,411 H366" fill="none" stroke="#B3CBF3" stroke-width="1.6"/>
-<rect x="366" y="397" width="270" height="28" rx="6" fill="#E9F0FD" stroke="#B3CBF3" stroke-width="1.1"/>
-<text x="378" y="416.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Teammate posts</text>
-<path d="M352,445.2 H366" fill="none" stroke="#B3CBF3" stroke-width="1.6"/>
-<rect x="366" y="431.2" width="270" height="28" rx="6" fill="#E9F0FD" stroke="#B3CBF3" stroke-width="1.1"/>
-<text x="378" y="450.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">My blog posts</text>
-<path d="M352,479.4 H366" fill="none" stroke="#B3CBF3" stroke-width="1.6"/>
-<rect x="366" y="465.4" width="270" height="28" rx="6" fill="#E9F0FD" stroke="#B3CBF3" stroke-width="1.1"/>
-<text x="378" y="484.7" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Profile</text>
-<path d="M352,513.6 H366" fill="none" stroke="#B3CBF3" stroke-width="1.6"/>
-<rect x="366" y="499.6" width="270" height="28" rx="6" fill="#E9F0FD" stroke="#B3CBF3" stroke-width="1.1"/>
-<text x="378" y="518.9" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Notifications</text>
-<rect x="660" y="158" width="300" height="54" rx="10" fill="#16244A" fill-opacity="0.05"/>
-<rect x="660" y="156" width="300" height="54" rx="10" fill="#F2ECFC" stroke="#6A3FC8" stroke-width="1.6"/>
-<text x="810" y="180" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="19.5" font-weight="700" fill="#6A3FC8" text-anchor="middle">Partner portal</text>
-<text x="810" y="200" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" fill="#5C6A7E" text-anchor="middle">lands on: Dashboard</text>
-<path d="M676,210 V650.4" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
-<path d="M676,240 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
-<rect x="690" y="226" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
-<text x="702" y="245.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Dashboard</text>
-<path d="M676,274.2 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
-<rect x="690" y="260.2" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
-<text x="702" y="279.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Cashier (POS)</text>
-<path d="M676,308.4 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
-<rect x="690" y="294.4" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
-<text x="702" y="313.7" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Courts, price tables</text>
-<path d="M676,342.6 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
-<rect x="690" y="328.6" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
-<text x="702" y="347.9" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Bookings</text>
-<path d="M676,376.8 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
-<rect x="690" y="362.8" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
-<text x="702" y="382.1" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Services, stock, purchasing</text>
-<path d="M676,411 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
-<rect x="690" y="397" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
-<text x="702" y="416.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Receptionist accounts</text>
-<path d="M676,445.2 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
-<rect x="690" y="431.2" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
-<text x="702" y="450.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Dynamic pricing</text>
-<path d="M676,479.4 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
-<rect x="690" y="465.4" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
-<text x="702" y="484.7" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Demand forecast</text>
-<path d="M676,513.6 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
-<rect x="690" y="499.6" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
-<text x="702" y="518.9" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Vouchers, reviews</text>
-<path d="M676,547.8 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
-<rect x="690" y="533.8" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
-<text x="702" y="553.1" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Blog posts, tournaments</text>
-<path d="M676,582 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
-<rect x="690" y="568" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
-<text x="702" y="587.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Revenue, reports</text>
-<path d="M676,616.2 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
-<rect x="690" y="602.2" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
-<text x="702" y="621.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Wallet, settlement</text>
-<path d="M676,650.4 H690" fill="none" stroke="#D2C2F3" stroke-width="1.6"/>
-<rect x="690" y="636.4" width="270" height="28" rx="6" fill="#F2ECFC" stroke="#D2C2F3" stroke-width="1.1"/>
-<text x="702" y="655.7" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Settings</text>
-<rect x="984" y="158" width="300" height="54" rx="10" fill="#16244A" fill-opacity="0.05"/>
-<rect x="984" y="156" width="300" height="54" rx="10" fill="#E7F5EF" stroke="#13795B" stroke-width="1.6"/>
-<text x="1134" y="180" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="19.5" font-weight="700" fill="#13795B" text-anchor="middle">Receptionist portal</text>
-<text x="1134" y="200" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" fill="#5C6A7E" text-anchor="middle">lands on: Counter booking</text>
-<path d="M1000,210 V479.4" fill="none" stroke="#A9DCC8" stroke-width="1.6"/>
-<path d="M1000,240 H1014" fill="none" stroke="#A9DCC8" stroke-width="1.6"/>
-<rect x="1014" y="226" width="270" height="28" rx="6" fill="#E7F5EF" stroke="#A9DCC8" stroke-width="1.1"/>
-<text x="1026" y="245.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Dashboard</text>
-<path d="M1000,274.2 H1014" fill="none" stroke="#A9DCC8" stroke-width="1.6"/>
-<rect x="1014" y="260.2" width="270" height="28" rx="6" fill="#E7F5EF" stroke="#A9DCC8" stroke-width="1.1"/>
-<text x="1026" y="279.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Cashier (POS)</text>
-<path d="M1000,308.4 H1014" fill="none" stroke="#A9DCC8" stroke-width="1.6"/>
-<rect x="1014" y="294.4" width="270" height="28" rx="6" fill="#E7F5EF" stroke="#A9DCC8" stroke-width="1.1"/>
-<text x="1026" y="313.7" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Counter booking</text>
-<path d="M1000,342.6 H1014" fill="none" stroke="#A9DCC8" stroke-width="1.6"/>
-<rect x="1014" y="328.6" width="270" height="28" rx="6" fill="#E7F5EF" stroke="#A9DCC8" stroke-width="1.1"/>
-<text x="1026" y="347.9" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Bookings</text>
-<path d="M1000,376.8 H1014" fill="none" stroke="#A9DCC8" stroke-width="1.6"/>
-<rect x="1014" y="362.8" width="270" height="28" rx="6" fill="#E7F5EF" stroke="#A9DCC8" stroke-width="1.1"/>
-<text x="1026" y="382.1" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Services &amp; menu</text>
-<path d="M1000,411 H1014" fill="none" stroke="#A9DCC8" stroke-width="1.6"/>
-<rect x="1014" y="397" width="270" height="28" rx="6" fill="#E7F5EF" stroke="#A9DCC8" stroke-width="1.1"/>
-<text x="1026" y="416.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Stock (view only)</text>
-<path d="M1000,445.2 H1014" fill="none" stroke="#A9DCC8" stroke-width="1.6"/>
-<rect x="1014" y="431.2" width="270" height="28" rx="6" fill="#E7F5EF" stroke="#A9DCC8" stroke-width="1.1"/>
-<text x="1026" y="450.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Reports</text>
-<path d="M1000,479.4 H1014" fill="none" stroke="#A9DCC8" stroke-width="1.6"/>
-<rect x="1014" y="465.4" width="270" height="28" rx="6" fill="#E7F5EF" stroke="#A9DCC8" stroke-width="1.1"/>
-<text x="1026" y="484.7" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Account</text>
-<rect x="1308" y="158" width="300" height="54" rx="10" fill="#16244A" fill-opacity="0.05"/>
-<rect x="1308" y="156" width="300" height="54" rx="10" fill="#FDECEF" stroke="#C0283F" stroke-width="1.6"/>
-<text x="1458" y="180" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="19.5" font-weight="700" fill="#C0283F" text-anchor="middle">Admin portal</text>
-<text x="1458" y="200" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" fill="#5C6A7E" text-anchor="middle">lands on: Dashboard</text>
-<path d="M1324,210 V684.6" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
-<path d="M1324,240 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
-<rect x="1338" y="226" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
-<text x="1350" y="245.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Dashboard, statistics</text>
-<path d="M1324,274.2 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
-<rect x="1338" y="260.2" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
-<text x="1350" y="279.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Revenue report</text>
-<path d="M1324,308.4 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
-<rect x="1338" y="294.4" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
-<text x="1350" y="313.7" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Bookings</text>
-<path d="M1324,342.6 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
-<rect x="1338" y="328.6" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
-<text x="1350" y="347.9" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">All courts, court approval</text>
-<path d="M1324,376.8 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
-<rect x="1338" y="362.8" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
-<text x="1350" y="382.1" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Court categories</text>
-<path d="M1324,411 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
-<rect x="1338" y="397" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
-<text x="1350" y="416.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Users, partners</text>
-<path d="M1324,445.2 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
-<rect x="1338" y="431.2" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
-<text x="1350" y="450.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Vouchers, notifications</text>
-<path d="M1324,479.4 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
-<rect x="1338" y="465.4" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
-<text x="1350" y="484.7" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Reviews</text>
-<path d="M1324,513.6 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
-<rect x="1338" y="499.6" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
-<text x="1350" y="518.9" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Post and tournament approval</text>
-<path d="M1324,547.8 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
-<rect x="1338" y="533.8" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
-<text x="1350" y="553.1" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Finance, commission</text>
-<path d="M1324,582 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
-<rect x="1338" y="568" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
-<text x="1350" y="587.3" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Settlements, withdrawals</text>
-<path d="M1324,616.2 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
-<rect x="1338" y="602.2" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
-<text x="1350" y="621.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Violation reports</text>
-<path d="M1324,650.4 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
-<rect x="1338" y="636.4" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
-<text x="1350" y="655.7" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Audit log, blockchain log</text>
-<path d="M1324,684.6 H1338" fill="none" stroke="#F2BAC3" stroke-width="1.6"/>
-<rect x="1338" y="670.6" width="270" height="28" rx="6" fill="#FDECEF" stroke="#F2BAC3" stroke-width="1.1"/>
-<text x="1350" y="689.9" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16.5" fill="#26334A">Admin account</text>
-<path d="M162,44 V148" fill="none" stroke="#5C6A7E" stroke-width="1.7" stroke-dasharray="6 4"/>
-<path d="M162,156 L157.4,147 L166.6,147 Z" fill="#5C6A7E"/>
-<text x="152" y="132" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#5C6A7E" text-anchor="end">browse without</text>
-<text x="152" y="149" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#5C6A7E" text-anchor="end">an account</text>
-<path d="M162,104 H328" fill="none" stroke="#5C6A7E" stroke-width="1.7"/>
-<path d="M336,104 L327,99.4 L327,108.6 Z" fill="#5C6A7E"/>
-<circle cx="162" cy="104" r="3.6" fill="#5C6A7E"/>
-<text x="249" y="95" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#5C6A7E" text-anchor="middle">sign up, log in</text>
-<path d="M486,44 L486,72" fill="none" stroke="#1F5BC4" stroke-width="1.7"/>
-<path d="M486,80 L481.4,71 L490.6,71 Z" fill="#1F5BC4"/>
-<path d="M486,128 L486,148" fill="none" stroke="#1F5BC4" stroke-width="1.7"/>
-<path d="M486,156 L481.4,147 L490.6,147 Z" fill="#1F5BC4"/>
-<path d="M810,44 L810,72" fill="none" stroke="#6A3FC8" stroke-width="1.7"/>
-<path d="M810,80 L805.4,71 L814.6,71 Z" fill="#6A3FC8"/>
-<path d="M810,128 L810,148" fill="none" stroke="#6A3FC8" stroke-width="1.7"/>
-<path d="M810,156 L805.4,147 L814.6,147 Z" fill="#6A3FC8"/>
-<path d="M1134,44 L1134,72" fill="none" stroke="#13795B" stroke-width="1.7"/>
-<path d="M1134,80 L1129.4,71 L1138.6,71 Z" fill="#13795B"/>
-<path d="M1134,128 L1134,148" fill="none" stroke="#13795B" stroke-width="1.7"/>
-<path d="M1134,156 L1129.4,147 L1138.6,147 Z" fill="#13795B"/>
-<path d="M1458,44 L1458,72" fill="none" stroke="#C0283F" stroke-width="1.7"/>
-<path d="M1458,80 L1453.4,71 L1462.6,71 Z" fill="#C0283F"/>
-<path d="M1458,128 L1458,148" fill="none" stroke="#C0283F" stroke-width="1.7"/>
-<path d="M1458,156 L1453.4,147 L1462.6,147 Z" fill="#C0283F"/>
-<path d="M14,723 H40" fill="none" stroke="#16244A" stroke-width="1.7"/>
-<path d="M48,723 L39,718.4 L39,727.6 Z" fill="#16244A"/>
-<text x="56" y="728" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" fill="#26334A">navigation after login</text>
-<path d="M223.345,723 H249.345" fill="none" stroke="#5C6A7E" stroke-width="1.7" stroke-dasharray="6 4"/>
-<path d="M257.3,723 L248.3,718.4 L248.3,727.6 Z" fill="#5C6A7E"/>
-<text x="265.3" y="728" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14.5" fill="#26334A">public access</text>
-<text x="1608" y="728" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" text-anchor="end"><tspan font-size="14.5" fill="#5C6A7E">Each portal sits behind a role-based route guard:</tspan><tspan dx="3.9" font-size="14.5" font-weight="600" fill="#26334A">without login → login page; wrong role → home page</tspan></text>
+<rect x="57" y="8.5" width="210" height="38" rx="19" fill="#16244A" fill-opacity="0.1"/>
+<rect x="57" y="6" width="210" height="38" rx="19" fill="url(#g-chip-guest)"/>
+<text x="117.7" y="31" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="17.5" font-weight="700" fill="#FFFFFF">Khách vãng lai</text>
+<g transform="translate(86.7 14)"><g transform="scale(0.9167000000000001)"><g fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></g></g></g>
+<rect x="381" y="8.5" width="210" height="38" rx="19" fill="#16244A" fill-opacity="0.1"/>
+<rect x="381" y="6" width="210" height="38" rx="19" fill="url(#g-chip-customer)"/>
+<text x="452.6" y="31" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="17.5" font-weight="700" fill="#FFFFFF">Khách hàng</text>
+<g transform="translate(421.6 14)"><g transform="scale(0.9167000000000001)"><g fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></g></g></g>
+<rect x="705" y="8.5" width="210" height="38" rx="19" fill="#16244A" fill-opacity="0.1"/>
+<rect x="705" y="6" width="210" height="38" rx="19" fill="url(#g-chip-partner)"/>
+<text x="796.3" y="31" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="17.5" font-weight="700" fill="#FFFFFF">Đối tác</text>
+<g transform="translate(765.3 14)"><g transform="scale(0.9167000000000001)"><g fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/><path d="M22 7v3a2 2 0 0 1-2 2a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 16 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 12 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 8 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 4 12a2 2 0 0 1-2-2V7"/></g></g></g>
+<rect x="1029" y="8.5" width="210" height="38" rx="19" fill="#16244A" fill-opacity="0.1"/>
+<rect x="1029" y="6" width="210" height="38" rx="19" fill="url(#g-chip-staff)"/>
+<text x="1084.7" y="31" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="17.5" font-weight="700" fill="#FFFFFF">Nhân viên quầy</text>
+<g transform="translate(1053.7 14)"><g transform="scale(0.9167000000000001)"><g fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8"/><path d="M10 19v-3.96 3.15"/><path d="M7 19h5"/><rect width="6" height="10" x="16" y="12" rx="2"/></g></g></g>
+<rect x="1353" y="8.5" width="210" height="38" rx="19" fill="#16244A" fill-opacity="0.1"/>
+<rect x="1353" y="6" width="210" height="38" rx="19" fill="url(#g-chip-admin)"/>
+<text x="1420.3" y="31" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="17.5" font-weight="700" fill="#FFFFFF">Quản trị viên</text>
+<g transform="translate(1389.3 14)"><g transform="scale(0.9167000000000001)"><g fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></g></g></g>
+<rect x="336" y="81" width="1272" height="52" rx="12" fill="#16244A" fill-opacity="0.12"/>
+<rect x="336" y="78" width="1272" height="52" rx="12" fill="url(#g-gate)"/>
+<text x="529.6" y="110.5" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif"><tspan font-size="20" font-weight="700" fill="#FFFFFF">Đăng nhập</tspan><tspan dx="11.7" font-size="14.5" fill="#D6DEEC">/login cho khách hàng và quản trị viên  ·  /partner/login cho đối tác và nhân viên quầy  ·  tự chuyển về cổng của từng vai trò</tspan></text>
+<g transform="translate(493.6 92)"><g transform="scale(1)"><g fill="none" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></g></g></g>
+<rect x="12" y="163" width="300" height="62" rx="13" fill="#16244A" fill-opacity="0.1"/>
+<rect x="12" y="160" width="300" height="62" rx="13" fill="url(#g-head-guest)"/>
+<circle cx="45" cy="191" r="20" fill="#FFFFFF" fill-opacity="0.2"/>
+<g transform="translate(33 179)"><g transform="scale(1)"><g fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></g></g></g>
+<text x="75" y="187" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="19.5" font-weight="700" fill="#FFFFFF">Trang chủ công khai</text>
+<text x="75" y="207" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#FFFFFF" fill-opacity="0.88">Không cần tài khoản</text>
+<rect x="270" y="172" width="30" height="22" rx="11" fill="#FFFFFF" fill-opacity="0.22"/>
+<text x="285" y="188" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">7</text>
+<rect x="12" y="230" width="300" height="466.7" rx="13" fill="#F6F7F9" stroke="#D3D9E2" stroke-width="1.2"/>
+<path d="M162,222 V230" fill="none" stroke="#D3D9E2" stroke-width="2" stroke-linecap="round"/>
+<rect x="21" y="239" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#D3D9E2" stroke-width="1"/>
+<rect x="26" y="242.8" width="20" height="20" rx="5" fill="#F2F4F7"/>
+<g transform="translate(28.5 245.3)"><g transform="scale(0.625)"><g fill="none" stroke="#5C6A7E" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/><circle cx="12" cy="12" r="10"/></g></g></g>
+<text x="55" y="258" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Khám phá sân</text>
+<rect x="21" y="271.4" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#D3D9E2" stroke-width="1"/>
+<rect x="26" y="275.2" width="20" height="20" rx="5" fill="#F2F4F7"/>
+<g transform="translate(28.5 277.7)"><g transform="scale(0.625)"><g fill="none" stroke="#5C6A7E" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M16 2v4"/><path d="M21 11.75V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7.25"/><path d="m22 22-1.875-1.875"/><path d="M3 10h18"/><path d="M8 2v4"/><circle cx="18" cy="18" r="3"/></g></g></g>
+<text x="55" y="290.4" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Chi tiết sân, lịch trống</text>
+<rect x="21" y="303.8" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#D3D9E2" stroke-width="1"/>
+<rect x="26" y="307.6" width="20" height="20" rx="5" fill="#F2F4F7"/>
+<g transform="translate(28.5 310.1)"><g transform="scale(0.625)"><g fill="none" stroke="#5C6A7E" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></g></g></g>
+<text x="55" y="322.8" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Voucher</text>
+<rect x="21" y="336.2" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#D3D9E2" stroke-width="1"/>
+<rect x="26" y="340" width="20" height="20" rx="5" fill="#F2F4F7"/>
+<g transform="translate(28.5 342.5)"><g transform="scale(0.625)"><g fill="none" stroke="#5C6A7E" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 21a8 8 0 0 0-16 0"/><circle cx="10" cy="8" r="5"/><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"/></g></g></g>
+<text x="55" y="355.2" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Tìm đồng đội</text>
+<rect x="21" y="368.6" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#D3D9E2" stroke-width="1"/>
+<rect x="26" y="372.4" width="20" height="20" rx="5" fill="#F2F4F7"/>
+<g transform="translate(28.5 374.9)"><g transform="scale(0.625)"><g fill="none" stroke="#5C6A7E" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18h-5"/><path d="M18 14h-8"/><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2"/><rect width="8" height="4" x="10" y="6" rx="1"/></g></g></g>
+<text x="55" y="387.6" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Blog, giải đấu</text>
+<rect x="21" y="401" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#D3D9E2" stroke-width="1"/>
+<rect x="26" y="404.8" width="20" height="20" rx="5" fill="#F2F4F7"/>
+<g transform="translate(28.5 407.3)"><g transform="scale(0.625)"><g fill="none" stroke="#5C6A7E" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/></g></g></g>
+<text x="55" y="420" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Đăng ký đối tác</text>
+<rect x="21" y="433.4" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#D3D9E2" stroke-width="1"/>
+<rect x="26" y="437.2" width="20" height="20" rx="5" fill="#F2F4F7"/>
+<g transform="translate(28.5 439.7)"><g transform="scale(0.625)"><g fill="none" stroke="#5C6A7E" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></g></g></g>
+<text x="55" y="452.4" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Trợ lý ảo (chatbot)</text>
+<rect x="336" y="163" width="300" height="62" rx="13" fill="#16244A" fill-opacity="0.1"/>
+<rect x="336" y="160" width="300" height="62" rx="13" fill="url(#g-head-customer)"/>
+<circle cx="369" cy="191" r="20" fill="#FFFFFF" fill-opacity="0.2"/>
+<g transform="translate(357 179)"><g transform="scale(1)"><g fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></g></g></g>
+<text x="399" y="187" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="19.5" font-weight="700" fill="#FFFFFF">Trang khách hàng</text>
+<text x="399" y="207" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#FFFFFF" fill-opacity="0.88">Vào đầu tiên: Khám phá sân</text>
+<rect x="594" y="172" width="30" height="22" rx="11" fill="#FFFFFF" fill-opacity="0.22"/>
+<text x="609" y="188" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">9</text>
+<rect x="336" y="230" width="300" height="466.7" rx="13" fill="#F4F8FE" stroke="#C3D5F5" stroke-width="1.2"/>
+<path d="M486,222 V230" fill="none" stroke="#C3D5F5" stroke-width="2" stroke-linecap="round"/>
+<rect x="345" y="239" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#C3D5F5" stroke-width="1"/>
+<rect x="350" y="242.8" width="20" height="20" rx="5" fill="#EAF1FD"/>
+<g transform="translate(352.5 245.3)"><g transform="scale(0.625)"><g fill="none" stroke="#1F5BC4" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M16 19h6"/><path d="M16 2v4"/><path d="M19 16v6"/><path d="M21 12.598V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8.5"/><path d="M3 10h18"/><path d="M8 2v4"/></g></g></g>
+<text x="379" y="258" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Đặt sân</text>
+<rect x="345" y="271.4" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#C3D5F5" stroke-width="1"/>
+<rect x="350" y="275.2" width="20" height="20" rx="5" fill="#EAF1FD"/>
+<g transform="translate(352.5 277.7)"><g transform="scale(0.625)"><g fill="none" stroke="#1F5BC4" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></g></g></g>
+<text x="379" y="290.4" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Thanh toán QR</text>
+<rect x="345" y="303.8" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#C3D5F5" stroke-width="1"/>
+<rect x="350" y="307.6" width="20" height="20" rx="5" fill="#EAF1FD"/>
+<g transform="translate(352.5 310.1)"><g transform="scale(0.625)"><g fill="none" stroke="#1F5BC4" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></g></g></g>
+<text x="379" y="322.8" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Lịch sử và chi tiết đơn</text>
+<rect x="345" y="336.2" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#C3D5F5" stroke-width="1"/>
+<rect x="350" y="340" width="20" height="20" rx="5" fill="#EAF1FD"/>
+<g transform="translate(352.5 342.5)"><g transform="scale(0.625)"><g fill="none" stroke="#1F5BC4" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></g></g></g>
+<text x="379" y="355.2" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Voucher của tôi</text>
+<rect x="345" y="368.6" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#C3D5F5" stroke-width="1"/>
+<rect x="350" y="372.4" width="20" height="20" rx="5" fill="#EAF1FD"/>
+<g transform="translate(352.5 374.9)"><g transform="scale(0.625)"><g fill="none" stroke="#1F5BC4" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></g></g></g>
+<text x="379" y="387.6" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Nhóm đã tham gia</text>
+<rect x="345" y="401" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#C3D5F5" stroke-width="1"/>
+<rect x="350" y="404.8" width="20" height="20" rx="5" fill="#EAF1FD"/>
+<g transform="translate(352.5 407.3)"><g transform="scale(0.625)"><g fill="none" stroke="#1F5BC4" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></g></g></g>
+<text x="379" y="420" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Bài đăng tìm đồng đội</text>
+<rect x="345" y="433.4" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#C3D5F5" stroke-width="1"/>
+<rect x="350" y="437.2" width="20" height="20" rx="5" fill="#EAF1FD"/>
+<g transform="translate(352.5 439.7)"><g transform="scale(0.625)"><g fill="none" stroke="#1F5BC4" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></g></g></g>
+<text x="379" y="452.4" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Bài viết của tôi</text>
+<rect x="345" y="465.8" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#C3D5F5" stroke-width="1"/>
+<rect x="350" y="469.6" width="20" height="20" rx="5" fill="#EAF1FD"/>
+<g transform="translate(352.5 472.1)"><g transform="scale(0.625)"><g fill="none" stroke="#1F5BC4" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></g></g></g>
+<text x="379" y="484.8" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Hồ sơ cá nhân</text>
+<rect x="345" y="498.2" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#C3D5F5" stroke-width="1"/>
+<rect x="350" y="502" width="20" height="20" rx="5" fill="#EAF1FD"/>
+<g transform="translate(352.5 504.5)"><g transform="scale(0.625)"><g fill="none" stroke="#1F5BC4" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></g></g></g>
+<text x="379" y="517.2" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Thông báo</text>
+<rect x="660" y="163" width="300" height="62" rx="13" fill="#16244A" fill-opacity="0.1"/>
+<rect x="660" y="160" width="300" height="62" rx="13" fill="url(#g-head-partner)"/>
+<circle cx="693" cy="191" r="20" fill="#FFFFFF" fill-opacity="0.2"/>
+<g transform="translate(681 179)"><g transform="scale(1)"><g fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/><path d="M22 7v3a2 2 0 0 1-2 2a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 16 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 12 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 8 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 4 12a2 2 0 0 1-2-2V7"/></g></g></g>
+<text x="723" y="187" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="19.5" font-weight="700" fill="#FFFFFF">Cổng đối tác</text>
+<text x="723" y="207" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#FFFFFF" fill-opacity="0.88">Vào đầu tiên: Bảng điều khiển</text>
+<rect x="918" y="172" width="30" height="22" rx="11" fill="#FFFFFF" fill-opacity="0.22"/>
+<text x="933" y="188" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">13</text>
+<rect x="660" y="230" width="300" height="466.7" rx="13" fill="#F8F5FE" stroke="#D9CBF5" stroke-width="1.2"/>
+<path d="M810,222 V230" fill="none" stroke="#D9CBF5" stroke-width="2" stroke-linecap="round"/>
+<rect x="669" y="239" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#D9CBF5" stroke-width="1"/>
+<rect x="674" y="242.8" width="20" height="20" rx="5" fill="#F1EBFD"/>
+<g transform="translate(676.5 245.3)"><g transform="scale(0.625)"><g fill="none" stroke="#6A3FC8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M3 12h18"/><rect x="3" y="3" width="18" height="18" rx="2"/></g></g></g>
+<text x="703" y="258" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Bảng điều khiển</text>
+<rect x="669" y="271.4" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#D9CBF5" stroke-width="1"/>
+<rect x="674" y="275.2" width="20" height="20" rx="5" fill="#F1EBFD"/>
+<g transform="translate(676.5 277.7)"><g transform="scale(0.625)"><g fill="none" stroke="#6A3FC8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></g></g></g>
+<text x="703" y="290.4" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Thu ngân (POS)</text>
+<rect x="669" y="303.8" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#D9CBF5" stroke-width="1"/>
+<rect x="674" y="307.6" width="20" height="20" rx="5" fill="#F1EBFD"/>
+<g transform="translate(676.5 310.1)"><g transform="scale(0.625)"><g fill="none" stroke="#6A3FC8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></g></g></g>
+<text x="703" y="322.8" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Quản lý sân, bảng giá</text>
+<rect x="669" y="336.2" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#D9CBF5" stroke-width="1"/>
+<rect x="674" y="340" width="20" height="20" rx="5" fill="#F1EBFD"/>
+<g transform="translate(676.5 342.5)"><g transform="scale(0.625)"><g fill="none" stroke="#6A3FC8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/></g></g></g>
+<text x="703" y="355.2" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Đơn đặt sân</text>
+<rect x="669" y="368.6" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#D9CBF5" stroke-width="1"/>
+<rect x="674" y="372.4" width="20" height="20" rx="5" fill="#F1EBFD"/>
+<g transform="translate(676.5 374.9)"><g transform="scale(0.625)"><g fill="none" stroke="#6A3FC8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"/><path d="m7 16.5-4.74-2.85"/><path d="m7 16.5 5-3"/><path d="M7 16.5v5.17"/><path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"/><path d="m17 16.5-5-3"/><path d="m17 16.5 4.74-2.85"/><path d="M17 16.5v5.17"/><path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"/><path d="M12 8 7.26 5.15"/><path d="m12 8 4.74-2.85"/><path d="M12 13.5V8"/></g></g></g>
+<text x="703" y="387.6" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Dịch vụ, tồn kho, nhập hàng</text>
+<rect x="669" y="401" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#D9CBF5" stroke-width="1"/>
+<rect x="674" y="404.8" width="20" height="20" rx="5" fill="#F1EBFD"/>
+<g transform="translate(676.5 407.3)"><g transform="scale(0.625)"><g fill="none" stroke="#6A3FC8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></g></g></g>
+<text x="703" y="420" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Nhân viên quầy</text>
+<rect x="669" y="433.4" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#D9CBF5" stroke-width="1"/>
+<rect x="674" y="437.2" width="20" height="20" rx="5" fill="#F1EBFD"/>
+<g transform="translate(676.5 439.7)"><g transform="scale(0.625)"><g fill="none" stroke="#6A3FC8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="19" x2="5" y1="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></g></g></g>
+<text x="703" y="452.4" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Định giá động</text>
+<rect x="669" y="465.8" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#D9CBF5" stroke-width="1"/>
+<rect x="674" y="469.6" width="20" height="20" rx="5" fill="#F1EBFD"/>
+<g transform="translate(676.5 472.1)"><g transform="scale(0.625)"><g fill="none" stroke="#6A3FC8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7h6v6"/><path d="m22 7-8.5 8.5-5-5L2 17"/></g></g></g>
+<text x="703" y="484.8" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Dự đoán nhu cầu</text>
+<rect x="669" y="498.2" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#D9CBF5" stroke-width="1"/>
+<rect x="674" y="502" width="20" height="20" rx="5" fill="#F1EBFD"/>
+<g transform="translate(676.5 504.5)"><g transform="scale(0.625)"><g fill="none" stroke="#6A3FC8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></g></g></g>
+<text x="703" y="517.2" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Voucher, đánh giá</text>
+<rect x="669" y="530.6" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#D9CBF5" stroke-width="1"/>
+<rect x="674" y="534.3" width="20" height="20" rx="5" fill="#F1EBFD"/>
+<g transform="translate(676.5 536.8)"><g transform="scale(0.625)"><g fill="none" stroke="#6A3FC8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></g></g></g>
+<text x="703" y="549.6" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Bài viết, giải đấu</text>
+<rect x="669" y="563" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#D9CBF5" stroke-width="1"/>
+<rect x="674" y="566.8" width="20" height="20" rx="5" fill="#F1EBFD"/>
+<g transform="translate(676.5 569.3)"><g transform="scale(0.625)"><g fill="none" stroke="#6A3FC8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M7 16h8"/><path d="M7 11h12"/><path d="M7 6h3"/></g></g></g>
+<text x="703" y="582" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Doanh thu, báo cáo</text>
+<rect x="669" y="595.4" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#D9CBF5" stroke-width="1"/>
+<rect x="674" y="599.2" width="20" height="20" rx="5" fill="#F1EBFD"/>
+<g transform="translate(676.5 601.7)"><g transform="scale(0.625)"><g fill="none" stroke="#6A3FC8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></g></g></g>
+<text x="703" y="614.4" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Ví và quyết toán</text>
+<rect x="669" y="627.8" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#D9CBF5" stroke-width="1"/>
+<rect x="674" y="631.6" width="20" height="20" rx="5" fill="#F1EBFD"/>
+<g transform="translate(676.5 634.1)"><g transform="scale(0.625)"><g fill="none" stroke="#6A3FC8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></g></g></g>
+<text x="703" y="646.8" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Cài đặt</text>
+<rect x="984" y="163" width="300" height="62" rx="13" fill="#16244A" fill-opacity="0.1"/>
+<rect x="984" y="160" width="300" height="62" rx="13" fill="url(#g-head-staff)"/>
+<circle cx="1017" cy="191" r="20" fill="#FFFFFF" fill-opacity="0.2"/>
+<g transform="translate(1005 179)"><g transform="scale(1)"><g fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8"/><path d="M10 19v-3.96 3.15"/><path d="M7 19h5"/><rect width="6" height="10" x="16" y="12" rx="2"/></g></g></g>
+<text x="1047" y="187" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="19.5" font-weight="700" fill="#FFFFFF">Cổng nhân viên</text>
+<text x="1047" y="207" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#FFFFFF" fill-opacity="0.88">Vào đầu tiên: Đặt sân tại quầy</text>
+<rect x="1242" y="172" width="30" height="22" rx="11" fill="#FFFFFF" fill-opacity="0.22"/>
+<text x="1257" y="188" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">8</text>
+<rect x="984" y="230" width="300" height="466.7" rx="13" fill="#F3FAF7" stroke="#B3DFCD" stroke-width="1.2"/>
+<path d="M1134,222 V230" fill="none" stroke="#B3DFCD" stroke-width="2" stroke-linecap="round"/>
+<rect x="993" y="239" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#B3DFCD" stroke-width="1"/>
+<rect x="998" y="242.8" width="20" height="20" rx="5" fill="#E6F5EF"/>
+<g transform="translate(1000.5 245.3)"><g transform="scale(0.625)"><g fill="none" stroke="#13795B" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M3 12h18"/><rect x="3" y="3" width="18" height="18" rx="2"/></g></g></g>
+<text x="1027" y="258" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Bảng điều khiển</text>
+<rect x="993" y="271.4" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#B3DFCD" stroke-width="1"/>
+<rect x="998" y="275.2" width="20" height="20" rx="5" fill="#E6F5EF"/>
+<g transform="translate(1000.5 277.7)"><g transform="scale(0.625)"><g fill="none" stroke="#13795B" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></g></g></g>
+<text x="1027" y="290.4" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Thu ngân (POS)</text>
+<rect x="993" y="303.8" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#B3DFCD" stroke-width="1"/>
+<rect x="998" y="307.6" width="20" height="20" rx="5" fill="#E6F5EF"/>
+<g transform="translate(1000.5 310.1)"><g transform="scale(0.625)"><g fill="none" stroke="#13795B" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M16 19h6"/><path d="M16 2v4"/><path d="M19 16v6"/><path d="M21 12.598V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8.5"/><path d="M3 10h18"/><path d="M8 2v4"/></g></g></g>
+<text x="1027" y="322.8" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Đặt sân tại quầy</text>
+<rect x="993" y="336.2" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#B3DFCD" stroke-width="1"/>
+<rect x="998" y="340" width="20" height="20" rx="5" fill="#E6F5EF"/>
+<g transform="translate(1000.5 342.5)"><g transform="scale(0.625)"><g fill="none" stroke="#13795B" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></g></g></g>
+<text x="1027" y="355.2" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Đơn đặt sân</text>
+<rect x="993" y="368.6" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#B3DFCD" stroke-width="1"/>
+<rect x="998" y="372.4" width="20" height="20" rx="5" fill="#E6F5EF"/>
+<g transform="translate(1000.5 374.9)"><g transform="scale(0.625)"><g fill="none" stroke="#13795B" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></g></g></g>
+<text x="1027" y="387.6" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Dịch vụ &amp; Món</text>
+<rect x="993" y="401" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#B3DFCD" stroke-width="1"/>
+<rect x="998" y="404.8" width="20" height="20" rx="5" fill="#E6F5EF"/>
+<g transform="translate(1000.5 407.3)"><g transform="scale(0.625)"><g fill="none" stroke="#13795B" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"/><path d="m7 16.5-4.74-2.85"/><path d="m7 16.5 5-3"/><path d="M7 16.5v5.17"/><path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"/><path d="m17 16.5-5-3"/><path d="m17 16.5 4.74-2.85"/><path d="M17 16.5v5.17"/><path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"/><path d="M12 8 7.26 5.15"/><path d="m12 8 4.74-2.85"/><path d="M12 13.5V8"/></g></g></g>
+<text x="1027" y="420" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Tồn kho (chỉ xem)</text>
+<rect x="993" y="433.4" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#B3DFCD" stroke-width="1"/>
+<rect x="998" y="437.2" width="20" height="20" rx="5" fill="#E6F5EF"/>
+<g transform="translate(1000.5 439.7)"><g transform="scale(0.625)"><g fill="none" stroke="#13795B" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M7 16h8"/><path d="M7 11h12"/><path d="M7 6h3"/></g></g></g>
+<text x="1027" y="452.4" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Báo cáo</text>
+<rect x="993" y="465.8" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#B3DFCD" stroke-width="1"/>
+<rect x="998" y="469.6" width="20" height="20" rx="5" fill="#E6F5EF"/>
+<g transform="translate(1000.5 472.1)"><g transform="scale(0.625)"><g fill="none" stroke="#13795B" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></g></g></g>
+<text x="1027" y="484.8" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Tài khoản</text>
+<rect x="1308" y="163" width="300" height="62" rx="13" fill="#16244A" fill-opacity="0.1"/>
+<rect x="1308" y="160" width="300" height="62" rx="13" fill="url(#g-head-admin)"/>
+<circle cx="1341" cy="191" r="20" fill="#FFFFFF" fill-opacity="0.2"/>
+<g transform="translate(1329 179)"><g transform="scale(1)"><g fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></g></g></g>
+<text x="1371" y="187" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="19.5" font-weight="700" fill="#FFFFFF">Cổng quản trị</text>
+<text x="1371" y="207" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#FFFFFF" fill-opacity="0.88">Vào đầu tiên: Bảng điều khiển</text>
+<rect x="1566" y="172" width="30" height="22" rx="11" fill="#FFFFFF" fill-opacity="0.22"/>
+<text x="1581" y="188" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">14</text>
+<rect x="1308" y="230" width="300" height="466.7" rx="13" fill="#FEF6F7" stroke="#F2C3CB" stroke-width="1.2"/>
+<path d="M1458,222 V230" fill="none" stroke="#F2C3CB" stroke-width="2" stroke-linecap="round"/>
+<rect x="1317" y="239" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#F2C3CB" stroke-width="1"/>
+<rect x="1322" y="242.8" width="20" height="20" rx="5" fill="#FDEDF0"/>
+<g transform="translate(1324.5 245.3)"><g transform="scale(0.625)"><g fill="none" stroke="#C0283F" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M3 12h18"/><rect x="3" y="3" width="18" height="18" rx="2"/></g></g></g>
+<text x="1351" y="258" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Bảng điều khiển, thống kê</text>
+<rect x="1317" y="271.4" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#F2C3CB" stroke-width="1"/>
+<rect x="1322" y="275.2" width="20" height="20" rx="5" fill="#FDEDF0"/>
+<g transform="translate(1324.5 277.7)"><g transform="scale(0.625)"><g fill="none" stroke="#C0283F" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2"/><path d="M3 11h3c.8 0 1.6.3 2.1.9l1.1.9c1.6 1.6 4.1 1.6 5.7 0l1.1-.9c.5-.5 1.3-.9 2.1-.9H21"/></g></g></g>
+<text x="1351" y="290.4" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Báo cáo doanh thu</text>
+<rect x="1317" y="303.8" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#F2C3CB" stroke-width="1"/>
+<rect x="1322" y="307.6" width="20" height="20" rx="5" fill="#FDEDF0"/>
+<g transform="translate(1324.5 310.1)"><g transform="scale(0.625)"><g fill="none" stroke="#C0283F" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></g></g></g>
+<text x="1351" y="322.8" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Đơn đặt sân</text>
+<rect x="1317" y="336.2" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#F2C3CB" stroke-width="1"/>
+<rect x="1322" y="340" width="20" height="20" rx="5" fill="#FDEDF0"/>
+<g transform="translate(1324.5 342.5)"><g transform="scale(0.625)"><g fill="none" stroke="#C0283F" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="m9 13 2 2 4-4"/></g></g></g>
+<text x="1351" y="355.2" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Tất cả sân, duyệt sân</text>
+<rect x="1317" y="368.6" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#F2C3CB" stroke-width="1"/>
+<rect x="1322" y="372.4" width="20" height="20" rx="5" fill="#FDEDF0"/>
+<g transform="translate(1324.5 374.9)"><g transform="scale(0.625)"><g fill="none" stroke="#C0283F" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5 6.3 6.3a2.4 2.4 0 0 1 0 3.4L17 19"/><path d="M9.586 5.586A2 2 0 0 0 8.172 5H3a1 1 0 0 0-1 1v5.172a2 2 0 0 0 .586 1.414L8.29 18.29a2.426 2.426 0 0 0 3.42 0l3.58-3.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="6.5" cy="9.5" r=".5" fill="currentColor"/></g></g></g>
+<text x="1351" y="387.6" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Danh mục sân</text>
+<rect x="1317" y="401" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#F2C3CB" stroke-width="1"/>
+<rect x="1322" y="404.8" width="20" height="20" rx="5" fill="#FDEDF0"/>
+<g transform="translate(1324.5 407.3)"><g transform="scale(0.625)"><g fill="none" stroke="#C0283F" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></g></g></g>
+<text x="1351" y="420" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Người dùng, đối tác</text>
+<rect x="1317" y="433.4" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#F2C3CB" stroke-width="1"/>
+<rect x="1322" y="437.2" width="20" height="20" rx="5" fill="#FDEDF0"/>
+<g transform="translate(1324.5 439.7)"><g transform="scale(0.625)"><g fill="none" stroke="#C0283F" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></g></g></g>
+<text x="1351" y="452.4" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Voucher, thông báo</text>
+<rect x="1317" y="465.8" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#F2C3CB" stroke-width="1"/>
+<rect x="1322" y="469.6" width="20" height="20" rx="5" fill="#FDEDF0"/>
+<g transform="translate(1324.5 472.1)"><g transform="scale(0.625)"><g fill="none" stroke="#C0283F" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></g></g></g>
+<text x="1351" y="484.8" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Đánh giá</text>
+<rect x="1317" y="498.2" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#F2C3CB" stroke-width="1"/>
+<rect x="1322" y="502" width="20" height="20" rx="5" fill="#FDEDF0"/>
+<g transform="translate(1324.5 504.5)"><g transform="scale(0.625)"><g fill="none" stroke="#C0283F" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></g></g></g>
+<text x="1351" y="517.2" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Duyệt bài viết, giải đấu</text>
+<rect x="1317" y="530.6" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#F2C3CB" stroke-width="1"/>
+<rect x="1322" y="534.3" width="20" height="20" rx="5" fill="#FDEDF0"/>
+<g transform="translate(1324.5 536.8)"><g transform="scale(0.625)"><g fill="none" stroke="#C0283F" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="19" x2="5" y1="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></g></g></g>
+<text x="1351" y="549.6" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Tài chính, hoa hồng</text>
+<rect x="1317" y="563" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#F2C3CB" stroke-width="1"/>
+<rect x="1322" y="566.8" width="20" height="20" rx="5" fill="#FDEDF0"/>
+<g transform="translate(1324.5 569.3)"><g transform="scale(0.625)"><g fill="none" stroke="#C0283F" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></g></g></g>
+<text x="1351" y="582" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Quyết toán, rút tiền</text>
+<rect x="1317" y="595.4" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#F2C3CB" stroke-width="1"/>
+<rect x="1322" y="599.2" width="20" height="20" rx="5" fill="#FDEDF0"/>
+<g transform="translate(1324.5 601.7)"><g transform="scale(0.625)"><g fill="none" stroke="#C0283F" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></g></g></g>
+<text x="1351" y="614.4" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Báo cáo vi phạm</text>
+<rect x="1317" y="627.8" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#F2C3CB" stroke-width="1"/>
+<rect x="1322" y="631.6" width="20" height="20" rx="5" fill="#FDEDF0"/>
+<g transform="translate(1324.5 634.1)"><g transform="scale(0.625)"><g fill="none" stroke="#C0283F" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 12h-5"/><path d="M15 8h-5"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/></g></g></g>
+<text x="1351" y="646.8" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Nhật ký kiểm toán, blockchain</text>
+<rect x="1317" y="660.2" width="282" height="27.5" rx="7" fill="#FFFFFF" stroke="#F2C3CB" stroke-width="1"/>
+<rect x="1322" y="664" width="20" height="20" rx="5" fill="#FDEDF0"/>
+<g transform="translate(1324.5 666.5)"><g transform="scale(0.625)"><g fill="none" stroke="#C0283F" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></g></g></g>
+<text x="1351" y="679.2" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#22304A">Tài khoản quản trị</text>
+<path d="M162,44 V152" fill="none" stroke="#5C6A7E" stroke-width="2" stroke-linecap="round" stroke-dasharray="6 5"/>
+<path d="M162,160 L157.2,151 L166.8,151 Z" fill="#5C6A7E"/>
+<path d="M162,104 H328" fill="none" stroke="#5C6A7E" stroke-width="2" stroke-linecap="round"/>
+<path d="M336,104 L327,99.2 L327,108.8 Z" fill="#5C6A7E"/>
+<circle cx="162" cy="104" r="4" fill="#5C6A7E"/>
+<text x="251" y="95" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14" font-weight="600" fill="#5C6A7E" text-anchor="middle">đăng ký, đăng nhập</text>
+<text x="152" y="136" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14" font-weight="600" fill="#5C6A7E" text-anchor="end">xem không cần</text>
+<text x="152" y="153" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14" font-weight="600" fill="#5C6A7E" text-anchor="end">tài khoản</text>
+<path d="M486,44 L486,70" fill="none" stroke="#1F5BC4" stroke-width="2" stroke-linecap="round"/>
+<path d="M486,78 L481.2,69 L490.8,69 Z" fill="#1F5BC4"/>
+<path d="M486,130 L486,152" fill="none" stroke="#1F5BC4" stroke-width="2" stroke-linecap="round"/>
+<path d="M486,160 L481.2,151 L490.8,151 Z" fill="#1F5BC4"/>
+<path d="M810,44 L810,70" fill="none" stroke="#6A3FC8" stroke-width="2" stroke-linecap="round"/>
+<path d="M810,78 L805.2,69 L814.8,69 Z" fill="#6A3FC8"/>
+<path d="M810,130 L810,152" fill="none" stroke="#6A3FC8" stroke-width="2" stroke-linecap="round"/>
+<path d="M810,160 L805.2,151 L814.8,151 Z" fill="#6A3FC8"/>
+<path d="M1134,44 L1134,70" fill="none" stroke="#13795B" stroke-width="2" stroke-linecap="round"/>
+<path d="M1134,78 L1129.2,69 L1138.8,69 Z" fill="#13795B"/>
+<path d="M1134,130 L1134,152" fill="none" stroke="#13795B" stroke-width="2" stroke-linecap="round"/>
+<path d="M1134,160 L1129.2,151 L1138.8,151 Z" fill="#13795B"/>
+<path d="M1458,44 L1458,70" fill="none" stroke="#C0283F" stroke-width="2" stroke-linecap="round"/>
+<path d="M1458,78 L1453.2,69 L1462.8,69 Z" fill="#C0283F"/>
+<path d="M1458,130 L1458,152" fill="none" stroke="#C0283F" stroke-width="2" stroke-linecap="round"/>
+<path d="M1458,160 L1453.2,151 L1462.8,151 Z" fill="#C0283F"/>
+<path d="M14,729 H40" fill="none" stroke="#16244A" stroke-width="2" stroke-linecap="round"/>
+<path d="M48,729 L39,724.2 L39,733.8 Z" fill="#16244A"/>
+<text x="56" y="734" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14" fill="#22304A">điều hướng sau đăng nhập</text>
+<path d="M253.67999999999995,729 H279.67999999999995" fill="none" stroke="#5C6A7E" stroke-width="2" stroke-linecap="round" stroke-dasharray="6 5"/>
+<path d="M287.7,729 L278.7,724.2 L278.7,733.8 Z" fill="#5C6A7E"/>
+<text x="295.7" y="734" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14" fill="#22304A">truy cập công khai</text>
+<rect x="439.5" y="720" width="26" height="18" rx="9" fill="#6A3FC8"/>
+<text x="452.5" y="734" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">13</text>
+<text x="473.5" y="734" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14" fill="#22304A">số màn hình của cổng</text>
+<text x="1608" y="734" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" text-anchor="end"><tspan font-size="14" fill="#5C6A7E">Mỗi cổng có bộ chặn theo vai trò:</tspan><tspan dx="3.8" font-size="14" font-weight="600" fill="#22304A">chưa đăng nhập → trang đăng nhập; sai vai trò → trang chủ</tspan></text>
 </svg>
