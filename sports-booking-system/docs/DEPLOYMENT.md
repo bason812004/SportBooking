@@ -26,19 +26,25 @@ Làm theo thứ tự: chuẩn bị bảo mật, backend, frontend, rồi kiểm 
   = `prisma generate && npm run build`), region `syd1` (cạnh Supabase Sydney) và giới hạn 30 giây cho mỗi request.
 - Mọi đường dẫn đi vào một hàm `backend/api/index.js`; hàm này nạp app Express trong `dist/app.js` rồi xử lý request.
   Không có tiến trình chạy liên tục, nên `server.ts` (Socket.IO và các timer) không bao giờ chạy.
-- Đặt rõ `NODE_ENV=production` trong Environment Variables của project backend: bước chặn khởi động trong
-  `backend/src/config/productionEnv.ts` chỉ nhận ra Render/Railway/Fly/Heroku/Cloud Run, không nhận ra Vercel.
+- `NODE_ENV=production` là bắt buộc: thiếu biến này backend từ chối chạy, kể cả trên Vercel
+  (`backend/src/config/productionEnv.ts`, kiểm tra khi nạp `config/env.ts`).
 
 #### Cập nhật màn hình khi không có Socket.IO
 
 Vercel không giữ kết nối WebSocket. Frontend nhận ra backend chạy trên Vercel qua tên miền `*.vercel.app` trong
-`VITE_API_BASE_URL` và tắt Socket.IO (`frontend/src/lib/socket.ts`). Màn hình tự hỏi lại API theo chu kỳ:
+`VITE_API_BASE_URL` và tắt Socket.IO (`frontend/src/lib/socket.ts`). Màn hình được cập nhật theo hai đường
+(`frontend/src/hooks/useRealtime.ts`):
 
-- `/api/realtime/sync` (module `live-sync`) mỗi 3 giây: thay đổi do admin và đối tác làm (sân, voucher, tài chính,
-  duyệt đối tác...), thông báo mới, tài khoản bị khoá.
-- Trang thanh toán hỏi trạng thái thanh toán trong lúc chờ; lịch trống ở quầy nhân viên hỏi lại mỗi 1,5–10 giây.
-- Lịch tuần ở trang đặt sân của khách (`useWeeklySchedule`) không tự hỏi lại: trên Vercel lịch chỉ mới khi mở lại
-  trang hoặc đổi tuần, đổi sân con. Đặt trùng giờ vẫn bị backend chặn khi gửi đơn.
+- **Luôn có, không cần cài gì: hỏi lại `/api/realtime/sync`** (module `live-sync`). Mỗi thay đổi về đơn, sân, voucher,
+  kho, dịch vụ, tài chính, thông báo... tăng số phiên bản của nhóm dữ liệu đó (`liveSyncService.bump`); màn hình thấy
+  phiên bản mới thì tải lại phần liên quan, kể cả lịch tuần ở trang đặt sân. Chu kỳ: 3 giây khi đã đăng nhập, 10 giây
+  với khách chưa đăng nhập, 30 giây khi đã có kênh đẩy bên dưới. Ngoài ra trang thanh toán tự hỏi trạng thái thanh
+  toán, lịch trống ở quầy nhân viên hỏi lại mỗi 1,5–10 giây.
+- **Tuỳ chọn: đẩy qua Supabase Realtime Broadcast**, trễ dưới 1 giây. Bật khi đặt đủ bốn biến: `SUPABASE_URL` và
+  `SUPABASE_SERVICE_ROLE_KEY` cho backend (backend gửi sự kiện tới `/realtime/v1/api/broadcast`), `VITE_SUPABASE_URL` và
+  `VITE_SUPABASE_ANON_KEY` cho frontend (trình duyệt mở WebSocket thẳng tới Supabase). Kênh: `sportbooking:live-sync`,
+  `sportbooking:court:<id>` (giờ trống của một sân), `sportbooking:team-post:<id>` (chat đội). Biến `VITE_` được đóng
+  vào file JS lúc build, nên đổi xong phải deploy lại frontend. Thiếu biến nào thì màn hình chỉ dùng đường thứ nhất.
 
 Gắn tên miền riêng cho backend thì phải sửa điều kiện `isVercelServerless` trong `socket.ts`, nếu không trình duyệt
 sẽ cố mở WebSocket và lỗi liên tục.
@@ -103,7 +109,7 @@ khi thiếu các biến dưới đây (`backend/src/config/productionEnv.ts`):
 
 | Biến | Giá trị |
 | --- | --- |
-| `NODE_ENV` | `production`. Thiếu biến này, khách tự đánh dấu đã thanh toán được (`dev-complete`) và CORS mở cho mọi nguồn. Backend chạy trên Render/Railway/Fly/Heroku/Cloud Run mà không có `production` sẽ không khởi động; trên Vercel không có bước chặn này nên phải tự đặt. |
+| `NODE_ENV` | `production`. Thiếu biến này, khách tự đánh dấu đã thanh toán được (`dev-complete`) và CORS mở cho mọi nguồn. Backend chạy trên Render/Railway/Fly/Heroku/Cloud Run/Vercel mà không có `production` sẽ không khởi động. |
 | `FRONTEND_URL` | Địa chỉ frontend đã deploy, ví dụ `https://ten-app.vercel.app` (CORS, Socket.IO, link trong email). |
 | `PAYMENT_BANK_ID`, `PAYMENT_BANK_ACCOUNT`, `PAYMENT_BANK_OWNER` | Tài khoản ngân hàng của nền tảng: nhận tiền QR nội bộ và tiền đối tác trả nợ hoa hồng. Mặc định trong code là tài khoản demo. |
 | `PAYMENT_API_KEY`, `PAYMENT_SECRET_KEY`, `PAYMENT_WEBHOOK_SECRET`, `PAYMENT_RETURN_URL` | Bắt buộc khi `PAYMENT_PROVIDER=PAYOS`. `PAYMENT_RETURN_URL` là `https://ten-app.vercel.app/user/bookings`. |
@@ -111,6 +117,7 @@ khi thiếu các biến dưới đây (`backend/src/config/productionEnv.ts`):
 Ngoài ra cần `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET` (ít nhất 24 ký tự ngẫu nhiên), SMTP (OTP đăng ký sẽ lỗi nếu
 thiếu), Cloudinary (tải ảnh), `GEMINI_API_KEY` hoặc `ANTHROPIC_API_KEY` (chatbot). `ML_SERVICE_URL` để trống nếu
 không triển khai dịch vụ dự đoán nhu cầu (Python/FastAPI trong `ml/`); khi đó backend dùng mô hình theo luật.
+`SUPABASE_URL` và `SUPABASE_SERVICE_ROLE_KEY` là tuỳ chọn (đẩy sự kiện qua Supabase Realtime, xem 2.1).
 
 payOS: đăng ký webhook `https://<backend>/api/payments/webhook/payos` trong kênh thanh toán (xem
 `docs/GMAIL_PAYOS_SETUP.md`). Rút tiền của đối tác chuyển tay: admin duyệt, chuyển khoản từ tài khoản nền tảng rồi
