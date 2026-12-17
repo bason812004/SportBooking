@@ -1,6 +1,7 @@
 # Triển khai (Deployment)
 
-Frontend chạy trên Vercel, backend chạy trên Render hoặc Railway, database là project Supabase hiện có.
+Bản đang chạy đặt cả frontend lẫn backend trên Vercel (hai project riêng), database là project Supabase hiện có.
+Backend cũng chạy được trên Render hoặc Railway khi cần một tiến trình luôn bật (mục 2.2).
 Làm theo thứ tự: chuẩn bị bảo mật, backend, frontend, rồi kiểm tra sau khi deploy.
 
 ## 1. Trước khi deploy: bảo mật
@@ -17,20 +18,34 @@ Làm theo thứ tự: chuẩn bị bảo mật, backend, frontend, rồi kiểm 
   (`partner1`, `partner2`, `user1`) luôn giữ `123456` để demo; nếu site có khách thật, khoá hoặc xoá chúng.
 - Không đặt `PAYOUT_PROVIDER=fake` trên server thật.
 
-## 2. Backend (Render hoặc Railway)
+## 2. Backend
 
-- Root directory: `backend`
-- Build: `npm install && npx prisma generate && npm run build`
-- Start: `npm start`
-- Chạy **một** instance luôn bật (không dùng gói tự ngủ): bộ quét thanh toán, nhắc/tự kết thúc đơn quá giờ và
-  hàng đợi thông báo admin chạy ngay trong tiến trình backend; Socket.IO chưa có adapter cho nhiều instance.
-- Chọn region gần database: Supabase hiện ở `ap-southeast-2` (Sydney). Render/Railway không có Sydney thì chọn
-  Singapore. Từ máy ở Việt Nam mỗi truy vấn tới Sydney mất khoảng 0,6 giây, nên đặt backend xa database sẽ chậm rõ.
+### 2.1. Trên Vercel (bản đang chạy)
 
-### Backend trên Vercel: tác vụ nền
+- Root directory: `backend`. `backend/vercel.json` đã đặt lệnh cài (`npm install`), lệnh build (`npm run vercel-build`
+  = `prisma generate && npm run build`), region `syd1` (cạnh Supabase Sydney) và giới hạn 30 giây cho mỗi request.
+- Mọi đường dẫn đi vào một hàm `backend/api/index.js`; hàm này nạp app Express trong `dist/app.js` rồi xử lý request.
+  Không có tiến trình chạy liên tục, nên `server.ts` (Socket.IO và các timer) không bao giờ chạy.
+- Đặt rõ `NODE_ENV=production` trong Environment Variables của project backend: bước chặn khởi động trong
+  `backend/src/config/productionEnv.ts` chỉ nhận ra Render/Railway/Fly/Heroku/Cloud Run, không nhận ra Vercel.
 
-`backend/vercel.json` và `backend/api/index.js` chạy backend trên Vercel. Ở đó không có tiến trình chạy liên tục nên
-`server.ts` không bao giờ được gọi, và các tác vụ nền của nó (hết hạn QR, hỏi lại payOS, nhắc và tự kết thúc đơn quá
+#### Cập nhật màn hình khi không có Socket.IO
+
+Vercel không giữ kết nối WebSocket. Frontend nhận ra backend chạy trên Vercel qua tên miền `*.vercel.app` trong
+`VITE_API_BASE_URL` và tắt Socket.IO (`frontend/src/lib/socket.ts`). Màn hình tự hỏi lại API theo chu kỳ:
+
+- `/api/realtime/sync` (module `live-sync`) mỗi 3 giây: thay đổi do admin và đối tác làm (sân, voucher, tài chính,
+  duyệt đối tác...), thông báo mới, tài khoản bị khoá.
+- Trang thanh toán hỏi trạng thái thanh toán trong lúc chờ; lịch trống ở quầy nhân viên hỏi lại mỗi 1,5–10 giây.
+- Lịch tuần ở trang đặt sân của khách (`useWeeklySchedule`) không tự hỏi lại: trên Vercel lịch chỉ mới khi mở lại
+  trang hoặc đổi tuần, đổi sân con. Đặt trùng giờ vẫn bị backend chặn khi gửi đơn.
+
+Gắn tên miền riêng cho backend thì phải sửa điều kiện `isVercelServerless` trong `socket.ts`, nếu không trình duyệt
+sẽ cố mở WebSocket và lỗi liên tục.
+
+#### Tác vụ nền trên Vercel
+
+Vì `server.ts` không chạy, các tác vụ nền của nó (hết hạn QR, hỏi lại payOS, nhắc và tự kết thúc đơn quá
 giờ, hàng đợi thông báo admin, nhắc lịch định kỳ) chạy theo hai đường (`backend/src/modules/scheduled-jobs`):
 
 - **Theo request, không cần cài gì:** mỗi instance, tối đa 1 lần/phút, trước khi xử lý request sẽ nhả QR đã hết hạn,
@@ -68,20 +83,34 @@ Kiểm tra: `select * from cron.job_run_details order by start_time desc limit 5
 `select status_code, content from net._http_response order by created desc limit 5;` (mong đợi 200). Tắt:
 `select cron.unschedule('sportbooking-jobs');`.
 
-### Biến môi trường
+### 2.2. Trên Render hoặc Railway (tuỳ chọn)
+
+Ở đây `server.ts` chạy như một tiến trình luôn bật: Socket.IO đẩy sự kiện tới màn hình ngay lập tức và các tác vụ nền
+chạy theo timer, không cần cron.
+
+- Root directory: `backend`
+- Build: `npm install && npx prisma generate && npm run build`
+- Start: `npm start`
+- Chạy **một** instance luôn bật (không dùng gói tự ngủ): bộ quét thanh toán, nhắc/tự kết thúc đơn quá giờ và
+  hàng đợi thông báo admin chạy ngay trong tiến trình backend; Socket.IO chưa có adapter cho nhiều instance.
+- Chọn region gần database: Supabase hiện ở `ap-southeast-2` (Sydney). Render/Railway không có Sydney thì chọn
+  Singapore. Từ máy ở Việt Nam mỗi truy vấn tới Sydney mất khoảng 0,6 giây, nên đặt backend xa database sẽ chậm rõ.
+
+### 2.3. Biến môi trường
 
 Danh sách đầy đủ và giải thích nằm trong `backend/.env.example`. Trên server thật backend **từ chối khởi động**
 khi thiếu các biến dưới đây (`backend/src/config/productionEnv.ts`):
 
 | Biến | Giá trị |
 | --- | --- |
-| `NODE_ENV` | `production`. Thiếu biến này, khách tự đánh dấu đã thanh toán được (`dev-complete`) và CORS mở cho mọi nguồn. Backend chạy trên Render/Railway/Fly/Heroku/Cloud Run mà không có `production` sẽ không khởi động. |
+| `NODE_ENV` | `production`. Thiếu biến này, khách tự đánh dấu đã thanh toán được (`dev-complete`) và CORS mở cho mọi nguồn. Backend chạy trên Render/Railway/Fly/Heroku/Cloud Run mà không có `production` sẽ không khởi động; trên Vercel không có bước chặn này nên phải tự đặt. |
 | `FRONTEND_URL` | Địa chỉ frontend đã deploy, ví dụ `https://ten-app.vercel.app` (CORS, Socket.IO, link trong email). |
 | `PAYMENT_BANK_ID`, `PAYMENT_BANK_ACCOUNT`, `PAYMENT_BANK_OWNER` | Tài khoản ngân hàng của nền tảng: nhận tiền QR nội bộ và tiền đối tác trả nợ hoa hồng. Mặc định trong code là tài khoản demo. |
 | `PAYMENT_API_KEY`, `PAYMENT_SECRET_KEY`, `PAYMENT_WEBHOOK_SECRET`, `PAYMENT_RETURN_URL` | Bắt buộc khi `PAYMENT_PROVIDER=PAYOS`. `PAYMENT_RETURN_URL` là `https://ten-app.vercel.app/user/bookings`. |
 
 Ngoài ra cần `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET` (ít nhất 24 ký tự ngẫu nhiên), SMTP (OTP đăng ký sẽ lỗi nếu
-thiếu), Cloudinary (tải ảnh), `GEMINI_API_KEY` hoặc `ANTHROPIC_API_KEY` (chatbot).
+thiếu), Cloudinary (tải ảnh), `GEMINI_API_KEY` hoặc `ANTHROPIC_API_KEY` (chatbot). `ML_SERVICE_URL` để trống nếu
+không triển khai dịch vụ dự đoán nhu cầu (Python/FastAPI trong `ml/`); khi đó backend dùng mô hình theo luật.
 
 payOS: đăng ký webhook `https://<backend>/api/payments/webhook/payos` trong kênh thanh toán (xem
 `docs/GMAIL_PAYOS_SETUP.md`). Rút tiền của đối tác chuyển tay: admin duyệt, chuyển khoản từ tài khoản nền tảng rồi
