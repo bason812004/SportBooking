@@ -248,8 +248,8 @@ export function UserBookingDetailPage() {
   const address = courtAddress(court) || "Chưa cập nhật địa chỉ";
 
   return (
-    <div className="min-h-screen bg-[#f4f8f6] py-8 text-slate-950">
-      <div className="mx-auto max-w-7xl px-4">
+    <div className="min-h-screen bg-[#f4f8f6] py-5 sm:py-8 text-slate-950">
+      <div className="mx-auto max-w-7xl px-3 sm:px-4">
         {/* Back Link */}
         <button
           type="button"
@@ -377,7 +377,7 @@ export function UserBookingDetailPage() {
               <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-200">Chi tiết đặt sân & Dịch vụ</p>
               <div className="mt-2 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
                 <div>
-                  <h1 className="text-3xl font-black text-white">#{data.bookingCode}</h1>
+                  <h1 className="text-2xl sm:text-3xl font-black text-white">#{data.bookingCode}</h1>
                   <p className="mt-1 text-sm text-slate-200">{court?.name || "Sân thể thao"}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -394,8 +394,8 @@ export function UserBookingDetailPage() {
         </header>
 
         {/* Main Grid */}
-        <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_390px]">
-          <main className="space-y-6">
+        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_390px]">
+          <main className="min-w-0 space-y-6">
             {/* Timeline */}
             <Section title="Tiến trình đơn" icon={ShieldCheck}>
               <Timeline status={data.bookingStatus} paymentStatus={paymentStatus} />

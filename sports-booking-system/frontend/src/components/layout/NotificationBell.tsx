@@ -217,7 +217,7 @@ export function NotificationBell() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.985 }}
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            className="absolute right-0 top-full z-50 mt-2.5 flex max-h-[min(82vh,580px)] w-[380px] max-w-[calc(100vw-24px)] origin-top-right flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_12px_40px_-8px_rgba(15,23,42,0.18)] ring-1 ring-slate-900/5 sm:w-[420px]"
+            className="fixed inset-x-3 top-[74px] z-50 flex max-h-[min(80dvh,580px)] origin-top-right flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_12px_40px_-8px_rgba(15,23,42,0.18)] ring-1 ring-slate-900/5 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2.5 sm:w-[420px]"
           >
             {/* Sticky Header */}
             <div className="shrink-0 border-b border-slate-100 bg-white px-4 pb-3 pt-3.5">

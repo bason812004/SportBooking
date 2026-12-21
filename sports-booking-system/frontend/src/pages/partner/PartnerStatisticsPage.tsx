@@ -53,13 +53,13 @@ export function PartnerStatisticsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Doanh thu và hoa hồng</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold">Doanh thu và hoa hồng</h1>
           <p className="mt-2 text-slate-600">Theo ngày chơi, cùng sổ quyết toán với Ví & Quyết toán và Báo cáo.</p>
         </div>
         <Input label="Tháng" type="month" value={month} onChange={(event) => setMonth(event.target.value)} />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
         <Summary label="Doanh thu đã quyết toán" value={money(report.settled.grossAmount)} hint={`${report.settled.count} khoản`} />
         <Summary label="Phí hoa hồng" value={money(report.settled.commissionAmount)} tone="text-red-600" />
         <Summary label="Thực nhận" value={money(report.settled.netAmount)} tone="text-emerald-700" />

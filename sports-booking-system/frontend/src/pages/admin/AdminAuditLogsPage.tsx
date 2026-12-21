@@ -243,10 +243,10 @@ function EntryDetail({ log }: { log: AuditLog }) {
   const entries = log.metadata && typeof log.metadata === "object" ? Object.entries(log.metadata) : [];
   return (
     <div className="grid gap-4 rounded-xl border border-line bg-white p-4 text-sm md:grid-cols-2">
-      <div>
+      <div className="min-w-0">
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Nội dung</p>
         {entries.length ? (
-          <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
+          <dl className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[max-content_minmax(0,1fr)]">
             {entries.map(([key, value]) => (
               <Fragment key={key}>
                 <dt className="text-slate-500">{metadataLabel(key)}</dt>
@@ -258,7 +258,7 @@ function EntryDetail({ log }: { log: AuditLog }) {
           <p className="text-slate-500">Không có thông tin thêm.</p>
         )}
       </div>
-      <div className="space-y-1 font-mono text-xs text-slate-600">
+      <div className="min-w-0 space-y-1 font-mono text-xs text-slate-600">
         <p className="mb-2 font-sans text-xs font-semibold uppercase tracking-wide text-slate-500">Chuỗi hash</p>
         <p><span className="text-slate-400">Mã bản ghi:</span> {log.id}</p>
         <p className="break-all"><span className="text-slate-400">Hash trước:</span> {log.previousHash ?? "— (bản ghi đầu tiên)"}</p>

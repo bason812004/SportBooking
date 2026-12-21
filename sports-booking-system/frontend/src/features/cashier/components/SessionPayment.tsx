@@ -113,7 +113,7 @@ export function SessionPayment({ booking, onPaid, onRefreshTotals, onError }: {
             role="radio"
             aria-checked={method === value}
             onClick={() => setMethod(value)}
-            className={`flex flex-col items-center gap-1 rounded-xl border px-1 py-2 text-[11px] font-extrabold transition ${
+            className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-center text-[11px] font-extrabold leading-tight transition ${
               method === value ? "border-[#02712a] bg-green-50 text-[#02712a]" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
             }`}
           >

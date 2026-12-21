@@ -197,7 +197,7 @@ export function SiteHeader() {
       </div>
 
       {mobileOpen && (
-        <div className="border-t border-slate-200 bg-white px-4 py-5 shadow-lg lg:hidden">
+        <div className="max-h-[calc(100dvh-68px)] overflow-y-auto border-t border-slate-200 bg-white px-4 py-5 shadow-lg lg:hidden">
           <form onSubmit={handleSearchSubmit} className="mb-4 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
             <Search className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
             <input
@@ -238,8 +238,17 @@ export function SiteHeader() {
                 <NavLink onClick={() => setMobileOpen(false)} className={({ isActive }) => mobileNavClass(isActive)} to="/user/bookings">
                   {t("user.bookingHistory")}
                 </NavLink>
+                <NavLink onClick={() => setMobileOpen(false)} className={({ isActive }) => mobileNavClass(isActive)} to="/user/vouchers">
+                  {t("user.myVouchers")}
+                </NavLink>
                 <NavLink onClick={() => setMobileOpen(false)} className={({ isActive }) => mobileNavClass(isActive)} to="/user/team-groups">
                   {t("user.joinedGroups")}
+                </NavLink>
+                <NavLink onClick={() => setMobileOpen(false)} className={({ isActive }) => mobileNavClass(isActive)} to="/user/teammates">
+                  {t("user.myTeammatePosts")}
+                </NavLink>
+                <NavLink onClick={() => setMobileOpen(false)} className={({ isActive }) => mobileNavClass(isActive)} to="/user/blogs">
+                  {t("user.myPosts")}
                 </NavLink>
               </>
             )}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Banknote,
@@ -14,6 +14,7 @@ import {
   Landmark,
   Link2,
   LogOut,
+  Menu,
   Percent,
   Plus,
   Settings,
@@ -29,6 +30,7 @@ import {
   Boxes,
   Truck,
   Receipt,
+  X,
   type LucideIcon
 } from "lucide-react";
 import { useAuth } from "../../features/auth/hooks/useAuth";
@@ -107,6 +109,7 @@ export function DashboardLayout() {
   const navigate = useNavigate();
   // Where pages put their own top-bar buttons (TopBarActions), left of the bell.
   const [topBarSlot, setTopBarSlot] = useState<HTMLElement | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { t } = useLanguage();
   const isAdmin = user?.role === "ADMIN";
   const isRecipient = user?.role === "RECIPIENT";
@@ -125,8 +128,113 @@ export function DashboardLayout() {
     .filter((item) => pathname === item.to || pathname.startsWith(`${item.to}/`))
     .sort((a, b) => b.to.length - a.to.length)[0];
 
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setMobileMenuOpen(false);
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [mobileMenuOpen]);
+
   return (
     <div className="min-h-screen bg-[#f7f8f8] text-[#111811]">
+      {/* Mobile Slide-over Drawer (< md) so Partner / Recipient / Admin have full navigation on phones */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 flex md:hidden" role="dialog" aria-modal="true" aria-label={portalTitle}>
+          <div
+            className="fixed inset-0 bg-slate-950/50 backdrop-blur-[1px]"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-10 flex h-full w-[290px] max-w-[85vw] flex-col border-r border-[#c8d8c3] bg-[#eaf3e7] shadow-2xl">
+            <div className="flex shrink-0 items-start justify-between gap-3 px-5 pb-4 pt-5">
+              <div className="min-w-0">
+                <p className="truncate text-2xl font-extrabold leading-tight text-[#02712a]">{portalTitle}</p>
+                <p className="mt-1 truncate text-xs font-semibold uppercase tracking-widest text-slate-600">{portalSubtitle}</p>
+              </div>
+              <button
+                type="button"
+                aria-label={t("Đóng menu")}
+                onClick={() => setMobileMenuOpen(false)}
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/75 text-slate-700 transition hover:bg-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mx-4 mb-2 flex items-center gap-3 rounded-xl bg-white/60 p-3">
+              {user?.avatarUrl ? (
+                <img className="h-11 w-11 shrink-0 rounded-full object-cover" src={user.avatarUrl} alt={profileName} />
+              ) : (
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-base font-extrabold text-white">
+                  {profileName.charAt(0).toUpperCase()}
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold">{profileName}</p>
+                <p className="truncate text-xs text-slate-600">{profileRole}</p>
+              </div>
+            </div>
+
+            <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-2">
+              {items.map((item, index) => (
+                <div key={item.to}>
+                  {item.group && (!items[index - 1] || items[index - 1].group !== item.group) && (
+                    <p className="truncate px-3 pb-1.5 pt-4 text-[11px] font-bold uppercase tracking-wider text-slate-600 first:pt-1">
+                      {item.group}
+                    </p>
+                  )}
+                  <NavLink
+                    to={item.to}
+                    end={item.to === "/admin/courts"}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `flex h-11 items-center gap-3 rounded-lg px-3.5 text-sm font-bold tracking-wide transition ${
+                        isActive ? "bg-blue-600 text-white shadow-md" : "text-[#26352b] hover:bg-white/70"
+                      }`
+                    }
+                  >
+                    <item.icon className="h-5 w-5 shrink-0" />
+                    <span className="truncate">{t(item.label)}</span>
+                  </NavLink>
+                </div>
+              ))}
+            </nav>
+
+            <div className="shrink-0 border-t border-[#c8d8c3] bg-[#eaf3e7] p-3.5">
+              {!isAdmin && !isRecipient && (
+                <Button
+                  className="mb-2.5 h-11 w-full rounded-lg bg-[#24c866] text-sm text-[#05270e] hover:bg-[#16a34a]"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    navigate("/partner/courts/create");
+                  }}
+                >
+                  <Plus className="h-4 w-4 shrink-0" />
+                  <span>{t("Thêm sân mới")}</span>
+                </Button>
+              )}
+              <Button
+                className="h-10 w-full rounded-lg"
+                variant="secondary"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  logout();
+                }}
+              >
+                <LogOut className="h-4 w-4 shrink-0" />
+                <span>{t("Đăng xuất")}</span>
+              </Button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Desktop & Tablet Rail Sidebar (>= md) */}
       <aside className="group fixed inset-y-0 left-0 z-30 hidden w-20 flex-col overflow-hidden border-r border-[#c8d8c3] bg-[#eaf3e7] transition-[width] duration-200 ease-in-out md:flex hover:w-80">
         <div className="shrink-0 px-6 pb-4 pt-6">
           <p className="hidden truncate text-3xl font-extrabold leading-tight text-[#02712a] group-hover:block">{portalTitle}</p>
@@ -184,19 +292,30 @@ export function DashboardLayout() {
           </Button>
         </div>
       </aside>
-      <main className="md:pl-20">
+      <main className="min-w-0 md:pl-20">
         {/* One bar on every page, so the bell keeps its place whatever the page's header looks like. */}
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-[#e3ebe0] bg-[#f7f8f8]/90 px-4 backdrop-blur md:px-6">
-          <p className="min-w-0 truncate text-sm font-semibold text-slate-500">
-            {current?.group && <span>{t(current.group)} / </span>}
-            {current && <span className="text-ink">{t(current.label)}</span>}
-          </p>
+        <header className="sticky top-0 z-20 flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-[#e3ebe0] bg-[#f7f8f8]/95 px-3 py-2 backdrop-blur sm:px-4 md:px-6">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <button
+              type="button"
+              aria-label={t("Mở menu điều hướng")}
+              aria-expanded={mobileMenuOpen}
+              onClick={() => setMobileMenuOpen(true)}
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#c8d8c3] bg-white text-[#26352b] transition hover:bg-[#eaf3e7] md:hidden"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <p className="min-w-0 truncate text-sm font-semibold text-slate-500">
+              {current?.group && <span className="hidden sm:inline">{t(current.group)} / </span>}
+              {current && <span className="text-ink">{t(current.label)}</span>}
+            </p>
+          </div>
           <div className="flex shrink-0 items-center gap-2">
-            <div ref={setTopBarSlot} className="flex items-center gap-2 empty:hidden" />
+            <div ref={setTopBarSlot} className="flex flex-wrap items-center justify-end gap-1.5 empty:hidden sm:gap-2" />
             <NotificationBell />
           </div>
         </header>
-        <div className="px-4 pb-12 pt-5 md:px-6">
+        <div className="min-w-0 px-3 pb-12 pt-4 sm:px-4 md:px-6 md:pt-5">
           <TopBarSlotContext.Provider value={topBarSlot}>
             <Outlet />
           </TopBarSlotContext.Provider>

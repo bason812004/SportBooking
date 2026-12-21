@@ -233,8 +233,8 @@ export function PartnerStaffPage() {
       </Table>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-3 sm:p-4">
+          <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 sm:p-6 shadow-2xl">
             <h2 className="text-xl font-bold mb-4 text-slate-800">
               {editStaff ? "Cập nhật nhân viên" : "Thêm tài khoản nhân viên"}
             </h2>
@@ -247,16 +247,16 @@ export function PartnerStaffPage() {
               {!editStaff && (
                 <div>
                   <label className="block text-sm font-semibold text-slate-600 mb-1">Mã nhân viên (Đuôi email)</label>
-                  <div className="flex items-center gap-1">
-                    <span className="font-mono text-sm text-slate-500 bg-slate-100 p-2 rounded-lg border">{localPart}+</span>
+                  <div className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap">
+                    <span className="max-w-full truncate font-mono text-xs sm:text-sm text-slate-500 bg-slate-100 px-2 py-2 rounded-lg border">{localPart}+</span>
                     <Input
                       value={emailSuffix}
                       onChange={(e) => setEmailSuffix(e.target.value)}
                       placeholder="nv1"
-                      className="font-mono"
+                      className="min-w-[90px] flex-1 font-mono"
                       required
                     />
-                    <span className="font-mono text-sm text-slate-500 bg-slate-100 p-2 rounded-lg border">@{domain}</span>
+                    <span className="max-w-full truncate font-mono text-xs sm:text-sm text-slate-500 bg-slate-100 px-2 py-2 rounded-lg border">@{domain}</span>
                   </div>
                   <p className="text-xs text-slate-500 mt-1 font-medium">
                     Email đăng nhập sẽ là: <span className="font-bold text-slate-700">{localPart}+{emailSuffix || "nv1"}@{domain}</span>

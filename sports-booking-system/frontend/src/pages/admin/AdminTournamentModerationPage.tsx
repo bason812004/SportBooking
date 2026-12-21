@@ -136,8 +136,8 @@ export function AdminTournamentModerationPage() {
 function TournamentDetailModal({ tournament, onClose }: { tournament: PendingTournament | null; onClose: () => void }) {
   if (!tournament) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4 py-6" onMouseDown={onClose}>
-      <div className="relative w-full max-w-lg rounded-lg bg-white p-6 shadow-xl" onMouseDown={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/45 p-3 sm:px-4 sm:py-6" onMouseDown={onClose}>
+      <div className="relative max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 sm:p-6 shadow-xl" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-bold">Chi tiết giải đấu</h2>
           <Button variant="secondary" onClick={onClose}>Đóng</Button>

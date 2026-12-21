@@ -728,9 +728,9 @@ export function PartnerInventoryPage() {
               </span>
             </div>
           ) : null}
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <table className="w-full text-left text-sm text-slate-700">
-            <thead className="bg-slate-50 text-xs uppercase font-extrabold text-slate-600 border-b border-slate-200">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <table className="w-full min-w-[680px] text-left text-sm text-slate-700">
+            <thead className="whitespace-nowrap bg-slate-50 text-xs uppercase font-extrabold text-slate-600 border-b border-slate-200">
               <tr>
                 <th className="p-4">Sản phẩm</th>
                 {showSuggestionCourt ? <th className="p-4">Cụm sân</th> : null}

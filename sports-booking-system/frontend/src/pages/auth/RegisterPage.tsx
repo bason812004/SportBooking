@@ -78,9 +78,9 @@ export function RegisterPage() {
   });
 
   return (
-    <div className="mx-auto max-w-md rounded-xl border border-line bg-white p-6 shadow-sm">
+    <div className="mx-3 my-6 sm:mx-auto sm:my-10 max-w-md rounded-2xl border border-line bg-white p-5 shadow-sm sm:p-6">
       {/* Progress Steps Header */}
-      <div className="mb-6 flex items-center justify-between border-b border-line pb-4">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-4">
         <div className="flex items-center gap-2">
           <div className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold ${step === 1 ? "bg-action text-white" : "bg-emerald-100 text-emerald-700"}`}>
             {step === 1 ? "1" : "✓"}

@@ -19,7 +19,7 @@ export function ScrollToTopButton() {
       aria-label={t("Cuộn lên đầu trang")}
       title={t("Cuộn lên đầu trang")}
       onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-      className={`fixed bottom-6 right-6 z-50 grid h-12 w-12 place-items-center rounded-full bg-[#0f2140] text-white shadow-xl shadow-slate-900/20 transition duration-200 hover:-translate-y-1 hover:bg-[#2563eb] ${
+      className={`fixed bottom-4 right-4 z-40 grid h-11 w-11 place-items-center rounded-full bg-[#0f2140] text-white shadow-xl shadow-slate-900/20 transition duration-200 hover:-translate-y-1 hover:bg-[#2563eb] sm:bottom-6 sm:right-6 sm:h-12 sm:w-12 ${
         visible ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0"
       }`}
     >

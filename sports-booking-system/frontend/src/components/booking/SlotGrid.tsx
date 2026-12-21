@@ -25,7 +25,7 @@ export function SlotGrid({
   loading,
   minPrice,
   minStartTime,
-  columnsClassName = "grid-cols-3 sm:grid-cols-4 lg:grid-cols-6"
+  columnsClassName = "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6"
 }: {
   slots: SlotGridSlot[];
   selected: SlotGridSelection[];

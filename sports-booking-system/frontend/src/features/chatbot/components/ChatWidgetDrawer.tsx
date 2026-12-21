@@ -28,7 +28,7 @@ export function ChatWidgetDrawer({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="fixed bottom-40 right-6 z-50 flex max-h-[600px] w-[calc(100vw-3rem)] max-w-[380px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+    <div className="fixed inset-x-3 bottom-[84px] z-50 flex max-h-[min(600px,calc(100dvh-6.5rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:inset-x-auto sm:bottom-40 sm:right-6 sm:w-[380px]">
       <div className="flex items-center justify-between border-b border-slate-200 bg-emerald-600 px-4 py-3 text-white">
         <div>
           <p className="font-black">{t("title")}</p>

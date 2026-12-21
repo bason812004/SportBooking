@@ -434,13 +434,15 @@ export function TeamGroupChatPage() {
   const group = post.data;
 
   return (
-    <main className="bg-[#f5f7fb] px-4 py-8 text-slate-950">
-      <div className="mx-auto grid max-w-6xl gap-5 lg:grid-cols-[340px_1fr]">
-        <aside className="space-y-4">
-          <button onClick={() => navigate(-1)} className="inline-flex items-center gap-2 text-sm font-black text-emerald-700 hover:text-emerald-900">
-            <ArrowLeft className="h-4 w-4" />
-            Quay lại
-          </button>
+    <main className="bg-[#f5f7fb] px-3 py-5 sm:px-4 sm:py-8 text-slate-950">
+      <div className="mx-auto max-w-6xl space-y-4">
+        <button onClick={() => navigate(-1)} className="inline-flex items-center gap-2 text-sm font-black text-emerald-700 hover:text-emerald-900">
+          <ArrowLeft className="h-4 w-4" />
+          Quay lại
+        </button>
+
+        <div className="grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
+          <aside className="order-2 min-w-0 space-y-4 lg:order-1">
 
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex flex-wrap gap-2">
@@ -499,10 +501,10 @@ export function TeamGroupChatPage() {
           </section>
         </aside>
 
-        <section className="flex h-[78vh] min-h-[520px] max-h-[820px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-slate-200 px-5 py-4">
-            <h2 className="text-xl font-black">Chat nhóm</h2>
-            <p className="text-sm font-semibold text-slate-500">Tin nhắn realtime cho nhóm chơi thể thao này.</p>
+        <section className="order-1 flex h-[72dvh] min-h-[440px] max-h-[820px] min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:order-2 lg:h-[78vh] lg:min-h-[520px]">
+          <div className="border-b border-slate-200 px-4 py-3 sm:px-5 sm:py-4">
+            <h2 className="text-lg font-black sm:text-xl">Chat nhóm</h2>
+            <p className="text-xs font-semibold text-slate-500 sm:text-sm">Tin nhắn realtime cho nhóm chơi thể thao này.</p>
           </div>
 
           {!isMember ? (
@@ -574,7 +576,7 @@ export function TeamGroupChatPage() {
                         onTouchEnd={handleTouchEnd}
                       >
                         {!mine && <Avatar name={senderName} src={senderAvatar} />}
-                        <div className="relative max-w-[78%]">
+                        <div className="relative max-w-[85%] sm:max-w-[78%]">
                           <div className={`rounded-2xl px-3 py-2 text-sm ${mine ? "bg-emerald-700 text-white" : "bg-white text-slate-800 ring-1 ring-slate-200"}`}>
                             {!mine && <p className="mb-1 text-xs font-black text-emerald-700">{senderName}</p>}
                             <MessageBody chat={chat} mine={mine} />
@@ -656,8 +658,8 @@ export function TeamGroupChatPage() {
                 </div>
               )}
 
-              <form onSubmit={handleSend} className="flex items-center gap-2 border-t border-slate-200 p-4">
-                <label className="cursor-pointer rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-50" title="Gửi ảnh">
+              <form onSubmit={handleSend} className="flex items-center gap-1.5 sm:gap-2 border-t border-slate-200 p-2.5 sm:p-4">
+                <label className="shrink-0 cursor-pointer rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-50" title="Gửi ảnh">
                   <ImageIcon className="h-5 w-5" />
                   <input
                     type="file"
@@ -670,7 +672,7 @@ export function TeamGroupChatPage() {
                     }}
                   />
                 </label>
-                <label className="cursor-pointer rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-50" title="Gửi video">
+                <label className="shrink-0 cursor-pointer rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-50" title="Gửi video">
                   <VideoIcon className="h-5 w-5" />
                   <input
                     type="file"
@@ -688,16 +690,17 @@ export function TeamGroupChatPage() {
                   onChange={(event) => setMessage(event.target.value)}
                   maxLength={1000}
                   placeholder="Nhập tin nhắn..."
-                  className="min-w-0 flex-1 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold outline-none focus:border-emerald-600"
+                  className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2.5 sm:px-4 sm:py-3 text-sm font-semibold outline-none focus:border-emerald-600"
                 />
-                <button type="submit" disabled={sending || (!message.trim() && !pendingMedia)} className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-black text-white transition hover:bg-emerald-800 disabled:opacity-50">
+                <button type="submit" disabled={sending || (!message.trim() && !pendingMedia)} className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-emerald-700 px-3.5 py-2.5 sm:px-5 sm:py-3 text-sm font-black text-white transition hover:bg-emerald-800 disabled:opacity-50" aria-label="Gửi tin nhắn">
                   {sending || uploadingMedia ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                  {uploadingMedia ? "Đang tải lên..." : "Gửi"}
+                  <span className="hidden sm:inline">{uploadingMedia ? "Đang tải lên..." : "Gửi"}</span>
                 </button>
               </form>
             </>
           )}
         </section>
+        </div>
       </div>
     </main>
   );

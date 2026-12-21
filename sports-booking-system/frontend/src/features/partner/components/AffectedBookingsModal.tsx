@@ -35,8 +35,8 @@ export function AffectedBookingsModal({
   if (!open) return null;
   const count = bookings?.length ?? 0;
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
-      <div className="w-full max-w-lg rounded-2xl bg-white p-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-3 sm:p-4">
+      <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 sm:p-6 shadow-xl">
         <h2 className="text-xl font-bold">{title}</h2>
         <div className="mt-2 text-sm text-slate-600">{description}</div>
         <div className="mt-4">

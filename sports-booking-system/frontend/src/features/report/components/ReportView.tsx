@@ -82,7 +82,7 @@ export function ReportView({
       ) : overview.isError ? (
         <ErrorState message={overview.error.message} onRetry={() => void overview.refetch()} />
       ) : (
-        <div className={`grid gap-4 ${includeCommission ? "md:grid-cols-3 lg:grid-cols-4" : "md:grid-cols-3 lg:grid-cols-5"}`}>
+        <div className={`grid gap-3 sm:grid-cols-2 sm:gap-4 ${includeCommission ? "md:grid-cols-3 lg:grid-cols-4" : "md:grid-cols-3 lg:grid-cols-5"}`}>
           <StatCard label="Tổng doanh thu" value={currency(overview.data.totalRevenue)} icon={Wallet} iconBg="bg-emerald-100 text-emerald-700" />
           {includeCommission ? (
             <StatCard
@@ -125,7 +125,7 @@ export function ReportView({
         tại sân". Đơn trả tại quầy trước 22/10/2026 chưa có dòng quyết toán nên không có trong doanh thu.
       </p>
 
-      <section className="flex h-96 flex-col rounded-2xl border border-slate-200 bg-white p-5">
+      <section className="flex h-72 sm:h-96 flex-col rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
         <h2 className="mb-3 font-black text-slate-800">Doanh thu theo thời gian</h2>
         {revenue.isLoading ? (
           <LoadingState />
@@ -150,7 +150,7 @@ export function ReportView({
       </section>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <section className="flex h-80 flex-col rounded-2xl border border-slate-200 bg-white p-5">
+        <section className="min-w-0 flex h-80 flex-col rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
           <h2 className="mb-3 font-black text-slate-800">Booking theo trạng thái</h2>
           {bookings.isLoading ? (
             <LoadingState />
@@ -171,7 +171,7 @@ export function ReportView({
           )}
         </section>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
+        <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
           <h2 className="mb-3 font-black text-slate-800">Dịch vụ bán ra (đơn đã hoàn tất)</h2>
           {services.isLoading ? (
             <LoadingState />
@@ -180,8 +180,8 @@ export function ReportView({
           ) : services.data.length === 0 ? (
             <p className="text-sm font-semibold text-slate-500">Không có dịch vụ nào được bán trong khoảng thời gian này.</p>
           ) : (
-            <div className="max-h-72 overflow-y-auto">
-              <table className="w-full text-sm">
+            <div className="max-h-72 overflow-auto">
+              <table className="w-full min-w-[300px] text-sm">
                 <thead>
                   <tr className="text-left text-xs font-bold uppercase text-slate-500">
                     <th className="pb-2">Dịch vụ</th>

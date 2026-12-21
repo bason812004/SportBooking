@@ -91,7 +91,7 @@ export function DayView(props: DayViewProps) {
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
-        <div className="flex items-center gap-2 text-xs font-bold">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
           <span className="rounded-full bg-emerald-50 px-3 py-1 text-emerald-700">
             {totals.available} {language === "en" ? "available" : "còn trống"}
           </span>
@@ -142,7 +142,7 @@ export function DayView(props: DayViewProps) {
               <li
                 key={selectedKey}
                 className={clsx(
-                  "grid grid-cols-[88px_minmax(0,1fr)_120px] items-center gap-3 px-4 py-3 transition",
+                  "flex flex-wrap items-center justify-between gap-2 px-3 py-3 transition sm:grid sm:grid-cols-[100px_minmax(0,1fr)_auto] sm:gap-3 sm:px-4",
                   interactive && "hover:bg-emerald-50/40"
                 )}
               >
@@ -169,7 +169,7 @@ export function DayView(props: DayViewProps) {
                     </span>
                   )}
                 </div>
-                <div className="flex items-center justify-end gap-2">
+                <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
                   <span className="text-sm font-black text-slate-800">
                     {formatPrice(slot.finalPrice)}
                   </span>

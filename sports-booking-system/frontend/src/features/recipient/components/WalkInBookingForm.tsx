@@ -793,7 +793,7 @@ export function WalkInScheduleField({ walkIn, columnsClassName }: { walkIn: Walk
               onToggle={(slot) => setWalkInSlots((current) => toggleSlotSelection(current, slot))}
               loading={surfaceAvailability.isLoading}
               minPrice={0}
-              columnsClassName={columnsClassName ?? "grid-cols-3"}
+              columnsClassName={columnsClassName ?? "grid-cols-2 sm:grid-cols-3"}
             />
           </div>
           {slotClusters.length > 0 ? (

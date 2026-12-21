@@ -83,7 +83,7 @@ export function ServicePriceHistoryModal({ service, onClose }: { service: Servic
                   {formatDateTime(entry.changedAt)}
                 </time>
               </div>
-              <dl className="mt-2 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-y-1 text-sm">
+              <dl className="mt-2 grid grid-cols-1 gap-y-1 sm:grid-cols-[5.5rem_minmax(0,1fr)] text-sm">
                 <dt className="text-slate-500">Giá bán</dt>
                 <dd>
                   <PriceMove entry={entry} field="price" />

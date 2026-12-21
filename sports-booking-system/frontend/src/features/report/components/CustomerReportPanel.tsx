@@ -106,9 +106,9 @@ export function CustomerReportPanel({ userId }: { userId: string }) {
         <StatCard label="Tổng chi tiêu" value={currency(data.summary.totalSpent)} icon={UserIcon} iconBg="bg-blue-100 text-blue-700" />
       </div>
 
-      <div className="max-h-96 overflow-y-auto">
-        <table className="w-full text-sm">
-          <thead>
+      <div className="max-h-96 overflow-auto">
+        <table className="w-full min-w-[540px] text-sm">
+          <thead className="whitespace-nowrap">
             <tr className="text-left text-xs font-bold uppercase text-slate-500">
               <th className="pb-2">Mã booking</th>
               <th className="pb-2">Ngày</th>

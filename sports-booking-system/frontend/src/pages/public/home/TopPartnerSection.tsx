@@ -53,16 +53,16 @@ export function TopPartnerSection() {
         <div className="grid gap-5 lg:grid-cols-3">
           {partners.map((partner, index) => (
             <Reveal key={partner.id} delay={index * 0.05}>
-              <article className="rounded-[2rem] border border-slate-200 bg-white p-7 shadow-sm transition hover:-translate-y-1 hover:shadow-xl">
-                <div className="flex items-start justify-between gap-4">
-                  <span className="grid h-14 w-14 place-items-center rounded-2xl bg-emerald-50 text-[#0f766e]"><Building2 className="h-7 w-7" /></span>
-                  <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-black text-emerald-800">
+              <article className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-xl sm:p-7">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <span className="grid h-12 w-12 place-items-center rounded-2xl bg-emerald-50 text-[#0f766e] sm:h-14 sm:w-14"><Building2 className="h-6 w-6 sm:h-7 sm:w-7" /></span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-black text-emerald-800">
                     <BadgeCheck className="h-4 w-4" />
                     Đối tác xác thực
                   </span>
                 </div>
-                <h3 className="mt-6 break-words text-2xl font-black">{partner.name}</h3>
-                <div className="mt-6 grid grid-cols-3 gap-3">
+                <h3 className="mt-5 break-words text-xl font-black sm:mt-6 sm:text-2xl">{partner.name}</h3>
+                <div className="mt-5 grid grid-cols-3 gap-2 sm:mt-6 sm:gap-3">
                   <Metric label="Sân" value={partner.courts} />
                   <Metric label="Đánh giá" value={partner.rating || "Mới"} />
                   <Metric label="Review" value={partner.reviews} />
@@ -86,9 +86,9 @@ export function TopPartnerSection() {
 
 function Metric({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="rounded-2xl bg-slate-50 p-4">
-      <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-400">{label}</p>
-      <p className="mt-1 text-xl font-black">{value}</p>
+    <div className="min-w-0 rounded-xl bg-slate-50 p-2.5 sm:rounded-2xl sm:p-4">
+      <p className="truncate text-[10px] font-bold uppercase tracking-wider text-slate-500 sm:text-xs sm:tracking-[0.14em]">{label}</p>
+      <p className="mt-1 truncate text-base font-black sm:text-xl">{value}</p>
     </div>
   );
 }

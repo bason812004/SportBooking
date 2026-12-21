@@ -252,8 +252,8 @@ export function AdminSettlementsPage() {
       </section>
 
       {settling && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-3 sm:p-4">
+          <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 sm:p-6 shadow-xl">
             <h2 className="text-xl font-bold">Quyết toán khoản này?</h2>
             <p className="mt-2 text-sm text-slate-600">
               Booking <b>{settling.booking?.bookingCode ?? settling.bookingId}</b> — đối tác nhận <b>{money(settling.netAmount)}</b>.{" "}

@@ -176,12 +176,12 @@ export function TeammateDetailPage() {
       />
 
       {qrOpen && item.zaloQrImage && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/60 px-4" onClick={() => setQrOpen(false)}>
-          <div className="relative rounded-3xl bg-white p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+        <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/60 p-4" onClick={() => setQrOpen(false)}>
+          <div className="relative max-h-[90dvh] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <button onClick={() => setQrOpen(false)} className="absolute right-3 top-3 rounded-full bg-slate-100 p-2 hover:bg-slate-200" aria-label="Đóng">
               <X className="h-4 w-4" />
             </button>
-            <img src={item.zaloQrImage} alt="QR nhóm cũ" className="mt-8 h-72 w-72 rounded-2xl object-cover" />
+            <img src={item.zaloQrImage} alt="QR nhóm cũ" className="mt-8 h-64 w-64 max-w-full rounded-2xl object-cover sm:h-72 sm:w-72" />
           </div>
         </div>
       )}

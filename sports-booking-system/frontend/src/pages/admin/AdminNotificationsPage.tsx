@@ -199,7 +199,7 @@ export function AdminNotificationsPage() {
               />
             </div>
             {/* The type list gives up width (it only needs room for "Khuyến mãi") so more of the picked recipients shows. */}
-            <div className="grid grid-cols-[minmax(7.5rem,2fr)_minmax(0,3fr)] gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(7.5rem,2fr)_minmax(0,3fr)]">
               <Select label="Loại thông báo" className="w-full min-w-0" value={form.type} onChange={(event) => changeType(event.target.value)} options={campaignTypeOptions} />
               <div className="grid min-w-0 gap-1.5 text-sm font-medium text-ink">
                 <span>Đối tượng nhận</span>
@@ -246,7 +246,7 @@ export function AdminNotificationsPage() {
               )}
             </div>
 
-            <div className="grid grid-cols-[1fr_2fr] gap-3">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_2fr] sm:gap-3">
               <Button variant="secondary" disabled={create.isPending} onClick={resetForm}>
                 Hủy
               </Button>

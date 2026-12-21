@@ -188,8 +188,8 @@ export function AdminCommissionSettingsPage() {
       </section>
 
       {confirming && config.data && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-3 sm:p-4">
+          <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 sm:p-6 shadow-xl">
             <h2 className="text-xl font-bold">Đổi tỷ lệ mặc định {config.data.rate}% → {nextRate}%?</h2>
             <div className="mt-2 space-y-2 text-sm text-slate-600">
               <p>

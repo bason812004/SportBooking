@@ -243,7 +243,7 @@ export function CourtDetailPage() {
 
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 sm:gap-4">
               {court.data.surfaces.map((sf: any) => {
                 const isSelected = selectedSurfaceId === sf.id;
                 return (
@@ -276,18 +276,18 @@ export function CourtDetailPage() {
           </div>
         )}
 
-        <div className="sticky top-20 z-30 xl:hidden">
+        <div className="xl:hidden">
           <CourtSectionNav />
         </div>
 
         <div className="grid gap-6 xl:grid-cols-[210px_1fr]">
           <aside className="hidden xl:block">
-            <div className="sticky top-24">
+            <div className="sticky top-36">
               <CourtSectionNav />
             </div>
           </aside>
 
-          <main className="space-y-6">
+          <main className="min-w-0 space-y-6">
             <section id="tong-quan" className="scroll-mt-28">
               <QuickStats
                 price={view.price ? `${view.price.toLocaleString("vi-VN")}đ/giờ` : "Chưa cập nhật"}

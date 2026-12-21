@@ -75,7 +75,7 @@ export function ClaimVoucherModal({ voucher, open, onClaim, onClose }: Props) {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[100] grid place-items-center bg-slate-950/60 p-4"
+          className="fixed inset-0 z-[100] grid place-items-center overflow-y-auto bg-slate-950/60 p-3 sm:p-4"
           onClick={(event) => event.target === event.currentTarget && onClose()}
         >
           <motion.div
@@ -83,7 +83,7 @@ export function ClaimVoucherModal({ voucher, open, onClaim, onClose }: Props) {
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.92, opacity: 0, y: 18 }}
             transition={{ type: "spring", damping: 24, stiffness: 280 }}
-            className="relative w-full max-w-sm overflow-hidden rounded-3xl bg-white shadow-2xl"
+            className="relative max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-3xl bg-white shadow-2xl"
           >
             <div className="relative h-44 bg-slate-900">
               {voucher.court?.imageUrl ? (

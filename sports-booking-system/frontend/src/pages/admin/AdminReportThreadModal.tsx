@@ -47,7 +47,7 @@ export function AdminReportThreadModal({ reportId, initialMode = "message", onCl
 
   return (
     <Modal isOpen onClose={onClose} title="Trao đổi về báo cáo" maxWidth="max-w-5xl">
-      <div className="flex h-[min(calc(90vh-7.5rem),46rem)] min-h-[24rem] flex-col">
+      <div className="flex h-[min(calc(90dvh-7.5rem),46rem)] min-h-[20rem] flex-col">
         {q.isLoading ? (
           <p className="m-auto text-sm font-semibold text-slate-500" role="status">Đang tải báo cáo...</p>
         ) : q.isError || !data ? (
@@ -184,11 +184,11 @@ function Composer({ data, initialMode, onDone }: {
             role="tab"
             aria-selected={mode === value}
             onClick={() => setMode(value)}
-            className={`inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1 py-2 text-[13px] font-bold transition sm:gap-1.5 sm:px-2 sm:text-sm ${
+            className={`inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-2 text-xs font-bold transition sm:gap-1.5 sm:px-2 sm:text-sm ${
               mode === value ? (value === "reject" ? "bg-red-600 text-white" : "bg-action text-white") : "text-slate-600 hover:bg-field"
             }`}
           >
-            <Icon className="h-4 w-4" /> {label}
+            <Icon className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" /> {label}
           </button>
         ))}
       </div>

@@ -73,8 +73,8 @@ export function PaymentPage() {
         : "Thanh toán toàn bộ";
 
   return (
-    <div className="mx-auto grid max-w-5xl gap-6 px-4 py-8 md:grid-cols-[1fr_360px]">
-      <section className="rounded-xl border border-line bg-white p-6 shadow-sm flex flex-col items-center">
+    <div className="mx-auto grid max-w-5xl gap-5 px-3 py-5 sm:gap-6 sm:px-4 sm:py-8 md:grid-cols-[minmax(0,1fr)_320px] lg:grid-cols-[minmax(0,1fr)_360px]">
+      <section className="min-w-0 rounded-xl border border-line bg-white p-4 sm:p-6 shadow-sm flex flex-col items-center">
         {paid ? (
           <div className="flex flex-col items-center animate-fade-in">
             <CheckCircle2 className="h-16 w-16 text-emerald-600 animate-bounce" />
@@ -98,11 +98,11 @@ export function PaymentPage() {
             </p>
           </div>
         ) : (
-          <div className="w-full flex flex-col items-center">
+          <div className="w-full flex flex-col items-center text-center">
             <div className="p-3 bg-emerald-50 rounded-full">
               <QrCode className="h-10 w-10 text-[#0f766e]" />
             </div>
-            <h1 className="mt-4 text-2xl font-bold text-slate-800">Thanh toán đặt sân</h1>
+            <h1 className="mt-4 text-xl sm:text-2xl font-bold text-slate-800">Thanh toán đặt sân</h1>
             <p className="mt-1 text-slate-500 text-sm">Vui lòng quét mã QR hoặc chuyển khoản theo thông tin bên dưới</p>
           </div>
         )}
@@ -137,7 +137,7 @@ export function PaymentPage() {
         </div>
       </section>
 
-      <aside className="h-max rounded-xl border border-line bg-white p-5 shadow-sm">
+      <aside className="min-w-0 h-max rounded-xl border border-line bg-white p-4 sm:p-5 shadow-sm">
         <h2 className="font-bold text-lg text-slate-800 border-b border-slate-100 pb-3 mb-4">Thông tin đặt sân</h2>
         <div className="mb-4">
           <p className="font-bold text-slate-900 text-base">{payment.data.booking.court.name}</p>

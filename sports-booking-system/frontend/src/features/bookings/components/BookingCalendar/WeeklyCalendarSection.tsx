@@ -186,7 +186,7 @@ export function WeeklyCalendarSection(props: WeeklyCalendarSectionProps) {
       <CalendarLegend language={language} />
 
       <div className={rightSlot ? "grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]" : ""}>
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           {isLoading ? (
             <LoadingBlock />
           ) : isError ? (
@@ -227,7 +227,7 @@ export function WeeklyCalendarSection(props: WeeklyCalendarSectionProps) {
             <EmptyBlock language={language} />
           )}
         </div>
-        {rightSlot ? <div className="space-y-4">{rightSlot}</div> : null}
+        {rightSlot ? <div className="min-w-0 space-y-4">{rightSlot}</div> : null}
       </div>
     </div>
   );

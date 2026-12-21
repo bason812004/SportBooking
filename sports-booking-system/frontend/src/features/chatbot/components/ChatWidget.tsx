@@ -22,7 +22,7 @@ export function ChatWidget() {
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         aria-label={t("title")}
-        className="fixed bottom-24 right-6 z-50 grid h-14 w-14 place-items-center rounded-full bg-emerald-600 text-white shadow-xl shadow-emerald-900/20 transition duration-200 hover:-translate-y-1 hover:bg-emerald-700"
+        className="fixed bottom-20 right-4 z-50 grid h-12 w-12 place-items-center rounded-full bg-emerald-600 text-white shadow-xl shadow-emerald-900/20 transition duration-200 hover:-translate-y-1 hover:bg-emerald-700 sm:bottom-24 sm:right-6 sm:h-14 sm:w-14"
       >
         {isOpen ? <X className="h-6 w-6" /> : <MessageCircle className="h-6 w-6" />}
       </button>

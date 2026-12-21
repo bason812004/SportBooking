@@ -28,7 +28,7 @@ export function RatingDistribution({
             </span>
           </>
         );
-        const layout = "grid grid-cols-[56px_1fr_88px] items-center gap-3 text-sm";
+        const layout = "grid grid-cols-[48px_minmax(0,1fr)_76px] sm:grid-cols-[56px_minmax(0,1fr)_88px] items-center gap-2 sm:gap-3 text-xs sm:text-sm";
         if (!onSelect) return <div key={row.rating} className={layout}>{content}</div>;
         const active = selected === row.rating;
         return (

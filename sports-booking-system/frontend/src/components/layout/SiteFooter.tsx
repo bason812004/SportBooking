@@ -118,19 +118,19 @@ export function SiteFooter() {
           </div>
         </div>
 
-        <form onSubmit={handleNewsletterSubmit} className="mt-10 max-w-2xl rounded-[1.5rem] border border-white/10 bg-white/5 p-5">
+        <form onSubmit={handleNewsletterSubmit} className="mt-10 max-w-2xl rounded-[1.5rem] border border-white/10 bg-white/5 p-4 sm:p-5">
           <h3 className="font-black">{t("newsletter.title")}</h3>
           <p className="mt-2 text-sm text-slate-300">{t("newsletter.description")}</p>
-          <div className="mt-4 flex rounded-2xl bg-white p-1">
+          <div className="mt-4 flex flex-col gap-2 rounded-2xl bg-white p-1.5 sm:flex-row sm:gap-0 sm:p-1">
             <input
               type="email"
               value={newsletterEmail}
               onChange={(e) => setNewsletterEmail(e.target.value)}
               aria-label={t("newsletter.placeholder")}
-              className="min-w-0 flex-1 rounded-2xl px-3 text-sm font-semibold text-slate-950 outline-none"
+              className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-950 outline-none sm:py-0"
               placeholder={t("newsletter.placeholder")}
             />
-            <button type="submit" className="inline-flex items-center gap-2 rounded-xl bg-lime-300 px-4 py-3 text-sm font-black text-slate-950">
+            <button type="submit" className="inline-flex items-center justify-center gap-2 rounded-xl bg-lime-300 px-4 py-3 text-sm font-black text-slate-950 transition hover:bg-lime-200">
               <Send className="h-4 w-4" aria-hidden="true" />
               {t("newsletter.button")}
             </button>

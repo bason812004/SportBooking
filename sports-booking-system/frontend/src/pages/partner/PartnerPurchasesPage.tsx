@@ -553,7 +553,7 @@ export function PartnerPurchasesPage() {
               onChange={(e) => setSupplierForm({ ...supplierForm, name: e.target.value })}
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-bold uppercase text-slate-700 mb-1">Người liên hệ</label>
               <Input
@@ -771,9 +771,9 @@ export function PartnerPurchasesPage() {
             Kiểm đếm hàng tại {receiveTarget?.court?.name ?? "cụm sân"} và nhập số lượng <b>thực nhận</b> từng dòng. Tồn kho sẽ cộng theo số thực nhận;
             phần thiếu không được cộng.
           </p>
-          <div className="overflow-hidden rounded-xl border border-slate-200">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase font-extrabold text-slate-600">
+          <div className="overflow-x-auto rounded-xl border border-slate-200">
+            <table className="w-full min-w-[440px] text-left text-sm">
+              <thead className="whitespace-nowrap bg-slate-50 text-xs uppercase font-extrabold text-slate-600">
                 <tr>
                   <th className="p-3">Sản phẩm</th>
                   <th className="p-3 text-right">Đặt</th>
@@ -869,9 +869,9 @@ export function PartnerPurchasesPage() {
               </p>
             </div>
 
-            <div className="overflow-hidden rounded-xl border border-slate-200">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase font-extrabold text-slate-600">
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <table className="w-full min-w-[440px] text-left text-sm">
+                <thead className="whitespace-nowrap bg-slate-50 text-xs uppercase font-extrabold text-slate-600">
                   <tr>
                     <th className="p-3">Sản phẩm</th>
                     <th className="p-3 text-right">Đặt</th>

@@ -521,8 +521,8 @@ export function BookingPage() {
   ) : null;
 
   return (
-    <div className="min-h-screen bg-[#f4f8f6] py-6 text-slate-950">
-      <div className="mx-auto max-w-7xl px-4">
+    <div className="min-h-screen bg-[#f4f8f6] py-4 sm:py-6 text-slate-950">
+      <div className="mx-auto max-w-7xl px-3 sm:px-4">
         <Link
           to={`/courts/${c.id}`}
           className="inline-flex items-center gap-1 text-sm font-bold text-emerald-700 hover:text-emerald-800"
@@ -573,7 +573,7 @@ export function BookingPage() {
           </div>
         </header>
 
-        <div className="mt-6 space-y-6">
+        <div className="mt-6 min-w-0 space-y-6">
           <BookingServiceSelector
             courtId={c.id}
             selectedServices={selectedServices}
@@ -655,7 +655,7 @@ export function BookingPage() {
       </div>
 
       {checkout.isPending && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 mx-auto flex max-w-md items-center justify-center gap-2 rounded-2xl bg-slate-950/95 px-4 py-3 text-sm font-black text-white shadow-lg">
+        <div className="pointer-events-none fixed inset-x-3 bottom-6 z-50 mx-auto flex max-w-md items-center justify-center gap-2 rounded-2xl bg-slate-950/95 px-4 py-3 text-sm font-black text-white shadow-lg sm:inset-x-0">
           <Loader2 className="h-4 w-4 animate-spin" />
           {language === "en" ? "Submitting your booking…" : "Đang gửi đặt sân…"}
         </div>

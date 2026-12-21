@@ -108,12 +108,12 @@ export function QrPaymentPanel({ payment, onExpired }: { payment: QrPaymentPanel
             src={qrUrl}
             alt="VietQR thanh toán"
             onError={() => setImgFailed(true)}
-            className="h-64 w-64 object-contain rounded-lg"
+            className="h-56 w-56 max-w-full sm:h-64 sm:w-64 object-contain rounded-lg"
           />
         ) : qrGenerating ? (
-          <div className="h-64 w-64 animate-pulse rounded-lg bg-slate-100" />
+          <div className="h-56 w-56 max-w-full sm:h-64 sm:w-64 animate-pulse rounded-lg bg-slate-100" />
         ) : (
-          <div className="h-64 w-64 bg-slate-50 flex items-center justify-center text-slate-400 text-sm text-center p-4">
+          <div className="h-56 w-56 max-w-full sm:h-64 sm:w-64 bg-slate-50 flex items-center justify-center text-slate-400 text-sm text-center p-4">
             {t("qrPanel.unavailable")}
           </div>
         )}
@@ -137,35 +137,35 @@ export function QrPaymentPanel({ payment, onExpired }: { payment: QrPaymentPanel
         </span>
       </div>}
 
-      <div className="w-full bg-slate-50 border border-slate-200 rounded-xl p-5 text-sm space-y-4 mb-6">
+      <div className="w-full bg-slate-50 border border-slate-200 rounded-xl p-4 sm:p-5 text-sm space-y-4 mb-6">
         <div className="flex items-center gap-2 text-slate-700 font-bold border-b border-slate-200 pb-2 mb-2">
           <CreditCard className="h-4 w-4 text-[#0f766e]" />
           <span>{t("qrPanel.details")}</span>
         </div>
-        <div className="grid grid-cols-[100px_1fr] gap-y-3 gap-x-2 text-slate-600">
+        <div className="grid grid-cols-1 gap-y-2 sm:grid-cols-[110px_minmax(0,1fr)] sm:gap-y-3 sm:gap-x-2 text-slate-600">
           {bank && !isPayos && <>
-          <span className="font-medium">Ngân hàng:</span>
-          <span className="font-semibold text-slate-800">{bank.bankName}</span>
+          <span className="font-medium text-xs sm:text-sm text-slate-500 sm:text-slate-600">Ngân hàng:</span>
+          <span className="font-semibold text-slate-800 break-words">{bank.bankName}</span>
 
-          <span className="font-medium">Số tài khoản:</span>
-          <div className="flex items-center">
-            <span className="font-bold text-slate-900 tracking-wider">{bank.accountNumber}</span>
+          <span className="font-medium text-xs sm:text-sm text-slate-500 sm:text-slate-600">Số tài khoản:</span>
+          <div className="flex flex-wrap items-center min-w-0">
+            <span className="font-bold text-slate-900 tracking-wider break-all">{bank.accountNumber}</span>
             <CopyButton text={bank.accountNumber} />
           </div>
 
-          <span className="font-medium">Chủ tài khoản:</span>
-          <span className="font-semibold text-slate-800">{bank.accountHolder ?? "—"}</span>
+          <span className="font-medium text-xs sm:text-sm text-slate-500 sm:text-slate-600">Chủ tài khoản:</span>
+          <span className="font-semibold text-slate-800 break-words">{bank.accountHolder ?? "—"}</span>
           </>}
 
-          <span className="font-medium">Số tiền:</span>
-          <div className="flex items-center">
+          <span className="font-medium text-xs sm:text-sm text-slate-500 sm:text-slate-600">Số tiền:</span>
+          <div className="flex flex-wrap items-center min-w-0">
             <span className="font-bold text-emerald-700">{money(payment.amount)}</span>
             <CopyButton text={String(payment.amount)} />
           </div>
 
-          {!isPayos && <><span className="font-medium">Nội dung CK:</span>
-          <div className="flex items-center">
-            <span className="font-bold text-red-600 uppercase bg-red-50 border border-red-200 px-2 py-0.5 rounded tracking-wide">{payment.paymentReference}</span>
+          {!isPayos && <><span className="font-medium text-xs sm:text-sm text-slate-500 sm:text-slate-600">Nội dung CK:</span>
+          <div className="flex flex-wrap items-center min-w-0">
+            <span className="font-bold text-red-600 uppercase bg-red-50 border border-red-200 px-2 py-0.5 rounded tracking-wide break-all">{payment.paymentReference}</span>
             <CopyButton text={payment.paymentReference} />
           </div></>}
         </div>

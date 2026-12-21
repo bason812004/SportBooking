@@ -798,7 +798,7 @@ export function RecipientBookingsPage() {
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
             {Array.from({ length: 12 }).map((_, m) => {
               const isSelected = pickerYear === periodAnchor.getFullYear() && m === periodAnchor.getMonth();
               return (

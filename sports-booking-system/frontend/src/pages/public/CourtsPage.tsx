@@ -150,7 +150,7 @@ export function CourtsPage() {
           onRadiusChange={(val) => setRadiusKm(val > 0 ? val : undefined)}
           onClear={clearFilters}
         />
-        <main className="space-y-5">
+        <main className="min-w-0 space-y-5">
           <UserLocationBadge
             location={userLocation.location}
             status={userLocation.status}
@@ -176,8 +176,11 @@ export function CourtsPage() {
       </div>
 
       {filterOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 p-4 lg:hidden">
-          <div className="ml-auto h-full max-w-md overflow-auto rounded-[1.5rem] bg-white p-4">
+        <div
+          className="fixed inset-0 z-50 bg-black/45 p-3 sm:p-4 lg:hidden"
+          onClick={(event) => event.target === event.currentTarget && setFilterOpen(false)}
+        >
+          <div className="ml-auto h-full max-w-md overflow-y-auto rounded-[1.5rem] bg-white p-4 shadow-2xl">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-xl font-black">Lọc kết quả</h2>
               <button onClick={() => setFilterOpen(false)} className="rounded-full bg-slate-100 p-2"><X className="h-5 w-5" /></button>

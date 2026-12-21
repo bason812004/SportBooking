@@ -112,7 +112,7 @@ export function BookingCheckoutPage() {
   const { checkout, booking, breakdown } = checkoutData;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 px-4 py-8">
+    <div className="mx-auto max-w-4xl space-y-5 px-3 py-5 sm:space-y-6 sm:px-4 sm:py-8">
       {/* Back Button */}
       <button
         onClick={() => navigate(-1)}
@@ -122,11 +122,11 @@ export function BookingCheckoutPage() {
       </button>
 
       {/* Main Container */}
-      <div className="grid gap-6 md:grid-cols-12">
+      <div className="grid gap-5 sm:gap-6 md:grid-cols-12">
         {/* Left Column: Invoice & Items */}
-        <div className="md:col-span-7 space-y-6">
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-lg">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+        <div className="min-w-0 md:col-span-7 space-y-6">
+          <div className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 shadow-lg">
+            <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-4">
               <div>
                 <span className="inline-flex items-center gap-1.5 rounded-xl bg-green-50 px-3 py-1 text-xs font-extrabold text-[#02712a]">
                   <Receipt className="h-4 w-4" /> HOÁ ĐƠN CHECKOUT
@@ -253,9 +253,9 @@ export function BookingCheckoutPage() {
         </div>
 
         {/* Right Column: Payment Actions / QR Code */}
-        <div className="md:col-span-5 space-y-6">
+        <div className="min-w-0 md:col-span-5 space-y-6">
           {breakdown.isFullyPaid ? (
-            <div className="rounded-3xl border border-emerald-200 bg-emerald-50/80 p-8 text-center shadow-lg space-y-4">
+            <div className="rounded-3xl border border-emerald-200 bg-emerald-50/80 p-6 sm:p-8 text-center shadow-lg space-y-4">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
                 <CheckCircle2 className="h-10 w-10" />
               </div>
@@ -270,7 +270,7 @@ export function BookingCheckoutPage() {
           ) : !canCollect ? (
             <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-lg">{t("openTab.counterInstructions")}</div>
           ) : (
-            <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-lg space-y-5">
+            <div className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 shadow-lg space-y-5">
               <h2 className="font-black text-slate-900 text-base">Phương Thức Thanh Toán</h2>
 
               {/* Payment Method Selector */}
@@ -325,7 +325,7 @@ export function BookingCheckoutPage() {
               <Button
                 disabled={processing}
                 onClick={handleProcessPayment}
-                className="w-full h-12 bg-[#02712a] text-white font-extrabold text-base shadow-md hover:bg-[#1fa955]"
+                className="w-full h-auto min-h-12 py-3 bg-[#02712a] text-white font-extrabold text-sm sm:text-base shadow-md hover:bg-[#1fa955]"
               >
                 {processing ? (
                   "Đang xử lý..."
